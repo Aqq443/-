@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>画像生成パネル</title>
+<style>
+/* layout: phone-first single column, form on top, results stack below (newest first) */
+:root{
+  --bg:#eef1f6; --panel:#ffffff; --ink:#131a2b; --muted:#5b6478; --line:#d3d9e6;
+  --accent:#2447d8; --accent-ink:#ffffff; --bad:#b3261e; --bad-bg:#fdecea; --ok:#1c7a4a;
+  --font-body:"Hiragino Sans","Yu Gothic UI","Noto Sans JP",system-ui,sans-serif;
+  --font-mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0e1220; --panel:#171d30; --ink:#e8ecf6; --muted:#9aa4bb; --line:#2c3550;
+  --accent:#8fa6ff; --accent-ink:#0b1030; --bad:#ffb4ab; --bad-bg:#3a1512; --ok:#7ddba6; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#0e1220; --panel:#171d30; --ink:#e8ecf6; --muted:#9aa4bb; --line:#2c3550;
+  --accent:#8fa6ff; --accent-ink:#0b1030; --bad:#ffb4ab; --bad-bg:#3a1512; --ok:#7ddba6; color-scheme:dark;}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 var(--font-body);-webkit-text-size-adjust:100%}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+main{max-width:560px;margin:0 auto;padding:20px 16px 48px;display:flex;flex-direction:column;gap:14px}
+h1{font-size:1.35rem;line-height:1.3;margin:0;text-wrap:balance}
+.lead{margin:2px 0 0;color:var(--muted);font-size:.86rem}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+label,.lab{font-size:.82rem;font-weight:700;color:var(--muted)}
+.hint{font-size:.78rem;color:var(--muted);margin:0}
+input[type=password],input[type=text],input[type=number],select,textarea{
+  width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+#key{font-family:var(--font-mono);font-size:.85rem}
+textarea{min-height:132px;resize:vertical}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.check{display:flex;gap:8px;align-items:center;font-size:.86rem;font-weight:400;color:var(--ink)}
+.check input{width:18px;height:18px;accent-color:var(--accent)}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg label{display:block;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg);color:var(--ink);font-weight:700;font-size:.92rem;cursor:pointer}
+.seg label small{display:block;font-weight:400;color:var(--muted);font-size:.74rem}
+.seg input{position:absolute;opacity:0}
+.seg input:checked+label{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.seg input:focus-visible+label{outline:3px solid var(--accent);outline-offset:2px}
+.count{font-size:.78rem;color:var(--muted);font-variant-numeric:tabular-nums;margin-left:auto}
+.price{font-size:.84rem;font-variant-numeric:tabular-nums}
+.price b{color:var(--accent)}
+button{font:inherit;font-weight:700;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:10px 14px;cursor:pointer}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);padding:14px;font-size:1.05rem;width:100%}
+button:disabled{opacity:.55;cursor:default}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap}
+.thumb{position:relative;width:72px;height:72px;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb button{position:absolute;top:2px;right:2px;width:24px;height:24px;padding:0;border-radius:50%;line-height:1;font-size:.9rem}
+.status{font-size:.9rem;font-variant-numeric:tabular-nums;min-height:1.5em;margin:0}
+.error{background:var(--bad-bg);color:var(--bad);border:1px solid var(--bad);border-radius:12px;padding:10px 12px;font-size:.9rem;white-space:pre-wrap;overflow-wrap:anywhere}
+.empty{border:1px dashed var(--line);border-radius:14px;padding:22px 14px;text-align:center;color:var(--muted);font-size:.9rem}
+.result img{max-width:100%;height:auto;border-radius:10px;display:block;background:var(--bg)}
+.meta{font-size:.8rem;color:var(--muted);margin:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.cost{font-size:.9rem;margin:0;font-variant-numeric:tabular-nums}
+a.btn{display:inline-block;font-weight:700;text-decoration:none;border-radius:12px;border:1px solid var(--accent);color:var(--accent);padding:9px 14px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>画像生成パネル</h1>
+    <p class="lead">OpenAIの画像APIを自分のキーで呼び出します。文章だけで作る方法と、元画像をもとに作る方法（i2i）に対応。</p>
+  </header>
+
+  <section class="card" aria-labelledby="keyLab">
+    <label id="keyLab" for="key">APIキー</label>
+    <input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-...">
+    <label class="check"><input id="remember" type="checkbox">この端末のブラウザにキーを保存する</label>
+    <p class="hint">キーはこの端末からOpenAIへ直接送られ、ほかのどこにも送信されません。共有の端末では保存をオフにしてください。</p>
+  </section>
+
+  <section class="card" aria-label="設定">
+    <div class="field">
+      <span class="lab">モデル</span>
+      <div class="seg">
+        <div><input type="radio" name="model" id="mSun" value="gpt-image-2.6-sunburst" checked><label for="mSun">Sunburst<small>精密・仕上げ向け</small></label></div>
+        <div><input type="radio" name="model" id="mFlare" value="gpt-image-2.6-flare"><label for="mFlare">Flare<small>高速・下書き向け</small></label></div>
+      </div>
+    </div>
+    <div class="grid">
+      <div class="field">
+        <label for="quality">画質</label>
+        <select id="quality">
+          <option value="low">low（下書き）</option>
+          <option value="medium" selected>medium（標準）</option>
+          <option value="high">high</option>
+          <option value="xhigh">xhigh</option>
+          <option value="max">max（最高）</option>
+          <option value="auto">auto（おまかせ）</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="size">サイズ</label>
+        <select id="size">
+          <option value="1024x1024" selected>正方形 1024×1024</option>
+          <option value="1024x1536">縦長 1024×1536</option>
+          <option value="1536x1024">横長 1536×1024</option>
+          <option value="2048x2048">大きい正方形 2048×2048</option>
+          <option value="auto">auto（おまかせ）</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="rate">換算レート（円/ドル）</label>
+        <input id="rate" type="number" inputmode="decimal" min="1" step="1" value="150">
+      </div>
+    </div>
+    <p class="price" id="price"></p>
+  </section>
+
+  <section class="card" aria-label="プロンプト">
+    <div class="row"><label for="prompt">プロンプト</label><span class="count" id="count">0文字</span></div>
+    <textarea id="prompt" placeholder="例：雨上がりの商店街、夕方、看板の文字は「喫茶ひだまり」、フィルム写真風"></textarea>
+  </section>
+
+  <section class="card" aria-label="元画像">
+    <div class="row"><span class="lab">元画像（任意・i2i）</span><span class="count" id="refCount">0枚</span></div>
+    <input id="file" type="file" accept="image/png,image/jpeg,image/webp" multiple>
+    <div class="thumbs" id="thumbs"></div>
+    <label class="check"><input id="shrink" type="checkbox" checked>送る前に長辺1024pxへ縮小する（入力コストの節約）</label>
+    <p class="hint">元画像を入れると編集APIを使います。1枚につき1〜2円ほど入力コストが加わります。最大16枚。</p>
+  </section>
+
+  <button class="primary" id="go" type="button">画像を生成する</button>
+  <div class="row">
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+    <button id="cancel" type="button" hidden style="margin-left:auto">中止</button>
+  </div>
+  <div class="error" id="error" role="alert" hidden></div>
+
+  <section id="results" aria-label="生成結果" style="display:flex;flex-direction:column;gap:14px">
+    <div class="empty" id="empty">生成した画像はここに並びます。画像を長押しすると写真に保存できます。</div>
+  </section>
+</main>
+
+<script>
+(function(){
+  "use strict";
+  var API = "https://api.openai.com/v1";
+  var $ = function(id){ return document.getElementById(id); };
+  var store = {
+    get:function(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } },
+    set:function(k,v){ try{ localStorage.setItem(k,v); }catch(e){} },
+    del:function(k){ try{ localStorage.removeItem(k); }catch(e){} }
+  };
+  // 出力のみの目安（USD）。公開されている試算値。入力分は別。
+  var PRICE = {
+    "1024x1024":{low:0.0247,medium:0.0435,high:0.0527,xhigh:0.0937,max:0.2107},
+    "1024x1536":{low:0.0199,medium:0.0340,high:0.0412,xhigh:0.0738,max:0.1646},
+    "1536x1024":{low:0.0199,medium:0.0340,high:0.0412,xhigh:0.0738,max:0.1646},
+    "2048x2048":{low:0.0500,medium:0.0883,high:0.1070,max:0.4282}
+  };
+  var refs = [];      // {file, url}
+  var ctrl = null, timer = null;
+
+  function rate(){ var r = parseFloat($("rate").value); return r > 0 ? r : 150; }
+  function yen(usd){ var y = usd * rate(); return (y < 10 ? y.toFixed(1) : Math.round(y)) + "円"; }
+  function model(){ return document.querySelector('input[name="model"]:checked').value; }
+
+  function showPrice(){
+    var p = (PRICE[$("size").value] || {})[$("quality").value];
+    var el = $("price");
+    el.textContent = "";
+    if(!p){ el.textContent = "この組み合わせの目安は不明です。生成後に実際の消費量から計算します。"; return; }
+    el.append("出力の目安 ");
+    var b = document.createElement("b"); b.textContent = "約" + yen(p); el.append(b);
+    el.append("（$" + p.toFixed(3) + "）＋入力分");
+  }
+
+  function showCount(){ $("count").textContent = Array.from($("prompt").value).length + "文字"; }
+
+  function drawRefs(){
+    var box = $("thumbs"); box.textContent = "";
+    refs.forEach(function(r, i){
+      var d = document.createElement("div"); d.className = "thumb";
+      var im = document.createElement("img"); im.src = r.url; im.alt = "元画像 " + (i+1);
+      var x = document.createElement("button"); x.type = "button"; x.textContent = "×";
+      x.setAttribute("aria-label", "元画像 " + (i+1) + " を外す");
+      x.addEventListener("click", function(){ URL.revokeObjectURL(r.url); refs.splice(i,1); drawRefs(); });
+      d.append(im, x); box.append(d);
+    });
+    $("refCount").textContent = refs.length + "枚";
+    $("go").textContent = refs.length ? "元画像をもとに生成する" : "画像を生成する";
+  }
+  function addRef(file){
+    if(refs.length >= 16) return false;
+    refs.push({file:file, url:URL.createObjectURL(file)});
+    return true;
+  }
+
+  function shrink(file, max){
+    if(!window.createImageBitmap) return Promise.resolve(file);
+    return createImageBitmap(file).then(function(bmp){
+      var s = Math.min(1, max / Math.max(bmp.width, bmp.height));
+      if(s === 1) return file;
+      var c = document.createElement("canvas");
+      c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+      c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+      var type = file.type === "image/png" ? "image/png" : "image/jpeg";
+      return new Promise(function(res){ c.toBlob(res, type, 0.92); }).then(function(blob){
+        if(!blob) return file;
+        var name = file.name.replace(/\.\w+$/, "") + (type === "image/png" ? ".png" : ".jpg");
+        return new File([blob], name, {type:type});
+      });
+    }).catch(function(){ return file; });
+  }
+
+  function b64toBlob(b64, type){
+    var bin = atob(b64), u = new Uint8Array(bin.length);
+    for(var i=0;i<bin.length;i++) u[i] = bin.charCodeAt(i);
+    return new Blob([u], {type:type});
+  }
+
+  function fail(msg){ var e = $("error"); e.textContent = msg; e.hidden = false; }
+  function clearFail(){ $("error").hidden = true; }
+
+  function explain(status, body){
+    var err = (body && body.error) || {};
+    var lines = [];
+    if(err.code === "moderation_blocked"){
+      var d = err.moderation_details || {};
+      var stage = {input:"入力（プロンプト・元画像）", output:"出力（生成された画像）"}[d.moderation_stage] || "不明";
+      lines.push("安全システムにより拒否されました。");
+      lines.push("止められた段階：" + stage);
+      if(d.categories && d.categories.length) lines.push("カテゴリ：" + d.categories.join(", "));
+      lines.push("同じ内容で再試行しても結果は変わりません。");
+    } else if(status === 401){
+      lines.push("APIキーが無効です。キーを確認してください。");
+    } else if(status === 403){
+      lines.push("このキーでは利用できません。OpenAI側で組織の確認（Verification）が必要な場合があります。");
+    } else if(status === 429){
+      lines.push("利用上限か残高不足です。OpenAIの請求画面でクレジットと上限を確認してください。");
+    } else if(status >= 500){
+      lines.push("OpenAI側が混雑しています。少し待ってからもう一度試してください。");
+    } else {
+      lines.push("リクエストが受け付けられませんでした（" + status + "）。");
+    }
+    if(err.message) lines.push("OpenAIからの返答：" + err.message);
+    return lines.join("\n");
+  }
+
+  function setBusy(on){
+    $("go").disabled = on; $("cancel").hidden = !on;
+    clearInterval(timer);
+    if(on){
+      var t0 = Date.now();
+      var tick = function(){ $("status").textContent = "生成中… " + Math.round((Date.now()-t0)/1000) + "秒（高画質は1〜2分かかることがあります）"; };
+      tick(); timer = setInterval(tick, 1000);
+    }
+  }
+
+  function addResult(blob, info){
+    $("empty").hidden = true;
+    var url = URL.createObjectURL(blob);
+    var ext = (info.format || "png").replace("jpeg","jpg");
+    var name = "image-" + new Date().toISOString().replace(/[-:T]/g,"").slice(0,14) + "." + ext;
+    var card = document.createElement("article"); card.className = "card result";
+    var im = document.createElement("img"); im.src = url; im.alt = "生成結果：" + info.prompt.slice(0,60);
+    var meta = document.createElement("p"); meta.className = "meta";
+    meta.textContent = [info.model, info.quality, info.size, info.secs + "秒", info.refs ? "元画像" + info.refs + "枚" : "文章のみ"].filter(Boolean).join("・");
+    var cost = document.createElement("p"); cost.className = "cost";
+    var u = info.usage;
+    if(u){
+      var det = u.input_tokens_details || {};
+      var txt = det.text_tokens != null ? det.text_tokens : (u.input_tokens || 0);
+      var img = det.image_tokens || 0, out = u.output_tokens || 0;
+      var usd = (txt*5 + img*8 + out*30) / 1e6;
+      cost.textContent = "今回の概算 約" + yen(usd) + "（$" + usd.toFixed(4) + "）｜文章 " + txt + "・画像入力 " + img + "・出力 " + out + " トークン";
+    } else {
+      cost.textContent = "消費トークンが返ってこなかったため、費用は計算できませんでした。";
+    }
+    var row = document.createElement("div"); row.className = "row";
+    var a = document.createElement("a"); a.className = "btn"; a.href = url; a.download = name; a.textContent = "保存";
+    var again = document.createElement("button"); again.type = "button"; again.textContent = "これを元画像にする";
+    again.addEventListener("click", function(){
+      if(addRef(new File([blob], name, {type:blob.type}))){ drawRefs(); $("file").scrollIntoView({block:"center"}); }
+      else fail("元画像は16枚までです。");
+    });
+    row.append(a, again);
+    card.append(im, meta, cost, row);
+    $("results").prepend(card);
+  }
+
+  function run(){
+    clearFail();
+    var key = $("key").value.trim(), prompt = $("prompt").value.trim();
+    if(!key){ fail("APIキーを入力してください。"); $("key").focus(); return; }
+    if(!prompt){ fail("プロンプトを入力してください。"); $("prompt").focus(); return; }
+    if($("remember").checked) store.set("igp.key", key);
+    var m = model(), q = $("quality").value, size = $("size").value, n = refs.length, t0 = Date.now();
+    ctrl = new AbortController();
+    setBusy(true);
+
+    var req;
+    if(n){
+      var doShrink = $("shrink").checked;
+      req = Promise.all(refs.map(function(r){ return doShrink ? shrink(r.file, 1024) : r.file; })).then(function(files){
+        var fd = new FormData();
+        fd.append("model", m); fd.append("prompt", prompt); fd.append("quality", q); fd.append("size", size);
+        files.forEach(function(f){ fd.append("image[]", f, f.name || "image.png"); });
+        return fetch(API + "/images/edits", {method:"POST", headers:{Authorization:"Bearer " + key}, body:fd, signal:ctrl.signal});
+      });
+    } else {
+      req = fetch(API + "/images/generations", {
+        method:"POST",
+        headers:{"Content-Type":"application/json", Authorization:"Bearer " + key},
+        body:JSON.stringify({model:m, prompt:prompt, quality:q, size:size, n:1}),
+        signal:ctrl.signal
+      });
+    }
+
+    req.then(function(res){
+      return res.json().catch(function(){ return null; }).then(function(body){ return {res:res, body:body}; });
+    }).then(function(x){
+      setBusy(false);
+      if(!x.res.ok){ $("status").textContent = ""; fail(explain(x.res.status, x.body)); return; }
+      var item = x.body && x.body.data && x.body.data[0];
+      if(!item || !item.b64_json){ $("status").textContent = ""; fail("画像データが返ってきませんでした。もう一度試してください。"); return; }
+      var fmt = x.body.output_format || "png";
+      var blob = b64toBlob(item.b64_json, "image/" + fmt);
+      var secs = Math.round((Date.now()-t0)/1000);
+      addResult(blob, {prompt:prompt, model:x.body.model || m, quality:x.body.quality || q, size:x.body.size || size, secs:secs, refs:n, usage:x.body.usage, format:fmt});
+      $("status").textContent = "できました（" + secs + "秒）。";
+    }).catch(function(e){
+      setBusy(false); $("status").textContent = "";
+      if(e && e.name === "AbortError"){ $("status").textContent = "中止しました。生成が始まっていた場合は課金されることがあります。"; return; }
+      fail("OpenAIに接続できませんでした。\nClaudeアプリ内のプレビューでは外部への通信が止められます。このファイルをSafariやChromeなどのブラウザで開いてください。\n電波の状態も確認してください。");
+    });
+  }
+
+  // 初期化
+  var saved = store.get("igp.key");
+  if(saved){ $("key").value = saved; $("remember").checked = true; }
+  ["quality","size","rate"].forEach(function(id){
+    var v = store.get("igp." + id);
+    if(v != null && v !== ""){ $(id).value = v; if($(id).value !== v && id !== "rate") $(id).selectedIndex = 1; }
+    $(id).addEventListener("change", function(){ store.set("igp." + id, $(id).value); showPrice(); });
+  });
+  var sm = store.get("igp.model");
+  if(sm){ var rb = document.querySelector('input[name="model"][value="' + sm.replace(/[^a-z0-9.\-]/g,"") + '"]'); if(rb) rb.checked = true; }
+  document.querySelectorAll('input[name="model"]').forEach(function(r){
+    r.addEventListener("change", function(){ store.set("igp.model", model()); });
+  });
+  $("rate").addEventListener("input", showPrice);
+  $("remember").addEventListener("change", function(){
+    if($("remember").checked){ var k = $("key").value.trim(); if(k) store.set("igp.key", k); }
+    else store.del("igp.key");
+  });
+  $("prompt").addEventListener("input", showCount);
+  $("file").addEventListener("change", function(){
+    clearFail();
+    var over = false;
+    Array.from($("file").files).forEach(function(f){ if(!addRef(f)) over = true; });
+    $("file").value = "";
+    drawRefs();
+    if(over) fail("元画像は16枚までです。超えた分は追加していません。");
+  });
+  $("go").addEventListener("click", run);
+  $("cancel").addEventListener("click", function(){ if(ctrl) ctrl.abort(); });
+  showPrice(); showCount(); drawRefs();
+})();
+</script>
+</body>
+</html>
