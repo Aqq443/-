@@ -51,10 +51,20 @@ textarea{min-height:132px;resize:vertical}
 button{font:inherit;font-weight:700;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:10px 14px;cursor:pointer}
 button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);padding:14px;font-size:1.05rem;width:100%}
 button:disabled{opacity:.55;cursor:default}
-.thumbs{display:flex;gap:8px;flex-wrap:wrap}
-.thumb{position:relative;width:72px;height:72px;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
-.thumb img{width:100%;height:100%;object-fit:cover;display:block}
-.thumb button{position:absolute;top:2px;right:2px;width:24px;height:24px;padding:0;border-radius:50%;line-height:1;font-size:.9rem}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.thumb{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:var(--bg)}
+.thumb img{width:100%;height:100%;object-fit:contain;display:block}
+.thumb button{position:absolute;top:4px;right:4px;width:30px;height:30px;padding:0;border-radius:50%;line-height:1;font-size:1rem}
+main>*,#results>*{min-width:0}
+.viewer{display:flex;width:100%;min-width:0;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:10px;background:var(--bg);scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.viewer::-webkit-scrollbar{display:none}
+.slide{flex:0 0 100%;min-width:0;scroll-snap-align:center;position:relative;display:flex;align-items:center;justify-content:center}
+.slide img{max-width:100%;height:auto;display:block}
+.slide img.over{position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:contain;background:var(--bg);border-radius:0}
+.tag{position:absolute;top:8px;left:8px;background:rgba(0,0,0,.62);color:#fff;font-size:.74rem;font-weight:700;padding:2px 9px;border-radius:999px;pointer-events:none;z-index:1}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs button{padding:4px 11px;font-size:.8rem;border-radius:999px}
+.tabs button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .status{font-size:.9rem;font-variant-numeric:tabular-nums;min-height:1.5em;margin:0}
 .error{background:var(--bad-bg);color:var(--bad);border:1px solid var(--bad);border-radius:12px;padding:10px 12px;font-size:.9rem;white-space:pre-wrap;overflow-wrap:anywhere}
 .empty{border:1px dashed var(--line);border-radius:14px;padding:22px 14px;text-align:center;color:var(--muted);font-size:.9rem}
@@ -155,7 +165,7 @@ a.btn{display:inline-block;font-weight:700;text-decoration:none;border-radius:12
   <div class="error" id="error" role="alert" hidden></div>
 
   <section id="results" aria-label="生成結果" style="display:flex;flex-direction:column;gap:14px">
-    <div class="empty" id="empty">生成した画像はここに並びます。生成中でも、プロンプトを書き換えて続けて送れます。画像を長押しすると写真に保存できます。</div>
+    <div class="empty" id="empty">生成した画像はここに並びます。元画像を使ったときは、左右にスワイプして元画像と結果を見比べられます。画像を長押しすると写真に保存できます。</div>
   </section>
 </main>
 
@@ -341,15 +351,40 @@ a.btn{display:inline-block;font-weight:700;text-decoration:none;border-radius:12
     lastNote = "中止しました。生成が始まっていた場合は課金されることがあります。"; tick();
   }
 
-  function addResult(blob, info, anchor){
-    var url = URL.createObjectURL(blob);
-    var ext = (info.format || "png").replace("jpeg", "jpg");
-    var many = info.total > 1;
-    var name = "image-" + new Date().toISOString().replace(/[-:T]/g, "").slice(0,14) + (many ? "-" + info.idx : "") + "." + ext;
+  // 1回の生成ぶんを1枚のカードにまとめる。元画像 → 結果 の順に横へ並べ、スワイプで見比べられる
+  function addResultCard(imgs, info, anchor){
+    var stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0,14);
+    var origs = info.origUrls || [];
+    var total = info.bg ? info.total : imgs.length, many = total > 1;
+    var slides = [];
+    origs.forEach(function(u, i){
+      slides.push({kind:"orig", url:u, label:"元画像" + (origs.length > 1 ? " " + (i+1) : ""), tab:origs.length > 1 ? "元" + (i+1) : "元画像"});
+    });
+    imgs.forEach(function(it, i){
+      var idx = info.bg ? info.idx : i + 1;
+      slides.push({kind:"res", url:URL.createObjectURL(it.blob), blob:it.blob,
+        name:"image-" + stamp + (many ? "-" + idx : "") + "." + it.fmt.replace("jpeg", "jpg"),
+        label:"結果" + (many ? " " + idx + "/" + total : ""), tab:imgs.length > 1 ? "結果" + (i+1) : "結果"});
+    });
+    var first = origs.length, cur = first, tm = null;
+
     var card = document.createElement("article"); card.className = "card result";
-    var im = document.createElement("img"); im.src = url; im.alt = "生成結果：" + info.prompt.slice(0,60);
+    var viewer = document.createElement("div"); viewer.className = "viewer"; viewer.tabIndex = 0;
+    viewer.setAttribute("role", "group"); viewer.setAttribute("aria-label", "画像。左右にスワイプで切り替え");
+    var tabs = document.createElement("div"); tabs.className = "tabs";
+    slides.forEach(function(s, i){
+      var d = document.createElement("div"); d.className = "slide";
+      var im = document.createElement("img"); im.src = s.url; im.alt = s.label + "：" + info.prompt.slice(0,60);
+      var tag = document.createElement("span"); tag.className = "tag"; tag.textContent = s.label;
+      d.append(im, tag); viewer.append(d); s.el = d; s.tagEl = tag;
+      var t = document.createElement("button"); t.type = "button"; t.textContent = s.tab;
+      t.addEventListener("click", function(){ go(i); });
+      tabs.append(t); s.tabEl = t;
+    });
+    tabs.hidden = slides.length < 2;
+
     var meta = document.createElement("p"); meta.className = "meta";
-    meta.textContent = [many ? info.idx + "/" + info.total + "枚目" : "", info.model, info.quality, info.size, info.secs + "秒",
+    meta.textContent = [info.model, info.quality, info.size, info.secs + "秒",
       info.refs ? "元画像" + info.refs + "枚" : "文章のみ", info.bg ? "預けて生成" : ""].filter(Boolean).join("・");
     var cost = document.createElement("p"); cost.className = "cost";
     var u = info.usage;
@@ -363,26 +398,64 @@ a.btn{display:inline-block;font-weight:700;text-decoration:none;border-radius:12
       var txt = det.text_tokens != null ? det.text_tokens : (u.input_tokens || 0);
       var img = det.image_tokens || 0, out = u.output_tokens || 0;
       var usd = (txt*5 + img*8 + out*30) / 1e6;
-      cost.textContent = many
-        ? "今回の概算 " + info.total + "枚合計で約" + yen(usd) + "・1枚あたり約" + yen(usd / info.total) + "（合計 $" + usd.toFixed(4) + "）"
+      cost.textContent = imgs.length > 1
+        ? "今回の概算 " + imgs.length + "枚合計で約" + yen(usd) + "・1枚あたり約" + yen(usd / imgs.length) + "（合計 $" + usd.toFixed(4) + "）"
         : "今回の概算 約" + yen(usd) + "（$" + usd.toFixed(4) + "）｜文章 " + txt + "・画像入力 " + img + "・出力 " + out + " トークン";
     } else {
       cost.textContent = "消費トークンが返ってこなかったため、費用は計算できませんでした。";
     }
+
     var row = document.createElement("div"); row.className = "row";
-    var a = document.createElement("a"); a.className = "btn"; a.href = url; a.download = name; a.textContent = "保存";
+    var a = document.createElement("a"); a.className = "btn"; a.textContent = "保存";
     var again = document.createElement("button"); again.type = "button"; again.textContent = "これを元画像にする";
+    var cmp = document.createElement("button"); cmp.type = "button"; cmp.textContent = "元画像と見比べる";
+    row.append(a, again, cmp);
+
+    function hideOver(){
+      var o = card.querySelector("img.over"); if(o) o.remove();
+      slides.forEach(function(t){ t.tagEl.textContent = t.label; });
+      cmp.textContent = "元画像と見比べる"; cmp.setAttribute("aria-pressed", "false");
+    }
+    function go(i){
+      i = Math.max(0, Math.min(slides.length - 1, i));
+      viewer.scrollTo({left:i * viewer.clientWidth, behavior:"smooth"});
+    }
+    function sync(){
+      cur = Math.max(0, Math.min(slides.length - 1, Math.round(viewer.scrollLeft / Math.max(1, viewer.clientWidth))));
+      var s = slides[cur], isRes = s.kind === "res";
+      slides.forEach(function(t, k){ t.tabEl.setAttribute("aria-pressed", k === cur ? "true" : "false"); });
+      a.hidden = again.hidden = !isRes;
+      if(isRes){ a.href = s.url; a.download = s.name; }
+      cmp.hidden = !(isRes && first > 0);
+      hideOver();
+    }
+    viewer.addEventListener("scroll", function(){ clearTimeout(tm); tm = setTimeout(sync, 90); });
+    viewer.addEventListener("keydown", function(e){
+      if(e.key === "ArrowRight"){ e.preventDefault(); go(cur + 1); }
+      if(e.key === "ArrowLeft"){ e.preventDefault(); go(cur - 1); }
+    });
     again.addEventListener("click", function(){
-      if(addRef(new File([blob], name, {type:blob.type}))){ drawRefs(); $("file").scrollIntoView({block:"center"}); }
+      var s = slides[cur]; if(!s || s.kind !== "res") return;
+      if(addRef(new File([s.blob], s.name, {type:s.blob.type}))){ drawRefs(); $("file").scrollIntoView({block:"center"}); }
       else fail("元画像は16枚までです。");
     });
-    row.append(a, again);
-    card.append(im, meta, cost, row);
+    // 同じ位置で元画像に切り替えて、変わった所を見比べる
+    cmp.addEventListener("click", function(){
+      if(card.querySelector("img.over")){ hideOver(); return; }
+      var s = slides[cur]; if(!s || s.kind !== "res" || !first) return;
+      var o = document.createElement("img"); o.className = "over"; o.src = slides[0].url; o.alt = "元画像（見比べ用）";
+      s.el.append(o); s.tagEl.textContent = "元画像（見比べ中）";
+      cmp.textContent = "結果に戻す"; cmp.setAttribute("aria-pressed", "true");
+    });
+
+    card.append(viewer, tabs, meta, cost, row);
     anchor.before(card);
+    viewer.scrollLeft = first * viewer.clientWidth;   // 最初は結果を表示。右へスワイプすると元画像
+    sync();
   }
 
   // ---- 通常の生成（1回の通信で受け取る。画面を開いたままにする必要あり）
-  function runDirect(key, prompt, m, q, size, num, files){
+  function runDirect(key, prompt, m, q, size, num, files, origUrls){
     var job = newJob({prompt:prompt, model:m, quality:q, size:size, total:num, refs:files.length, bg:false});
     var req;
     if(files.length){
@@ -405,10 +478,9 @@ a.btn{display:inline-block;font-weight:700;text-decoration:none;border-radius:12
       if(!items.length){ failJob(job, "画像データが返ってきませんでした。もう一度試してください。"); return; }
       var fmt = x.body.output_format || "png";
       var secs = Math.round((Date.now() - job.t0) / 1000);
-      items.forEach(function(it, i){
-        addResult(b64toBlob(it.b64_json, "image/" + fmt), {prompt:prompt, model:x.body.model || m, quality:x.body.quality || q, size:x.body.size || size,
-          secs:secs, refs:files.length, usage:x.body.usage, format:fmt, idx:i+1, total:items.length, bg:false}, job.card);
-      });
+      addResultCard(items.map(function(it){ return {blob:b64toBlob(it.b64_json, "image/" + fmt), fmt:fmt}; }),
+        {prompt:prompt, model:x.body.model || m, quality:x.body.quality || q, size:x.body.size || size,
+         secs:secs, refs:files.length, usage:x.body.usage, origUrls:origUrls, bg:false}, job.card);
       endJob(job); job.card.remove();
       lastNote = "できました（" + items.length + "枚・" + secs + "秒）。" + (items.length < num ? "頼んだ" + num + "枚より少なく返ってきました。" : "");
       tick();
@@ -439,11 +511,9 @@ a.btn{display:inline-block;font-weight:700;text-decoration:none;border-radius:12
         return;
       }
       var secs = Math.round((Date.now() - job.t0) / 1000), info = job.info;
-      outs.forEach(function(o){
-        var fmt = sniff(o.result);
-        addResult(b64toBlob(o.result, "image/" + fmt), {prompt:info.prompt, model:info.model, quality:info.quality, size:info.size,
-          secs:secs, refs:info.refs, format:fmt, idx:info.idx, total:info.total, bg:true}, job.card);
-      });
+      addResultCard(outs.map(function(o){ var fmt = sniff(o.result); return {blob:b64toBlob(o.result, "image/" + fmt), fmt:fmt}; }),
+        {prompt:info.prompt, model:info.model, quality:info.quality, size:info.size, secs:secs, refs:info.refs,
+         idx:info.idx, total:info.total, origUrls:info.origUrls || [], bg:true}, job.card);
       endJob(job); job.card.remove();
       lastNote = "受け取りました（" + secs + "秒）。"; tick();
       return;
@@ -472,8 +542,8 @@ a.btn{display:inline-block;font-weight:700;text-decoration:none;border-radius:12
       job.timer = setTimeout(function(){ poll(job); }, 3000);   // 画面を離れて通信が切れても、戻れば再開する
     });
   }
-  function startBg(key, prompt, m, q, size, urls, idx, total){
-    var job = newJob({prompt:prompt, model:m, quality:q, size:size, total:total, idx:idx, refs:urls.length, bg:true});
+  function startBg(key, prompt, m, q, size, urls, idx, total, origUrls){
+    var job = newJob({prompt:prompt, model:m, quality:q, size:size, total:total, idx:idx, refs:urls.length, bg:true, origUrls:origUrls});
     var content = [{type:"input_text", text:"Generate one image. Use the prompt below as written, without rewriting it or adding details.\n\n" + prompt}];
     urls.forEach(function(u){ content.push({type:"input_image", image_url:u}); });
     var tool = {type:"image_generation", model:m};
@@ -506,12 +576,13 @@ a.btn{display:inline-block;font-weight:700;text-decoration:none;border-radius:12
     if($("remember").checked) store.set("igp.key", key);
     var m = model(), q = $("quality").value, size = $("size").value, num = howMany(), bg = $("bg").checked;
     var files = refs.map(function(r){ return r.file; }), doShrink = $("shrink").checked;
+    var origUrls = files.map(function(f){ return URL.createObjectURL(f); });   // 結果カードで元画像を大きく見せる用
     $("go").disabled = true; setTimeout(function(){ $("go").disabled = false; }, 700);   // 二度押し防止
     lastNote = "";
     Promise.all(files.map(function(f){ return doShrink ? shrink(f, 1024) : f; })).then(function(fs){
-      if(!bg){ runDirect(key, prompt, m, q, size, num, fs); return; }
+      if(!bg){ runDirect(key, prompt, m, q, size, num, fs, origUrls); return; }
       return Promise.all(fs.map(fileToDataURL)).then(function(urls){
-        for(var i = num; i >= 1; i--) startBg(key, prompt, m, q, size, urls, i, num);
+        for(var i = num; i >= 1; i--) startBg(key, prompt, m, q, size, urls, i, num, origUrls);
       });
     }).catch(function(){ fail("元画像を読み込めませんでした。別の画像で試してください。"); });
   }
