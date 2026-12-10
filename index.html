@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>画像生成パネル</title>
 <style>
-/* layout: phone-first single column, form on top, results stack below (newest first) */
+/* layout: phone-first single column, form on top, jobs and results stack below (newest first) */
 :root{
   --bg:#eef1f6; --panel:#ffffff; --ink:#131a2b; --muted:#5b6478; --line:#d3d9e6;
   --accent:#2447d8; --accent-ink:#ffffff; --bad:#b3261e; --bad-bg:#fdecea; --ok:#1c7a4a;
@@ -38,7 +38,7 @@ textarea{min-height:132px;resize:vertical}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .field{display:flex;flex-direction:column;gap:4px;min-width:0}
 .check{display:flex;gap:8px;align-items:center;font-size:.86rem;font-weight:400;color:var(--ink)}
-.check input{width:18px;height:18px;accent-color:var(--accent)}
+.check input{width:18px;height:18px;accent-color:var(--accent);flex:none}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .seg label{display:block;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg);color:var(--ink);font-weight:700;font-size:.92rem;cursor:pointer}
 .seg label small{display:block;font-weight:400;color:var(--muted);font-size:.74rem}
@@ -46,7 +46,7 @@ textarea{min-height:132px;resize:vertical}
 .seg input:checked+label{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .seg input:focus-visible+label{outline:3px solid var(--accent);outline-offset:2px}
 .count{font-size:.78rem;color:var(--muted);font-variant-numeric:tabular-nums;margin-left:auto}
-.price{font-size:.84rem;font-variant-numeric:tabular-nums}
+.price{font-size:.84rem;font-variant-numeric:tabular-nums;margin:0}
 .price b{color:var(--accent)}
 button{font:inherit;font-weight:700;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:10px 14px;cursor:pointer}
 button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);padding:14px;font-size:1.05rem;width:100%}
@@ -58,6 +58,12 @@ button:disabled{opacity:.55;cursor:default}
 .status{font-size:.9rem;font-variant-numeric:tabular-nums;min-height:1.5em;margin:0}
 .error{background:var(--bad-bg);color:var(--bad);border:1px solid var(--bad);border-radius:12px;padding:10px 12px;font-size:.9rem;white-space:pre-wrap;overflow-wrap:anywhere}
 .empty{border:1px dashed var(--line);border-radius:14px;padding:22px 14px;text-align:center;color:var(--muted);font-size:.9rem}
+.pending{border-style:dashed;border-color:var(--accent)}
+.pending .row{flex-wrap:nowrap}
+.pending button,.failed button{align-self:flex-start}
+.failed{border-color:var(--bad)}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--accent);flex:none;animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
 .result img{max-width:100%;height:auto;border-radius:10px;display:block;background:var(--bg)}
 .meta{font-size:.8rem;color:var(--muted);margin:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .cost{font-size:.9rem;margin:0;font-variant-numeric:tabular-nums}
@@ -127,6 +133,8 @@ a.btn{display:inline-block;font-weight:700;text-decoration:none;border-radius:12
       </div>
     </div>
     <p class="price" id="price"></p>
+    <label class="check"><input id="bg" type="checkbox">画面を離れても続ける（試験的）</label>
+    <p class="hint">オンにすると生成をOpenAI側に預け、この画面に戻ったときに受け取ります。完成から約10分以内に戻ってください。文章モデルを経由するため少額の追加費用がかかり、プロンプトが言い換えられることがあります。オフのときは、生成が終わるまでこの画面を開いたままにしてください。</p>
   </section>
 
   <section class="card" aria-label="プロンプト">
@@ -143,14 +151,11 @@ a.btn{display:inline-block;font-weight:700;text-decoration:none;border-radius:12
   </section>
 
   <button class="primary" id="go" type="button">画像を生成する</button>
-  <div class="row">
-    <p class="status" id="status" role="status" aria-live="polite"></p>
-    <button id="cancel" type="button" hidden style="margin-left:auto">中止</button>
-  </div>
+  <p class="status" id="status" role="status" aria-live="polite"></p>
   <div class="error" id="error" role="alert" hidden></div>
 
   <section id="results" aria-label="生成結果" style="display:flex;flex-direction:column;gap:14px">
-    <div class="empty" id="empty">生成した画像はここに並びます。画像を長押しすると写真に保存できます。</div>
+    <div class="empty" id="empty">生成した画像はここに並びます。生成中でも、プロンプトを書き換えて続けて送れます。画像を長押しすると写真に保存できます。</div>
   </section>
 </main>
 
@@ -158,6 +163,7 @@ a.btn{display:inline-block;font-weight:700;text-decoration:none;border-radius:12
 (function(){
   "use strict";
   var API = "https://api.openai.com/v1";
+  var MAINLINE = "gpt-5.4-mini";   // 「画面を離れても続ける」で画像ツールを呼び出す文章モデル
   var $ = function(id){ return document.getElementById(id); };
   var store = {
     get:function(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } },
@@ -172,13 +178,14 @@ a.btn{display:inline-block;font-weight:700;text-decoration:none;border-radius:12
     "2048x2048":{low:0.0500,medium:0.0883,high:0.1070,max:0.4282}
   };
   var refs = [];      // {file, url}
-  var ctrl = null, timer = null;
+  var jobs = [];      // 進行中のジョブ
+  var lastNote = "";
 
   function rate(){ var r = parseFloat($("rate").value); return r > 0 ? r : 150; }
   function yen(usd){ var y = usd * rate(); return (y < 10 ? y.toFixed(1) : Math.round(y)) + "円"; }
   function model(){ return document.querySelector('input[name="model"]:checked').value; }
-
   function howMany(){ var c = parseInt($("num").value, 10); return c >= 1 && c <= 10 ? c : 1; }
+  function short(text){ var a = Array.from(text); return "「" + a.slice(0,40).join("") + (a.length > 40 ? "…" : "") + "」"; }
 
   function showPrice(){
     var p = (PRICE[$("size").value] || {})[$("quality").value], c = howMany();
@@ -189,7 +196,6 @@ a.btn{display:inline-block;font-weight:700;text-decoration:none;border-radius:12
     var b = document.createElement("b"); b.textContent = "約" + yen(p * c); el.append(b);
     el.append("（" + (c > 1 ? c + "枚ぶん・" : "") + "$" + (p * c).toFixed(3) + "）＋入力分");
   }
-
   function showCount(){ $("count").textContent = Array.from($("prompt").value).length + "文字"; }
 
   function drawRefs(){
@@ -199,7 +205,7 @@ a.btn{display:inline-block;font-weight:700;text-decoration:none;border-radius:12
       var im = document.createElement("img"); im.src = r.url; im.alt = "元画像 " + (i+1);
       var x = document.createElement("button"); x.type = "button"; x.textContent = "×";
       x.setAttribute("aria-label", "元画像 " + (i+1) + " を外す");
-      x.addEventListener("click", function(){ URL.revokeObjectURL(r.url); refs.splice(i,1); drawRefs(); });
+      x.addEventListener("click", function(){ refs.splice(i,1); drawRefs(); });
       d.append(im, x); box.append(d);
     });
     $("refCount").textContent = refs.length + "枚";
@@ -227,12 +233,21 @@ a.btn{display:inline-block;font-weight:700;text-decoration:none;border-radius:12
       });
     }).catch(function(){ return file; });
   }
-
+  function fileToDataURL(file){
+    return new Promise(function(res, rej){
+      var r = new FileReader();
+      r.onload = function(){ res(r.result); };
+      r.onerror = function(){ rej(r.error); };
+      r.readAsDataURL(file);
+    });
+  }
   function b64toBlob(b64, type){
     var bin = atob(b64), u = new Uint8Array(bin.length);
     for(var i=0;i<bin.length;i++) u[i] = bin.charCodeAt(i);
     return new Blob([u], {type:type});
   }
+  function sniff(b64){ return b64.indexOf("/9j/") === 0 ? "jpeg" : b64.indexOf("UklG") === 0 ? "webp" : "png"; }
+  function parse(res){ return res.json().catch(function(){ return null; }).then(function(body){ return {res:res, body:body}; }); }
 
   function fail(msg){ var e = $("error"); e.textContent = msg; e.hidden = false; }
   function clearFail(){ $("error").hidden = true; }
@@ -262,29 +277,88 @@ a.btn{display:inline-block;font-weight:700;text-decoration:none;border-radius:12
     return lines.join("\n");
   }
 
-  function setBusy(on){
-    $("go").disabled = on; $("cancel").hidden = !on;
-    clearInterval(timer);
-    if(on){
-      var t0 = Date.now();
-      var tick = function(){ $("status").textContent = "生成中… " + Math.round((Date.now()-t0)/1000) + "秒（高画質は1〜2分かかることがあります）"; };
-      tick(); timer = setInterval(tick, 1000);
-    }
+  // ---- 預けたジョブの控え（ページを開き直しても受け取れるように、この端末に保存）
+  function loadPending(){ try{ var a = JSON.parse(store.get("igp.pending") || "[]"); return Array.isArray(a) ? a : []; }catch(e){ return []; } }
+  function savePending(a){ store.set("igp.pending", JSON.stringify(a)); }
+  function addPending(rec){ var a = loadPending(); a.push(rec); savePending(a); }
+  function dropPending(rid){ savePending(loadPending().filter(function(r){ return r.rid !== rid; })); }
+
+  // ---- ジョブのカード
+  function showEmptyIfNone(){ $("empty").hidden = !!$("results").querySelector("article"); }
+
+  function tick(){
+    var now = Date.now();
+    jobs.forEach(function(j){
+      var s = Math.max(0, Math.round((now - j.t0) / 1000));
+      j.st.textContent = j.info.bg
+        ? (j.rid ? "OpenAI側で生成中… " + s + "秒（画面を離れても続きます）" : "送信中…")
+        : "生成中… " + s + "秒（この画面を開いたままにしてください）";
+    });
+    $("status").textContent = jobs.length ? "生成中 " + jobs.length + "件。続けて別のプロンプトも送れます。" : lastNote;
   }
 
-  function addResult(blob, info){
-    $("empty").hidden = true;
+  function newJob(info){
+    var card = document.createElement("article"); card.className = "card pending";
+    var row = document.createElement("div"); row.className = "row";
+    var dot = document.createElement("span"); dot.className = "dot"; dot.setAttribute("aria-hidden", "true");
+    var st = document.createElement("p"); st.className = "status";
+    row.append(dot, st);
+    var meta = document.createElement("p"); meta.className = "meta";
+    meta.textContent = [short(info.prompt), info.quality, info.size,
+      info.bg ? (info.total > 1 ? info.idx + "/" + info.total + "枚目" : "") : (info.total > 1 ? info.total + "枚" : "")].filter(Boolean).join("・");
+    var x = document.createElement("button"); x.type = "button"; x.textContent = "中止";
+    card.append(row, meta, x);
+    $("results").prepend(card);
+    var job = {info:info, card:card, st:st, t0:info.t0 || Date.now(), ctrl:new AbortController(), done:false, hidden:false, rid:info.rid || null, timer:null, polling:false};
+    x.addEventListener("click", function(){ cancelJob(job); });
+    jobs.push(job);
+    showEmptyIfNone(); tick();
+    return job;
+  }
+  function endJob(job){
+    job.done = true; clearTimeout(job.timer);
+    jobs = jobs.filter(function(j){ return j !== job; });
+    if(job.rid) dropPending(job.rid);
+  }
+  function failJob(job, msg){
+    endJob(job);
+    var card = job.card; card.className = "card failed"; card.textContent = "";
+    var meta = document.createElement("p"); meta.className = "meta"; meta.textContent = short(job.info.prompt);
+    var e = document.createElement("div"); e.className = "error"; e.setAttribute("role", "alert"); e.textContent = msg;
+    var close = document.createElement("button"); close.type = "button"; close.textContent = "閉じる";
+    close.addEventListener("click", function(){ card.remove(); showEmptyIfNone(); });
+    card.append(meta, e, close);
+    tick();
+  }
+  function cancelJob(job){
+    if(job.done) return;
+    var rid = job.rid;
+    job.ctrl.abort();
+    endJob(job); job.card.remove(); showEmptyIfNone();
+    if(job.info.bg && rid){
+      fetch(API + "/responses/" + rid + "/cancel", {method:"POST", headers:{Authorization:"Bearer " + $("key").value.trim()}}).catch(function(){});
+    }
+    lastNote = "中止しました。生成が始まっていた場合は課金されることがあります。"; tick();
+  }
+
+  function addResult(blob, info, anchor){
     var url = URL.createObjectURL(blob);
-    var ext = (info.format || "png").replace("jpeg","jpg");
+    var ext = (info.format || "png").replace("jpeg", "jpg");
     var many = info.total > 1;
-    var name = "image-" + new Date().toISOString().replace(/[-:T]/g,"").slice(0,14) + (many ? "-" + info.idx : "") + "." + ext;
+    var name = "image-" + new Date().toISOString().replace(/[-:T]/g, "").slice(0,14) + (many ? "-" + info.idx : "") + "." + ext;
     var card = document.createElement("article"); card.className = "card result";
     var im = document.createElement("img"); im.src = url; im.alt = "生成結果：" + info.prompt.slice(0,60);
     var meta = document.createElement("p"); meta.className = "meta";
-    meta.textContent = [many ? info.idx + "/" + info.total + "枚目" : "", info.model, info.quality, info.size, info.secs + "秒", info.refs ? "元画像" + info.refs + "枚" : "文章のみ"].filter(Boolean).join("・");
+    meta.textContent = [many ? info.idx + "/" + info.total + "枚目" : "", info.model, info.quality, info.size, info.secs + "秒",
+      info.refs ? "元画像" + info.refs + "枚" : "文章のみ", info.bg ? "預けて生成" : ""].filter(Boolean).join("・");
     var cost = document.createElement("p"); cost.className = "cost";
     var u = info.usage;
-    if(u){
+    if(info.bg){
+      var est = (PRICE[info.size] || {})[info.quality];
+      cost.textContent = est
+        ? "費用の目安 約" + yen(est) + "＋入力分・文章モデル分（この方式では実際の消費量が返りません）"
+        : "この方式では実際の消費量が返らないため、費用は表示できません。";
+    } else if(u){
       var det = u.input_tokens_details || {};
       var txt = det.text_tokens != null ? det.text_tokens : (u.input_tokens || 0);
       var img = det.image_tokens || 0, out = u.output_tokens || 0;
@@ -304,7 +378,124 @@ a.btn{display:inline-block;font-weight:700;text-decoration:none;border-radius:12
     });
     row.append(a, again);
     card.append(im, meta, cost, row);
-    $("results").prepend(card);
+    anchor.before(card);
+  }
+
+  // ---- 通常の生成（1回の通信で受け取る。画面を開いたままにする必要あり）
+  function runDirect(key, prompt, m, q, size, num, files){
+    var job = newJob({prompt:prompt, model:m, quality:q, size:size, total:num, refs:files.length, bg:false});
+    var req;
+    if(files.length){
+      var fd = new FormData();
+      fd.append("model", m); fd.append("prompt", prompt); fd.append("quality", q); fd.append("size", size); fd.append("n", String(num));
+      files.forEach(function(f){ fd.append("image[]", f, f.name || "image.png"); });
+      req = fetch(API + "/images/edits", {method:"POST", headers:{Authorization:"Bearer " + key}, body:fd, signal:job.ctrl.signal});
+    } else {
+      req = fetch(API + "/images/generations", {
+        method:"POST",
+        headers:{"Content-Type":"application/json", Authorization:"Bearer " + key},
+        body:JSON.stringify({model:m, prompt:prompt, quality:q, size:size, n:num}),
+        signal:job.ctrl.signal
+      });
+    }
+    req.then(parse).then(function(x){
+      if(job.done) return;
+      if(!x.res.ok){ failJob(job, explain(x.res.status, x.body)); return; }
+      var items = ((x.body && x.body.data) || []).filter(function(it){ return it && it.b64_json; });
+      if(!items.length){ failJob(job, "画像データが返ってきませんでした。もう一度試してください。"); return; }
+      var fmt = x.body.output_format || "png";
+      var secs = Math.round((Date.now() - job.t0) / 1000);
+      items.forEach(function(it, i){
+        addResult(b64toBlob(it.b64_json, "image/" + fmt), {prompt:prompt, model:x.body.model || m, quality:x.body.quality || q, size:x.body.size || size,
+          secs:secs, refs:files.length, usage:x.body.usage, format:fmt, idx:i+1, total:items.length, bg:false}, job.card);
+      });
+      endJob(job); job.card.remove();
+      lastNote = "できました（" + items.length + "枚・" + secs + "秒）。" + (items.length < num ? "頼んだ" + num + "枚より少なく返ってきました。" : "");
+      tick();
+    }).catch(function(){
+      if(job.done) return;
+      failJob(job, job.hidden
+        ? "画面を離れている間に通信が切れました。生成が進んでいた場合は課金されています。\n画面を離れたいときは、設定の「画面を離れても続ける」をオンにしてください。"
+        : "OpenAIに接続できませんでした。電波の状態を確認して、もう一度試してください。");
+    });
+  }
+
+  // ---- 預けて生成（OpenAI側で続行し、あとで受け取る）
+  function finishBg(job, body){
+    var st = body && body.status;
+    if(st === "queued" || st === "in_progress"){
+      clearTimeout(job.timer);
+      job.timer = setTimeout(function(){ poll(job); }, 3000);
+      return;
+    }
+    if(st === "completed"){
+      var outs = (body.output || []).filter(function(o){ return o && o.type === "image_generation_call" && o.result; });
+      if(!outs.length){
+        var said = [];
+        (body.output || []).forEach(function(o){
+          ((o && o.content) || []).forEach(function(c){ if(c && (c.text || c.refusal)) said.push(c.text || c.refusal); });
+        });
+        failJob(job, "画像が返ってきませんでした。" + (said.length ? "\nOpenAIからの返答：" + said.join(" ") : ""));
+        return;
+      }
+      var secs = Math.round((Date.now() - job.t0) / 1000), info = job.info;
+      outs.forEach(function(o){
+        var fmt = sniff(o.result);
+        addResult(b64toBlob(o.result, "image/" + fmt), {prompt:info.prompt, model:info.model, quality:info.quality, size:info.size,
+          secs:secs, refs:info.refs, format:fmt, idx:info.idx, total:info.total, bg:true}, job.card);
+      });
+      endJob(job); job.card.remove();
+      lastNote = "受け取りました（" + secs + "秒）。"; tick();
+      return;
+    }
+    var err = (body && body.error) || {}, inc = (body && body.incomplete_details) || {};
+    failJob(job, "生成できませんでした（状態：" + (st || "不明") + "）。"
+      + (err.message ? "\nOpenAIからの返答：" + err.message : "")
+      + (inc.reason ? "\n理由：" + inc.reason : ""));
+  }
+  function poll(job){
+    if(job.done || job.polling || !job.rid) return;
+    clearTimeout(job.timer);
+    var key = $("key").value.trim();
+    if(!key){ job.timer = setTimeout(function(){ poll(job); }, 3000); return; }
+    job.polling = true;
+    fetch(API + "/responses/" + job.rid, {headers:{Authorization:"Bearer " + key}, signal:job.ctrl.signal}).then(parse).then(function(x){
+      job.polling = false;
+      if(job.done) return;
+      if(x.res.status === 404){ failJob(job, "結果が見つかりませんでした。受け取り期限（約10分）を過ぎた可能性があります。生成が完了していた場合は課金されています。"); return; }
+      if(x.res.status === 401 || x.res.status === 403){ failJob(job, explain(x.res.status, x.body)); return; }
+      if(!x.res.ok){ job.timer = setTimeout(function(){ poll(job); }, 5000); return; }
+      finishBg(job, x.body);
+    }).catch(function(){
+      job.polling = false;
+      if(job.done) return;
+      job.timer = setTimeout(function(){ poll(job); }, 3000);   // 画面を離れて通信が切れても、戻れば再開する
+    });
+  }
+  function startBg(key, prompt, m, q, size, urls, idx, total){
+    var job = newJob({prompt:prompt, model:m, quality:q, size:size, total:total, idx:idx, refs:urls.length, bg:true});
+    var content = [{type:"input_text", text:"Generate one image. Use the prompt below as written, without rewriting it or adding details.\n\n" + prompt}];
+    urls.forEach(function(u){ content.push({type:"input_image", image_url:u}); });
+    var tool = {type:"image_generation", model:m};
+    if(q !== "auto") tool.quality = q;
+    if(size !== "auto") tool.size = size;
+    fetch(API + "/responses", {
+      method:"POST",
+      headers:{"Content-Type":"application/json", Authorization:"Bearer " + key},
+      body:JSON.stringify({model:MAINLINE, input:[{role:"user", content:content}], tools:[tool], tool_choice:{type:"image_generation"}, background:true, store:false}),
+      signal:job.ctrl.signal
+    }).then(parse).then(function(x){
+      if(job.done) return;
+      if(!x.res.ok || !x.body || !x.body.id){ failJob(job, explain(x.res.status, x.body)); return; }
+      job.rid = x.body.id;
+      addPending({rid:job.rid, prompt:prompt, model:m, quality:q, size:size, idx:idx, total:total, refs:urls.length, t0:job.t0});
+      finishBg(job, x.body);
+    }).catch(function(){
+      if(job.done) return;
+      failJob(job, job.hidden
+        ? "送信の途中で画面を離れたため、通信が切れました。「送信中…」が「OpenAI側で生成中…」に変わってから画面を離れてください。"
+        : "OpenAIに接続できませんでした。電波の状態を確認して、もう一度試してください。");
+    });
   }
 
   function run(){
@@ -313,50 +504,19 @@ a.btn{display:inline-block;font-weight:700;text-decoration:none;border-radius:12
     if(!key){ fail("APIキーを入力してください。"); $("key").focus(); return; }
     if(!prompt){ fail("プロンプトを入力してください。"); $("prompt").focus(); return; }
     if($("remember").checked) store.set("igp.key", key);
-    var m = model(), q = $("quality").value, size = $("size").value, n = refs.length, num = howMany(), t0 = Date.now();
-    ctrl = new AbortController();
-    setBusy(true);
-
-    var req;
-    if(n){
-      var doShrink = $("shrink").checked;
-      req = Promise.all(refs.map(function(r){ return doShrink ? shrink(r.file, 1024) : r.file; })).then(function(files){
-        var fd = new FormData();
-        fd.append("model", m); fd.append("prompt", prompt); fd.append("quality", q); fd.append("size", size); fd.append("n", String(num));
-        files.forEach(function(f){ fd.append("image[]", f, f.name || "image.png"); });
-        return fetch(API + "/images/edits", {method:"POST", headers:{Authorization:"Bearer " + key}, body:fd, signal:ctrl.signal});
+    var m = model(), q = $("quality").value, size = $("size").value, num = howMany(), bg = $("bg").checked;
+    var files = refs.map(function(r){ return r.file; }), doShrink = $("shrink").checked;
+    $("go").disabled = true; setTimeout(function(){ $("go").disabled = false; }, 700);   // 二度押し防止
+    lastNote = "";
+    Promise.all(files.map(function(f){ return doShrink ? shrink(f, 1024) : f; })).then(function(fs){
+      if(!bg){ runDirect(key, prompt, m, q, size, num, fs); return; }
+      return Promise.all(fs.map(fileToDataURL)).then(function(urls){
+        for(var i = num; i >= 1; i--) startBg(key, prompt, m, q, size, urls, i, num);
       });
-    } else {
-      req = fetch(API + "/images/generations", {
-        method:"POST",
-        headers:{"Content-Type":"application/json", Authorization:"Bearer " + key},
-        body:JSON.stringify({model:m, prompt:prompt, quality:q, size:size, n:num}),
-        signal:ctrl.signal
-      });
-    }
-
-    req.then(function(res){
-      return res.json().catch(function(){ return null; }).then(function(body){ return {res:res, body:body}; });
-    }).then(function(x){
-      setBusy(false);
-      if(!x.res.ok){ $("status").textContent = ""; fail(explain(x.res.status, x.body)); return; }
-      var items = ((x.body && x.body.data) || []).filter(function(it){ return it && it.b64_json; });
-      if(!items.length){ $("status").textContent = ""; fail("画像データが返ってきませんでした。もう一度試してください。"); return; }
-      var fmt = x.body.output_format || "png";
-      var secs = Math.round((Date.now()-t0)/1000);
-      // 1枚目が一番上に来るよう、後ろから順に先頭へ差し込む
-      for(var i = items.length - 1; i >= 0; i--){
-        addResult(b64toBlob(items[i].b64_json, "image/" + fmt), {prompt:prompt, model:x.body.model || m, quality:x.body.quality || q, size:x.body.size || size, secs:secs, refs:n, usage:x.body.usage, format:fmt, idx:i+1, total:items.length});
-      }
-      $("status").textContent = "できました（" + items.length + "枚・" + secs + "秒）。" + (items.length < num ? "頼んだ" + num + "枚より少なく返ってきました。" : "");
-    }).catch(function(e){
-      setBusy(false); $("status").textContent = "";
-      if(e && e.name === "AbortError"){ $("status").textContent = "中止しました。生成が始まっていた場合は課金されることがあります。"; return; }
-      fail("OpenAIに接続できませんでした。\nClaudeアプリ内のプレビューでは外部への通信が止められます。このファイルをSafariやChromeなどのブラウザで開いてください。\n電波の状態も確認してください。");
-    });
+    }).catch(function(){ fail("元画像を読み込めませんでした。別の画像で試してください。"); });
   }
 
-  // 初期化
+  // ---- 初期化
   var saved = store.get("igp.key");
   if(saved){ $("key").value = saved; $("remember").checked = true; }
   ["quality","size","rate","num"].forEach(function(id){
@@ -365,10 +525,12 @@ a.btn{display:inline-block;font-weight:700;text-decoration:none;border-radius:12
     el.addEventListener("change", function(){ store.set("igp." + id, el.value); showPrice(); });
   });
   var sm = store.get("igp.model");
-  if(sm){ var rb = document.querySelector('input[name="model"][value="' + sm.replace(/[^a-z0-9.\-]/g,"") + '"]'); if(rb) rb.checked = true; }
+  if(sm){ var rb = document.querySelector('input[name="model"][value="' + sm.replace(/[^a-z0-9.\-]/g, "") + '"]'); if(rb) rb.checked = true; }
   document.querySelectorAll('input[name="model"]').forEach(function(r){
     r.addEventListener("change", function(){ store.set("igp.model", model()); });
   });
+  $("bg").checked = store.get("igp.bg") === "1";
+  $("bg").addEventListener("change", function(){ store.set("igp.bg", $("bg").checked ? "1" : "0"); });
   $("rate").addEventListener("input", showPrice);
   $("remember").addEventListener("change", function(){
     if($("remember").checked){ var k = $("key").value.trim(); if(k) store.set("igp.key", k); }
@@ -384,8 +546,19 @@ a.btn{display:inline-block;font-weight:700;text-decoration:none;border-radius:12
     if(over) fail("元画像は16枚までです。超えた分は追加していません。");
   });
   $("go").addEventListener("click", run);
-  $("cancel").addEventListener("click", function(){ if(ctrl) ctrl.abort(); });
+  document.addEventListener("visibilitychange", function(){
+    if(document.hidden){ jobs.forEach(function(j){ j.hidden = true; }); return; }
+    jobs.forEach(function(j){ if(j.info.bg && j.rid) poll(j); });
+    tick();
+  });
+  setInterval(tick, 1000);
   showPrice(); showCount(); drawRefs();
+
+  // 前回預けたままの生成があれば、受け取りを再開する
+  loadPending().forEach(function(r){
+    if(!r || !r.rid || Date.now() - r.t0 > 30 * 60 * 1000){ if(r && r.rid) dropPending(r.rid); return; }
+    poll(newJob({prompt:r.prompt || "", model:r.model, quality:r.quality, size:r.size, total:r.total || 1, idx:r.idx || 1, refs:r.refs || 0, bg:true, rid:r.rid, t0:r.t0}));
+  });
 })();
 </script>
 </body>
