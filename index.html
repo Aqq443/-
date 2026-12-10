@@ -110,6 +110,18 @@ a.btn{display:inline-block;font-weight:700;text-decoration:none;border-radius:12
         </select>
       </div>
       <div class="field">
+        <label for="num">枚数</label>
+        <select id="num">
+          <option value="1" selected>1枚</option>
+          <option value="2">2枚</option>
+          <option value="3">3枚</option>
+          <option value="4">4枚</option>
+          <option value="6">6枚</option>
+          <option value="8">8枚</option>
+          <option value="10">10枚</option>
+        </select>
+      </div>
+      <div class="field">
         <label for="rate">換算レート（円/ドル）</label>
         <input id="rate" type="number" inputmode="decimal" min="1" step="1" value="150">
       </div>
@@ -166,14 +178,16 @@ a.btn{display:inline-block;font-weight:700;text-decoration:none;border-radius:12
   function yen(usd){ var y = usd * rate(); return (y < 10 ? y.toFixed(1) : Math.round(y)) + "円"; }
   function model(){ return document.querySelector('input[name="model"]:checked').value; }
 
+  function howMany(){ var c = parseInt($("num").value, 10); return c >= 1 && c <= 10 ? c : 1; }
+
   function showPrice(){
-    var p = (PRICE[$("size").value] || {})[$("quality").value];
+    var p = (PRICE[$("size").value] || {})[$("quality").value], c = howMany();
     var el = $("price");
     el.textContent = "";
     if(!p){ el.textContent = "この組み合わせの目安は不明です。生成後に実際の消費量から計算します。"; return; }
     el.append("出力の目安 ");
-    var b = document.createElement("b"); b.textContent = "約" + yen(p); el.append(b);
-    el.append("（$" + p.toFixed(3) + "）＋入力分");
+    var b = document.createElement("b"); b.textContent = "約" + yen(p * c); el.append(b);
+    el.append("（" + (c > 1 ? c + "枚ぶん・" : "") + "$" + (p * c).toFixed(3) + "）＋入力分");
   }
 
   function showCount(){ $("count").textContent = Array.from($("prompt").value).length + "文字"; }
@@ -262,11 +276,12 @@ a.btn{display:inline-block;font-weight:700;text-decoration:none;border-radius:12
     $("empty").hidden = true;
     var url = URL.createObjectURL(blob);
     var ext = (info.format || "png").replace("jpeg","jpg");
-    var name = "image-" + new Date().toISOString().replace(/[-:T]/g,"").slice(0,14) + "." + ext;
+    var many = info.total > 1;
+    var name = "image-" + new Date().toISOString().replace(/[-:T]/g,"").slice(0,14) + (many ? "-" + info.idx : "") + "." + ext;
     var card = document.createElement("article"); card.className = "card result";
     var im = document.createElement("img"); im.src = url; im.alt = "生成結果：" + info.prompt.slice(0,60);
     var meta = document.createElement("p"); meta.className = "meta";
-    meta.textContent = [info.model, info.quality, info.size, info.secs + "秒", info.refs ? "元画像" + info.refs + "枚" : "文章のみ"].filter(Boolean).join("・");
+    meta.textContent = [many ? info.idx + "/" + info.total + "枚目" : "", info.model, info.quality, info.size, info.secs + "秒", info.refs ? "元画像" + info.refs + "枚" : "文章のみ"].filter(Boolean).join("・");
     var cost = document.createElement("p"); cost.className = "cost";
     var u = info.usage;
     if(u){
@@ -274,7 +289,9 @@ a.btn{display:inline-block;font-weight:700;text-decoration:none;border-radius:12
       var txt = det.text_tokens != null ? det.text_tokens : (u.input_tokens || 0);
       var img = det.image_tokens || 0, out = u.output_tokens || 0;
       var usd = (txt*5 + img*8 + out*30) / 1e6;
-      cost.textContent = "今回の概算 約" + yen(usd) + "（$" + usd.toFixed(4) + "）｜文章 " + txt + "・画像入力 " + img + "・出力 " + out + " トークン";
+      cost.textContent = many
+        ? "今回の概算 " + info.total + "枚合計で約" + yen(usd) + "・1枚あたり約" + yen(usd / info.total) + "（合計 $" + usd.toFixed(4) + "）"
+        : "今回の概算 約" + yen(usd) + "（$" + usd.toFixed(4) + "）｜文章 " + txt + "・画像入力 " + img + "・出力 " + out + " トークン";
     } else {
       cost.textContent = "消費トークンが返ってこなかったため、費用は計算できませんでした。";
     }
@@ -296,7 +313,7 @@ a.btn{display:inline-block;font-weight:700;text-decoration:none;border-radius:12
     if(!key){ fail("APIキーを入力してください。"); $("key").focus(); return; }
     if(!prompt){ fail("プロンプトを入力してください。"); $("prompt").focus(); return; }
     if($("remember").checked) store.set("igp.key", key);
-    var m = model(), q = $("quality").value, size = $("size").value, n = refs.length, t0 = Date.now();
+    var m = model(), q = $("quality").value, size = $("size").value, n = refs.length, num = howMany(), t0 = Date.now();
     ctrl = new AbortController();
     setBusy(true);
 
@@ -305,7 +322,7 @@ a.btn{display:inline-block;font-weight:700;text-decoration:none;border-radius:12
       var doShrink = $("shrink").checked;
       req = Promise.all(refs.map(function(r){ return doShrink ? shrink(r.file, 1024) : r.file; })).then(function(files){
         var fd = new FormData();
-        fd.append("model", m); fd.append("prompt", prompt); fd.append("quality", q); fd.append("size", size);
+        fd.append("model", m); fd.append("prompt", prompt); fd.append("quality", q); fd.append("size", size); fd.append("n", String(num));
         files.forEach(function(f){ fd.append("image[]", f, f.name || "image.png"); });
         return fetch(API + "/images/edits", {method:"POST", headers:{Authorization:"Bearer " + key}, body:fd, signal:ctrl.signal});
       });
@@ -313,7 +330,7 @@ a.btn{display:inline-block;font-weight:700;text-decoration:none;border-radius:12
       req = fetch(API + "/images/generations", {
         method:"POST",
         headers:{"Content-Type":"application/json", Authorization:"Bearer " + key},
-        body:JSON.stringify({model:m, prompt:prompt, quality:q, size:size, n:1}),
+        body:JSON.stringify({model:m, prompt:prompt, quality:q, size:size, n:num}),
         signal:ctrl.signal
       });
     }
@@ -323,13 +340,15 @@ a.btn{display:inline-block;font-weight:700;text-decoration:none;border-radius:12
     }).then(function(x){
       setBusy(false);
       if(!x.res.ok){ $("status").textContent = ""; fail(explain(x.res.status, x.body)); return; }
-      var item = x.body && x.body.data && x.body.data[0];
-      if(!item || !item.b64_json){ $("status").textContent = ""; fail("画像データが返ってきませんでした。もう一度試してください。"); return; }
+      var items = ((x.body && x.body.data) || []).filter(function(it){ return it && it.b64_json; });
+      if(!items.length){ $("status").textContent = ""; fail("画像データが返ってきませんでした。もう一度試してください。"); return; }
       var fmt = x.body.output_format || "png";
-      var blob = b64toBlob(item.b64_json, "image/" + fmt);
       var secs = Math.round((Date.now()-t0)/1000);
-      addResult(blob, {prompt:prompt, model:x.body.model || m, quality:x.body.quality || q, size:x.body.size || size, secs:secs, refs:n, usage:x.body.usage, format:fmt});
-      $("status").textContent = "できました（" + secs + "秒）。";
+      // 1枚目が一番上に来るよう、後ろから順に先頭へ差し込む
+      for(var i = items.length - 1; i >= 0; i--){
+        addResult(b64toBlob(items[i].b64_json, "image/" + fmt), {prompt:prompt, model:x.body.model || m, quality:x.body.quality || q, size:x.body.size || size, secs:secs, refs:n, usage:x.body.usage, format:fmt, idx:i+1, total:items.length});
+      }
+      $("status").textContent = "できました（" + items.length + "枚・" + secs + "秒）。" + (items.length < num ? "頼んだ" + num + "枚より少なく返ってきました。" : "");
     }).catch(function(e){
       setBusy(false); $("status").textContent = "";
       if(e && e.name === "AbortError"){ $("status").textContent = "中止しました。生成が始まっていた場合は課金されることがあります。"; return; }
@@ -340,10 +359,10 @@ a.btn{display:inline-block;font-weight:700;text-decoration:none;border-radius:12
   // 初期化
   var saved = store.get("igp.key");
   if(saved){ $("key").value = saved; $("remember").checked = true; }
-  ["quality","size","rate"].forEach(function(id){
-    var v = store.get("igp." + id);
-    if(v != null && v !== ""){ $(id).value = v; if($(id).value !== v && id !== "rate") $(id).selectedIndex = 1; }
-    $(id).addEventListener("change", function(){ store.set("igp." + id, $(id).value); showPrice(); });
+  ["quality","size","rate","num"].forEach(function(id){
+    var el = $(id), def = el.value, v = store.get("igp." + id);
+    if(v != null && v !== ""){ el.value = v; if(el.value !== v) el.value = def; }
+    el.addEventListener("change", function(){ store.set("igp." + id, el.value); showPrice(); });
   });
   var sm = store.get("igp.model");
   if(sm){ var rb = document.querySelector('input[name="model"][value="' + sm.replace(/[^a-z0-9.\-]/g,"") + '"]'); if(rb) rb.checked = true; }
