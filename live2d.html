@@ -102,6 +102,7 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
     <div class="slider"><label for="sHair">髪の揺れ</label><input id="sHair" type="range" min="0" max="200" value="100"></div>
     <div class="slider"><label for="sBreath">呼吸</label><input id="sBreath" type="range" min="0" max="200" value="100"></div>
     <div class="slider"><label for="sWind">風</label><input id="sWind" type="range" min="0" max="200" value="40"></div>
+    <div class="slider" id="bustRow" hidden><label for="sBust">胸の揺れ</label><input id="sBust" type="range" min="0" max="200" value="100"></div>
     <div class="row">
       <label class="check"><input id="cBlink" type="checkbox" checked>まばたき</label>
       <label class="check"><input id="cFollow" type="checkbox" checked>指のほうを向く</label>
@@ -127,6 +128,7 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
         <label for="preset">細かさ</label>
         <select id="preset">
           <option value="fine" selected>くわしい（3回に分けて16枚）</option>
+          <option value="finechest">くわしい＋胸（4回に分けて17枚）</option>
           <option value="simple">かんたん（1回で6枚）</option>
           <option value="custom">自分で書く</option>
         </select>
@@ -189,6 +191,7 @@ var ROLES = [
   {id:"armfar",    label:"奥の腕",               g:1, ord:15, z:-0.5},
   {id:"lower",     label:"下半身",               g:1, ord:18, z:-0.1},
   {id:"body",      label:"胴体",                 g:1, ord:20, z:0,    neck:1},
+  {id:"chest",     label:"胸",                   g:1, ord:22, z:0.35, bust:1},
   {id:"jacket",    label:"上着",                 g:1, ord:25, z:0.3},
   {id:"face",      label:"顔",                   g:2, ord:30, z:0},
   {id:"mouth",     label:"口",                   g:2, ord:34, z:0.45, mouth:1},
@@ -234,6 +237,16 @@ var PLANS = {
     "手前の腕（体の手前にある腕と手。無ければ透明）"
   ].join("\n")
 };
+// 胸を別レイヤーにする版：胴体から胸を抜き、4回目で「胸」と「奥の腕」を頼む
+PLANS.finechest = PLANS.fine.split("\n\n").slice(0, 2).concat([[
+  "胴体（首・腹・腰と、体に密着した服。胸のふくらみは含めず、胸や腕や上着や髪で隠れている部分も描き足す）",
+  "下半身（スカート・ズボン・脚。無ければ透明）",
+  "上着（羽織っている上着やマント。無ければ透明）",
+  "手前の腕（体の手前にある腕と手。無ければ透明）"
+].join("\n"), [
+  "胸（胸のふくらみの部分と、その上にかかっている服だけ）",
+  "奥の腕（体の向こう側にある腕と手。無ければ透明）"
+].join("\n")]).join("\n\n");
 function guessRole(text, first){
   if(first) return "bg";
   var t = String(text).split(/[（(：:。.]/)[0];          // 行の先頭の名前だけで判断する（説明文の中の言葉に引っぱられないように）
@@ -249,6 +262,7 @@ function guessRole(text, first){
   if(/口|唇|mouth|lip/i.test(t)) return "mouth";
   if(/目|瞳|eye/i.test(t)) return "eyes";
   if(/顔|肌|耳|face/i.test(t)) return "face";
+  if(/^胸|バスト|bust|chest/i.test(t)) return "chest";
   if(/奥の腕|奥の手|far arm/i.test(t)) return "armfar";
   if(/腕|手|arm|hand/i.test(t)) return "armnear";
   if(/上着|羽織|マント|コート|ジャケット|jacket|coat/i.test(t)) return "jacket";
@@ -381,6 +395,14 @@ function buildRig(){
   if(bonesUser){ head = Q(bonesUser.head); neck = Q(bonesUser.neck); chest = Q(bonesUser.chest); base = Q(bonesUser.base); }
   R = autoR * ((+$("sHead").value) / 100);
   var chin = unit(sub(neck, head));
+  // 胸：別レイヤーがあれば、その中心と広がり
+  var chestL = first("chest"), bust = [0,0,0,0];
+  if(chestL){
+    var bc = Q(chestL.scan.c), br = 0.02;
+    for(i=0;i<GW*GH;i+=2) if(chestL.scan.on[i]){ var bd = len(sub(cellQ(i), bc)); if(bd > br) br = bd; }
+    bust = [bc[0], bc[1], br, 0];
+  }
+  $("bustRow").hidden = !chestL;
 
   // 目と口：まばたき・口の動きをさせるレイヤーのかたまりから
   function unionMask(test){ var m = new Uint8Array(GW*GH), any = false; vis.forEach(function(L){ if(test(ROLE[L.role], L)){ any = true; for(var k=0;k<GW*GH;k++) if(L.scan.on[k]) m[k] = 1; } }); return any ? m : null; }
@@ -462,7 +484,7 @@ function buildRig(){
     var fx = Math.min(GW-1.001, Math.max(0, u*GW-0.5)), fy = Math.min(GH-1.001, Math.max(0, v*GH-0.5)), x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx-x0, ty = fy-y0;
     return (grid[y0*GW+x0]*(1-tx) + grid[y0*GW+x0+1]*tx)*(1-ty) + (grid[(y0+1)*GW+x0]*(1-tx) + grid[(y0+1)*GW+x0+1]*tx)*ty;
   }
-  var ZFIELD = {face:1, body:1, lower:1, jacket:1}, ZFACE = {eyes:0.02, lashes:0.03, brows:0.03, mouth:0.02, features:0.02, glasses:0.08};
+  var ZFIELD = {face:1, body:1, chest:1, lower:1, jacket:1}, ZFACE = {eyes:0.02, lashes:0.03, brows:0.03, mouth:0.02, features:0.02, glasses:0.08};
   var zHead = 0.5, zBody = 0.5, faceGrid = null, headZs = [];
   if(useDepth){
     layers.forEach(function(L, li){
@@ -496,7 +518,7 @@ function buildRig(){
     if(r.hair){ var far = 1.6; for(var k2=0;k2<GW*GH;k2+=3) if(L.scan.on[k2]){ var dd = len(sub(cellQ(k2), head))/R; if(dd > far) far = dd; } L.hairLen = [0.9, far]; }
   });
   rig = {A:A, head:head, neck:neck, chest:chest, base:base, R:R, autoR:autoR,
-    eye0:e0.v, eye1:e1.v, mouth:mo.v, angs:[e0.ang, e1.ang, mo.ang],
+    eye0:e0.v, eye1:e1.v, mouth:mo.v, angs:[e0.ang, e1.ang, mo.ang], bust:bust,
     depth:useDepth, zHead:zHead, zBody:zBody, kz:useDepth ? 0.34 : 0.31, kb:useDepth ? 0.26 : 0.28, shift:useDepth ? 0.04 : 0};
   placeBones();
 }
@@ -505,10 +527,10 @@ function buildRig(){
 var cv = $("gl"), gl = null, prog = null, U = {}, nIdx = 0, locZ = 1, ZOOM = 1.035;
 var VS = [
 "attribute vec2 aUV; attribute float aZ;",
-"uniform float uA, uZoom, uGroup, uHair, uSwing, uWave, uBlinkOn, uMouthOn, uNeckFollow, uBreath, uSway, uBlink, uMouth, uTime, uR, uZHead, uZBody, uKz, uKb, uShift;",
-"uniform vec4 uCrop, uEye0, uEye1, uMouthBox;",
+"uniform float uA, uZoom, uGroup, uHair, uSwing, uWave, uBlinkOn, uMouthOn, uNeckFollow, uBustOn, uBreath, uSway, uBlink, uMouth, uTime, uR, uZHead, uZBody, uKz, uKb, uShift;",
+"uniform vec4 uCrop, uEye0, uEye1, uMouthBox, uBust;",
 "uniform vec3 uAng, uEyeAng;",
-"uniform vec2 uBody, uHead, uNeck, uChest, uBase, uHairLen;",
+"uniform vec2 uBody, uHead, uNeck, uChest, uBase, uHairLen, uBustOff;",
 "varying vec2 vUV;",
 "vec2 r2(vec2 p, float a){ float s = sin(a), c = cos(a); return vec2(p.x*c - p.y*s, p.x*s + p.y*c); }",
 "vec2 squash(vec2 q, vec4 b, float ang, float sc, float anchor){",   // 傾いた箱の中だけ、短軸方向につぶす／のばす
@@ -533,6 +555,7 @@ var VS = [
 "    }",
 "    q += uAng.xy * uR * ((aZ - uZHead)*uKz + uShift) * wH;",        // 頭の向き：手前の点ほど大きく動く
 "    q = mix(q, uNeck + r2(q - uNeck, uAng.z*0.11), wH);",           // 首のかしげ
+"    if(uBustOn > 0.5 && uBust.z > 0.0) q += uBustOff * uR * (1.0 - smoothstep(0.25, 1.0, distance(q, uBust.xy) / uBust.z));",   // 胸：中心ほど遅れて動き、ふちは体に付いたまま
 "    q += uBody * uR * (aZ - uZBody) * uKb;",                        // 体の向き
 "    vec2 ax = uNeck - uBase; float ln = max(length(ax), 0.001); ax /= ln;",
 "    float s = clamp(dot(q - uBase, ax) / ln, 0.0, 1.3);",
@@ -561,7 +584,7 @@ function initGL(){
   gl.linkProgram(prog);
   if(!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
   gl.useProgram(prog);
-  ["uA","uZoom","uGroup","uHair","uSwing","uWave","uBlinkOn","uMouthOn","uNeckFollow","uBreath","uSway","uBlink","uMouth","uTime","uR","uZHead","uZBody","uKz","uKb","uShift",
+  ["uA","uZoom","uGroup","uHair","uSwing","uWave","uBlinkOn","uMouthOn","uNeckFollow","uBustOn","uBust","uBustOff","uBreath","uSway","uBlink","uMouth","uTime","uR","uZHead","uZBody","uKz","uKb","uShift",
    "uCrop","uEye0","uEye1","uMouthBox","uAng","uEyeAng","uBody","uHead","uNeck","uChest","uBase","uHairLen","uTex"].forEach(function(n){ U[n] = gl.getUniformLocation(prog, n); });
   var v = new Float32Array((N+1)*(N+1)*2), ix = new Uint16Array(N*N*6), k = 0, i, j;
   for(j=0;j<=N;j++) for(i=0;i<=N;i++){ v[k++] = i/N; v[k++] = j/N; }
@@ -597,7 +620,7 @@ function fitCanvas(){
 }
 
 // ───────── 動き（待機モーション・視線追従・髪の振り子・まばたき）
-var M = {t:0, ax:0, ay:0, az:0, bx:0, by:0, sway:0, h:[0,0,0], hv:[0,0,0], sw:[0,0,0], blink:0, blinkAt:2.5, blinkT:-1, again:false, px:0, py:0, follow:0, lastTouch:-99, breath:0, wave:0};
+var M = {t:0, ax:0, ay:0, az:0, bx:0, by:0, sway:0, h:[0,0,0], hv:[0,0,0], sw:[0,0,0], blink:0, blinkAt:2.5, blinkT:-1, again:false, px:0, py:0, follow:0, lastTouch:-99, breath:0, wave:0, b:[0,0], bv:[0,0], bo:[0,0]};
 var SPRING = [[70, 7.5, 9, 5, 0.22], [48, 6.0, 8, 5.5, 0.24], [34, 5.0, 7, 6, 0.26]];   // 前髪・横髪・後ろ髪：かたさ, 減衰, 頭への追従, 風, 振れ幅
 function val(id){ return (+$(id).value) / 100; }
 function step(dt){
@@ -609,7 +632,7 @@ function step(dt){
   var want = ($("cFollow").checked && t - S.lastTouch < 2.2) ? 1 : 0;
   S.follow += (want - S.follow) * (1 - Math.exp(-dt*5));
   var f = S.follow, tx = (ix*(1-f) + S.px*1.25*f) * move, ty = (iy*(1-f) + S.py*1.1*f) * move, tz = (iz*(1-f) + S.px*0.45*f) * move;
-  var k = 1 - Math.exp(-dt*7), ox = S.ax, oz = S.az, os = S.sway;
+  var k = 1 - Math.exp(-dt*7), ox = S.ax, oz = S.az, os = S.sway, pbx = S.bx, pby = S.by, pbr = S.breath;
   S.ax += (tx - S.ax)*k; S.ay += (ty - S.ay)*k; S.az += (tz - S.az)*k;
   var k2 = 1 - Math.exp(-dt*3.5);
   S.bx += ((jx*(1-f) + S.px*0.8*f) * move - S.bx)*k2; S.by += ((jy*(1-f) + S.py*0.6*f) * move - S.by)*k2;
@@ -631,6 +654,14 @@ function step(dt){
     }
   } else { S.blink = 0; S.blinkT = -1; }
   S.breath = (0.5 - 0.5*Math.cos(t * 2*Math.PI / 3.6)) * val("sBreath");
+  // 胸：体の動きと呼吸に少し遅れてついてくる、やわらかいばね
+  var inv = 1 / Math.max(dt, 1e-3), dvx = (-(S.bx - pbx) - (S.sway - os)*0.8) * inv, dvy = ((S.breath - pbr)*0.7 - (S.by - pby)*0.8) * inv;
+  for(var bi=0; bi<n; bi++){
+    S.bv[0] += (-95*S.b[0] - 8*S.bv[0] + dvx*6) * hstep; S.b[0] += S.bv[0] * hstep;
+    S.bv[1] += (-95*S.b[1] - 8*S.bv[1] + dvy*6) * hstep; S.b[1] += S.bv[1] * hstep;
+  }
+  S.b[0] = Math.max(-1, Math.min(1, S.b[0])); S.b[1] = Math.max(-1, Math.min(1, S.b[1]));
+  var ba = 0.05 * val("sBust"); S.bo = [S.b[0]*ba, S.b[1]*ba];
 }
 function draw(){
   if(!gl || !rig) return;
@@ -644,13 +675,14 @@ function draw(){
   gl.uniform1f(U.uBlink, still ? 0 : S.blink); gl.uniform1f(U.uMouth, still ? 0 : 0.25*S.breath); gl.uniform1f(U.uTime, S.t); gl.uniform1f(U.uWave, still ? 0 : S.wave);
   gl.uniform2fv(U.uHead, R.head); gl.uniform2fv(U.uNeck, R.neck); gl.uniform2fv(U.uChest, R.chest); gl.uniform2fv(U.uBase, R.base); gl.uniform1f(U.uR, R.R);
   gl.uniform4fv(U.uEye0, R.eye0); gl.uniform4fv(U.uEye1, R.eye1); gl.uniform4fv(U.uMouthBox, R.mouth); gl.uniform3fv(U.uEyeAng, R.angs);
+  gl.uniform4fv(U.uBust, R.bust); gl.uniform2f(U.uBustOff, still ? 0 : S.bo[0], still ? 0 : S.bo[1]);
   gl.uniform1f(U.uZHead, R.zHead); gl.uniform1f(U.uZBody, R.zBody); gl.uniform1f(U.uKz, R.kz*dk); gl.uniform1f(U.uKb, R.kb*dk); gl.uniform1f(U.uShift, R.shift);
   gl.uniform1i(U.uTex, 0);
   layers.forEach(function(L){
     if(!L.visible || !L.tex || !L.zbuf) return;
     var r = ROLE[L.role] || ROLE["static"];
     gl.uniform1f(U.uGroup, r.g); gl.uniform1f(U.uHair, r.hair ? 1 : 0); gl.uniform1f(U.uSwing, r.hair && !still ? S.sw[r.hair-1] : 0);
-    gl.uniform1f(U.uBlinkOn, r.blink ? 1 : 0); gl.uniform1f(U.uMouthOn, r.mouth ? 1 : 0); gl.uniform1f(U.uNeckFollow, r.neck ? 1 : 0);
+    gl.uniform1f(U.uBlinkOn, r.blink ? 1 : 0); gl.uniform1f(U.uMouthOn, r.mouth ? 1 : 0); gl.uniform1f(U.uNeckFollow, r.neck ? 1 : 0); gl.uniform1f(U.uBustOn, r.bust ? 1 : 0);
     gl.uniform2fv(U.uHairLen, L.hairLen || [0.9, 2]);
     gl.bindBuffer(gl.ARRAY_BUFFER, L.zbuf); gl.vertexAttribPointer(locZ, 1, gl.FLOAT, false, 0, 0);
     gl.bindTexture(gl.TEXTURE_2D, L.tex);
@@ -1058,7 +1090,7 @@ $("plan").addEventListener("input", function(){
   el.addEventListener("change", function(){ store.set("ls.size", el.value); showPrice(); }); })();
 $("wantDepth").checked = store.get("ls.depth") !== "0";
 $("wantDepth").addEventListener("change", function(){ store.set("ls.depth", $("wantDepth").checked ? "1" : "0"); showPrice(); });
-["sMove","sDepth","sHair","sBreath","sWind"].forEach(function(id){
+["sMove","sDepth","sHair","sBreath","sWind","sBust"].forEach(function(id){
   var v = store.get("ls." + id); if(v != null && v !== "" && !isNaN(+v)) $(id).value = v;
   $(id).addEventListener("input", function(){ store.set("ls." + id, $(id).value); });
 });
