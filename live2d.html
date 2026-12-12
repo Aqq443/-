@@ -193,7 +193,7 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
       </div>
       <div class="slider"><label for="sdDenoise">描き変える強さ</label><input id="sdDenoise" type="range" min="30" max="90" value="60"></div>
       <p class="hint">弱いと、まわりの色を伸ばしただけに近くなります。強いと、しっかり描き込みますが、関係ない物が出やすくなります。</p>
-      <label class="check"><input id="sdCn" type="checkbox">ControlNetのinpaintも使う（試験的。まわりとのつながりが良くなります）</label>
+      <label class="check"><input id="sdCn" type="checkbox">ControlNetのinpaintも使う（まわりとのつながりが良くなります）</label>
       <div class="field">
         <label for="sdExtra">追加の言葉（英語のタグ。空でもかまいません）</label>
         <input id="sdExtra" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="例: blonde hair">
@@ -1374,7 +1374,7 @@ function completeLayer(L, btn){
   });
 }
 // ---- 自分のPC（Stable Diffusion WebUI）のGPUで、隠れた部分を描き足す ----
-var SD_NEG = "face, eyes, mouth, 1girl, 1boy, nsfw, nude, text, watermark, signature, lowres, blurry, jpeg artifacts, realistic, 3d";
+var SD_NEG = "face, eyes, mouth, 1girl, 1boy, nsfw, nude, background, scenery, text, watermark, signature, lowres, blurry, jpeg artifacts, realistic, 3d";
 var sdCnModel = "", sdCkpt = "", sdBusy = false, sdStop = false, sdSampler = "Euler a";
 function sdOn(){ return $("sdOn").checked; }
 function sdBase(){ return ($("sdUrl").value.trim() || "http://127.0.0.1:7860").replace(/\/+$/, ""); }
@@ -1419,7 +1419,7 @@ function sdCheck(){
     sel.value = want; if(sel.value !== want) sel.value = "";
     var list = (rs[1] && Array.isArray(rs[1].model_list)) ? rs[1].model_list : [];
     sdCnModel = list.filter(function(x){ return /inpaint/i.test(x); })[0] || "";
-    $("sdCn").disabled = !sdCnModel; if(!sdCnModel) $("sdCn").checked = false;
+    $("sdCn").disabled = !sdCnModel; $("sdCn").checked = !!sdCnModel && store.get("ls.sd.cn") !== "0";
     var have = (Array.isArray(rs[2]) ? rs[2] : []).map(function(x){ return x && x.name; });
     sdSampler = ["DPM++ 2M Karras", "DPM++ 2M", "Euler a"].filter(function(x){ return have.indexOf(x) >= 0; })[0] || "Euler a";
     st.textContent = "つながりました（いまのモデル：" + (sdCkpt.replace(/\.(safetensors|ckpt).*$/, "") || "不明") + (sdCnModel ? "・ControlNet inpaintあり" : "") + "）";
@@ -1428,7 +1428,7 @@ function sdCheck(){
 }
 function sdPrompt(role){
   var r = ROLE[role] || {}, base = r.hair ? "hair, hair strands, hair texture" : role === "face" ? "skin, smooth skin" : (role === "armfar" || role === "armnear") ? "arm, sleeve" : r.g === 1 ? "clothes, fabric, cloth" : "";
-  return [base, $("sdExtra").value.trim(), "anime coloring, flat color, simple background, grey background, no humans"].filter(Boolean).join(", ");
+  return [base, $("sdExtra").value.trim(), "anime coloring, no humans"].filter(Boolean).join(", ");
 }
 function sdPixels(img, W, H){ var c = document.createElement("canvas"); c.width = W; c.height = H; var g = c.getContext("2d", {willReadFrequently:true}); g.drawImage(img, 0, 0, W, H); return g.getImageData(0, 0, W, H); }
 // どこを描き足すかを決める。同じ動きをするパーツ（頭どうし・体どうし）の下は、輪郭の内側ぜんぶ。別の動きをするパーツの下は、ふちから少しだけ
@@ -1438,9 +1438,9 @@ function sdPlan(L){
   var coreBlob = L.coreBlob || L.blob;
   return Promise.all([loadImage(coreBlob)].concat(front.map(function(M){ return loadImage(M.coreBlob || M.blob); }))).then(function(os){
     var cur = sdPixels(L.img, W, H), cd = cur.data, core = sdPixels(os[0].img, W, H).data, i, x, y, p, h;
-    var inC = new Uint8Array(n), same = new Uint8Array(n), any = new Uint8Array(n);
+    var inC = new Uint8Array(n), same = new Uint8Array(n), any = new Uint8Array(n), faceOcc = new Uint8Array(n);
     for(i=0;i<n;i++) if(core[i*4+3] > 127) inC[i] = 1;
-    front.forEach(function(M, k){ var d = sdPixels(os[k+1].img, W, H).data, sg = (ROLE[M.role] || {}).g === grp; for(var j=0;j<n;j++) if(d[j*4+3] > 127){ any[j] = 1; if(sg) same[j] = 1; } });
+    front.forEach(function(M, k){ var d = sdPixels(os[k+1].img, W, H).data, sg = (ROLE[M.role] || {}).g === grp, rr2 = ROLE[M.role] || {}, fc = rr2.g === 2 && !rr2.hair && M.role !== "headacc";     // 顔と、顔の上にのっている目・口など for(var j=0;j<n;j++) if(d[j*4+3] > 127){ any[j] = 1; if(sg) same[j] = 1; if(fc) faceOcc[j] = 1; } });
     for(i=1;i<os.length;i++) URL.revokeObjectURL(os[i].url);
     // パーツどうしの境目には1〜2画素のすき間があるので、そこも「隠れている所」に含める（外側の輪郭は広げない）
     function closeGaps(a){
@@ -1450,19 +1450,30 @@ function sdPlan(L){
       for(r=0;r<2;r++){ t.set(u); for(j=0;j<n;j++){ if(!u[j]) continue; xx = j % W; if(xx===0 || xx===W-1 || j<W || j>=n-W || !u[j-1] || !u[j+1] || !u[j-W] || !u[j+W]) t[j] = 0; } u.set(t); }
       for(j=0;j<n;j++) if(u[j] && !inC[j]) a[j] = 1;
     }
-    closeGaps(any); closeGaps(same);
-    // 輪郭を包む形（凸包）
-    var pts = [], lo, hi;
-    for(y=0;y<H;y++){ lo = -1; hi = -1; for(x=0;x<W;x++) if(inC[y*W+x]){ if(lo < 0) lo = x; hi = x; } if(lo >= 0){ pts.push([lo, y]); if(hi !== lo) pts.push([hi, y]); } }
-    if(pts.length < 3){ URL.revokeObjectURL(os[0].url); return null; }
-    pts.sort(function(a, b){ return a[0] - b[0] || a[1] - b[1]; });
+    closeGaps(any); closeGaps(same); closeGaps(faceOcc);
+    // 輪郭を包む形（凸包）。後ろ髪・顔・体は全体でひとつ、房や腕のように離れた物は、かたまりごとに包む
+    var UNION = {backhair:1, face:1, body:1, chest:1, lower:1, jacket:1};
     function cross(o, a, b){ return (a[0]-o[0])*(b[1]-o[1]) - (a[1]-o[1])*(b[0]-o[0]); }
-    var lower = [], upper = [];
-    pts.forEach(function(q){ while(lower.length >= 2 && cross(lower[lower.length-2], lower[lower.length-1], q) <= 0) lower.pop(); lower.push(q); });
-    for(i=pts.length-1;i>=0;i--){ var q2 = pts[i]; while(upper.length >= 2 && cross(upper[upper.length-2], upper[upper.length-1], q2) <= 0) upper.pop(); upper.push(q2); }
-    var hullPts = lower.slice(0, -1).concat(upper.slice(0, -1));
-    var hc = document.createElement("canvas"); hc.width = W; hc.height = H; var hg = hc.getContext("2d", {willReadFrequently:true});
-    hg.fillStyle = "#fff"; hg.beginPath(); hullPts.forEach(function(q, k){ if(k) hg.lineTo(q[0]+0.5, q[1]+0.5); else hg.moveTo(q[0]+0.5, q[1]+0.5); }); hg.closePath(); hg.fill();
+    function hullOf(pts){
+      if(pts.length < 3) return null;
+      pts.sort(function(a, b){ return a[0] - b[0] || a[1] - b[1]; });
+      var lower = [], upper = [], k;
+      for(k=0;k<pts.length;k++){ while(lower.length >= 2 && cross(lower[lower.length-2], lower[lower.length-1], pts[k]) <= 0) lower.pop(); lower.push(pts[k]); }
+      for(k=pts.length-1;k>=0;k--){ while(upper.length >= 2 && cross(upper[upper.length-2], upper[upper.length-1], pts[k]) <= 0) upper.pop(); upper.push(pts[k]); }
+      return lower.slice(0, -1).concat(upper.slice(0, -1));
+    }
+    var groups = [], comp = new Int32Array(n).fill(-1), stack = [], lo, hi, c0;
+    if(UNION[L.role]){ var all = []; for(y=0;y<H;y++){ lo = -1; hi = -1; for(x=0;x<W;x++) if(inC[y*W+x]){ if(lo < 0) lo = x; hi = x; } if(lo >= 0){ all.push([lo, y]); if(hi !== lo) all.push([hi, y]); } } groups.push(all); }
+    else for(i=0;i<n;i++){ if(!inC[i] || comp[i] >= 0) continue; c0 = groups.length; var cp = [], cnt0 = 0; comp[i] = c0; stack.push(i);
+      while(stack.length){ p = stack.pop(); x = p % W; y = (p-x)/W; cnt0++;
+        var edge = x===0 || x===W-1 || y===0 || y===H-1 || !inC[p-1] || !inC[p+1] || !inC[p-W] || !inC[p+W]; if(edge) cp.push([x, y]);
+        if(x>0 && inC[p-1] && comp[p-1]<0){ comp[p-1]=c0; stack.push(p-1); } if(x<W-1 && inC[p+1] && comp[p+1]<0){ comp[p+1]=c0; stack.push(p+1); }
+        if(y>0 && inC[p-W] && comp[p-W]<0){ comp[p-W]=c0; stack.push(p-W); } if(y<H-1 && inC[p+W] && comp[p+W]<0){ comp[p+W]=c0; stack.push(p+W); } }
+      groups.push(cnt0 >= 30 ? cp : []); }
+    var hc = document.createElement("canvas"); hc.width = W; hc.height = H; var hg = hc.getContext("2d", {willReadFrequently:true}), anyHull = false;
+    hg.fillStyle = "#fff";
+    groups.forEach(function(g2){ var hp = hullOf(g2); if(!hp) return; anyHull = true; hg.beginPath(); hp.forEach(function(q3, k){ if(k) hg.lineTo(q3[0]+0.5, q3[1]+0.5); else hg.moveTo(q3[0]+0.5, q3[1]+0.5); }); hg.closePath(); hg.fill(); });
+    if(!anyHull){ URL.revokeObjectURL(os[0].url); return null; }
     var hull = hg.getImageData(0, 0, W, H).data;
     // 見えている部分からの距離（別の動きをするパーツの下は D 歩まで）
     var dist = new Int32Array(n).fill(-1), q = [];
@@ -1471,7 +1482,11 @@ function sdPlan(L){
       if(x>0 && dist[p-1]<0 && any[p-1]){ dist[p-1]=dist[p]+1; q.push(p-1); } if(x<W-1 && dist[p+1]<0 && any[p+1]){ dist[p+1]=dist[p]+1; q.push(p+1); }
       if(y>0 && dist[p-W]<0 && any[p-W]){ dist[p-W]=dist[p]+1; q.push(p-W); } if(y<H-1 && dist[p+W]<0 && any[p+W]){ dist[p+W]=dist[p]+1; q.push(p+W); } }
     var mask = new Uint8Array(n), cnt = 0, x0 = W, y0 = H, x1 = -1, y1 = -1;
-    for(i=0;i<n;i++){ if(inC[i]) continue; if((same[i] && hull[i*4+3] > 127) || (any[i] && dist[i] > 0)){ mask[i] = 1; cnt++; x = i % W; y = (i-x)/W; if(x<x0) x0=x; if(x>x1) x1=x; if(y<y0) y0=y; if(y>y1) y1=y; } }
+    // 別の動きをするパーツの下は、ふちから少し（m）だけ。ただし、見えている部分に両側からはさまれた所（腕や房が横切っている所）と、顔の下にもぐる首は、広めに描く
+    var m = Math.max(6, Math.round(H*0.025)), S = 2*D, br = new Uint8Array(n), last, run, neck = L.role === "body" || L.role === "jacket";
+    for(y=0;y<H;y++){ last = -1; for(x=0;x<W;x++){ i = y*W+x; if(inC[i]){ if(last >= 0 && x-last > 1 && x-last <= S) for(run=last+1; run<x; run++) br[y*W+run] = 1; last = x; } } }
+    for(x=0;x<W;x++){ last = -1; for(y=0;y<H;y++){ i = y*W+x; if(inC[i]){ if(last >= 0 && y-last > 1 && y-last <= S) for(run=last+1; run<y; run++) br[run*W+x] = 1; last = y; } } }
+    for(i=0;i<n;i++){ if(inC[i]) continue; if((same[i] && hull[i*4+3] > 127) || (any[i] && (br[i] || (dist[i] > 0 && (dist[i] <= m || (neck && faceOcc[i])))))){ mask[i] = 1; cnt++; x = i % W; y = (i-x)/W; if(x<x0) x0=x; if(x>x1) x1=x; if(y<y0) y0=y; if(y>y1) y1=y; } }
     if(cnt < Math.max(40, n*0.0004)){ URL.revokeObjectURL(os[0].url); return null; }
     // 下絵：いまの絵の色を、描き足す範囲（と、そのまわり少し）へ伸ばしてならす。AIはこれを手がかりに描く
     var want = new Uint8Array(n), has = new Uint8Array(n), col = new Float32Array(n*3), ring = Math.max(6, Math.round(H*0.008)), rd = new Int32Array(n).fill(-1);
