@@ -35,7 +35,7 @@ label,.lab{font-size:.82rem;font-weight:700;color:var(--muted)}
 input[type=password],input[type=text],select,textarea{
   width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
 #key{font-family:var(--font-mono);font-size:.85rem}
-textarea{min-height:168px;resize:vertical;font-size:.88rem;line-height:1.5}
+textarea{min-height:300px;resize:vertical;font-size:.86rem;line-height:1.5}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
@@ -44,10 +44,18 @@ textarea{min-height:168px;resize:vertical;font-size:.88rem;line-height:1.5}
 .check input{width:18px;height:18px;accent-color:var(--accent);flex:none}
 button{font:inherit;font-weight:700;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:9px 13px;cursor:pointer}
 button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);padding:14px;font-size:1.05rem;width:100%}
+button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 button:disabled{opacity:.55;cursor:default}
+.pill{padding:5px 11px;font-size:.8rem;border-radius:999px}
 .stage{position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#101522;line-height:0}
 .stage canvas{display:block;width:100%;height:auto;touch-action:pan-y}
 .tag{position:absolute;top:10px;left:10px;background:rgba(0,0,0,.62);color:#fff;font-size:.74rem;font-weight:700;padding:2px 9px;border-radius:999px;line-height:1.6;pointer-events:none}
+.bones{position:absolute;inset:0;line-height:1.2}
+.bone{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;touch-action:none;cursor:grab;display:flex;align-items:center;justify-content:center}
+.bone::before{content:"";position:absolute;width:18px;height:18px;border-radius:50%;background:var(--c,#ffd23f);border:2px solid #101522;box-shadow:0 0 0 2px #fff}
+.bone span{position:absolute;left:34px;top:10px;background:rgba(0,0,0,.7);color:#fff;font-size:.7rem;font-weight:700;padding:1px 7px;border-radius:999px;white-space:nowrap;pointer-events:none}
+.ring{position:absolute;border:2px dashed #ffd23f;border-radius:50%;pointer-events:none;transform:translate(-50%,-50%)}
+.spine{position:absolute;height:2px;background:#fff;opacity:.7;transform-origin:0 50%;pointer-events:none}
 .slider{display:grid;grid-template-columns:7.5em 1fr;gap:10px;align-items:center}
 .slider input{width:100%;accent-color:var(--accent)}
 .price{font-size:.84rem;font-variant-numeric:tabular-nums;margin:0}
@@ -72,18 +80,25 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
 <main>
   <header>
     <h1>レイヤー分解スタジオ</h1>
-    <p class="lead">1枚の絵をパーツごとのレイヤーに分け、呼吸・首の動き・髪の揺れ・まばたきを付けて動かします。<a href="./">画像生成パネルはこちら</a></p>
+    <p class="lead">1枚の絵をパーツごとのレイヤーと深度マップに分け、呼吸・首や体の向き・髪の揺れ・まばたきを付けて動かします。<a href="./">画像生成パネルはこちら</a></p>
   </header>
 
   <div class="stage" id="stage">
-    <canvas id="gl" width="768" height="1024" aria-label="動くキャラクター。なぞると顔が指のほうを向きます"></canvas>
+    <canvas id="gl" width="768" height="1024" aria-label="動くキャラクター。なぞると顔と体が指のほうを向きます"></canvas>
+    <div class="bones" id="bones" hidden></div>
     <span class="tag" id="stageTag">見本（コードで描いた絵）</span>
   </div>
   <div class="error" id="glError" role="alert" hidden></div>
 
   <section class="card" aria-label="動きの調整">
-    <h2>動きの調整</h2>
+    <div class="row"><h2>動きの調整</h2><button type="button" class="pill" id="boneBtn" aria-pressed="false" style="margin-left:auto">骨組みを合わせる</button></div>
+    <div id="bonePanel" hidden>
+      <p class="hint">絵の上の4つの点をドラッグして、頭の中心・首の付け根・胸・腰に合わせてください。横向きや振り向きなど、どんなポーズでもここを合わせれば動きが合います。</p>
+      <div class="slider" style="margin-top:8px"><label for="sHead">頭の大きさ</label><input id="sHead" type="range" min="50" max="200" value="100"></div>
+      <div class="row" style="margin-top:8px"><button type="button" class="pill" id="boneAuto">自動に戻す</button></div>
+    </div>
     <div class="slider"><label for="sMove">動きの大きさ</label><input id="sMove" type="range" min="0" max="200" value="100"></div>
+    <div class="slider"><label for="sDepth">立体感</label><input id="sDepth" type="range" min="0" max="200" value="100"></div>
     <div class="slider"><label for="sHair">髪の揺れ</label><input id="sHair" type="range" min="0" max="200" value="100"></div>
     <div class="slider"><label for="sBreath">呼吸</label><input id="sBreath" type="range" min="0" max="200" value="100"></div>
     <div class="slider"><label for="sWind">風</label><input id="sWind" type="range" min="0" max="200" value="40"></div>
@@ -105,9 +120,17 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
     <div class="field">
       <label for="file">分けたい絵（1枚）</label>
       <input id="file" type="file" accept="image/png,image/jpeg,image/webp">
-      <p class="hint" id="fileNote">正面〜やや斜め向きの、上半身か全身が写った1人のキャラクターの絵が向いています。</p>
+      <p class="hint">キャラクターが1人写った絵が向いています。向きやポーズは自由です。</p>
     </div>
     <div class="grid">
+      <div class="field">
+        <label for="preset">細かさ</label>
+        <select id="preset">
+          <option value="fine" selected>くわしい（3回に分けて16枚）</option>
+          <option value="simple">かんたん（1回で6枚）</option>
+          <option value="custom">自分で書く</option>
+        </select>
+      </div>
       <div class="field">
         <label for="size">レイヤーの解像度</label>
         <select id="size">
@@ -115,18 +138,12 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
           <option value="2K">2K（約7.6円/枚）</option>
         </select>
       </div>
-      <div class="field">
-        <label for="think">分け方の丁寧さ</label>
-        <select id="think">
-          <option value="HIGH" selected>丁寧（おすすめ）</option>
-          <option value="LOW">速い</option>
-        </select>
-      </div>
     </div>
+    <label class="check"><input id="wantDepth" type="checkbox" checked>深度マップも作る（1枚ぶん追加。顔や体の向きを立体的に動かせます）</label>
     <div class="field">
-      <div class="row"><label for="plan">分け方（1行＝1レイヤー、奥から手前の順。3〜6行）</label><button type="button" id="planReset" style="margin-left:auto;padding:4px 9px;font-size:.78rem;border-radius:999px">初期値に戻す</button></div>
+      <label for="plan">分け方（1行＝1レイヤー。空行で区切ると、別々の回に分けて頼みます）</label>
       <textarea id="plan" spellcheck="false"></textarea>
-      <p class="hint">1行目は必ず背景です。行の言葉から役割を自動で決めます（あとで変更できます）。</p>
+      <p class="hint">1回で頼めるのは最大6枚です。最初のかたまりの1行目は必ず背景にしてください。2つ目以降のかたまりは5行までです（残りの絵を入れる1枚を自動で足すため）。行の先頭の名前から役割を決めます。</p>
     </div>
     <p class="price" id="price"></p>
     <button class="primary" id="go" type="button">レイヤーに分ける</button>
@@ -139,12 +156,14 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
 
   <section class="card" aria-label="レイヤー">
     <div class="row"><h2>レイヤー（下が手前）</h2><span class="name" id="layerCount" style="margin-left:auto"></span></div>
-    <p class="hint">役割を変えると動き方が変わります。分け方がずれていたら、役割を選び直すか、表示を切って確かめてください。</p>
+    <p class="hint">役割を変えると動き方が変わります。重なりがおかしいときは「奥へ」「手前へ」で並べ替えてください。</p>
     <ul class="layers" id="layers"></ul>
     <div class="row">
-      <label class="mini" style="padding:6px 11px;border-radius:999px;border:1px solid var(--line);cursor:pointer;color:var(--ink)" for="addFile">自分のレイヤー画像を足す</label>
+      <label class="pill" style="border:1px solid var(--line);cursor:pointer;color:var(--ink)" for="addFile">レイヤー画像を足す</label>
       <input id="addFile" type="file" accept="image/png,image/webp,image/jpeg" multiple hidden>
-      <button type="button" id="toSample">見本に戻す</button>
+      <label class="pill" style="border:1px solid var(--line);cursor:pointer;color:var(--ink)" for="depthFile">深度マップを足す</label>
+      <input id="depthFile" type="file" accept="image/png,image/webp,image/jpeg" hidden>
+      <button type="button" class="pill" id="toSample">見本に戻す</button>
     </div>
   </section>
 </main>
@@ -163,45 +182,90 @@ var PRICE = {"1K":0.0336, "2K":0.0504};      // 出力1枚あたりの公表価�
 var LONG = {"1K":1536, "2K":2048};           // 送る絵の長辺
 var RATIOS = [["1:1",1],["2:3",2/3],["3:2",3/2],["3:4",3/4],["4:3",4/3],["4:5",4/5],["5:4",5/4],["9:16",9/16],["16:9",16/9],["21:9",21/9]];
 
-// 役割 → 動き方（kind: 0背景 1体 2頭の部品 3前髪 4後ろ髪 5目口 6固定）
+// 役割 → 動き方。g: 0背景 1体 2頭 3固定 / hair: 髪の振り子(1前 2横 3後ろ) / z: 深度マップが無いときの奥行き / ord: 重ね順
 var ROLES = [
-  {id:"bg",        label:"背景",            kind:0, depth:0},
-  {id:"backhair",  label:"後ろ髪",          kind:4, depth:-0.55},
-  {id:"body",      label:"体",              kind:1, depth:0},
-  {id:"face",      label:"顔",              kind:2, depth:0},
-  {id:"features",  label:"目・眉・口",      kind:5, depth:0.45},
-  {id:"fronthair", label:"前髪・横髪",      kind:3, depth:0.75},
-  {id:"headacc",   label:"頭の飾り",        kind:2, depth:0.9},
-  {id:"static",    label:"動かさない",      kind:6, depth:0}
+  {id:"bg",        label:"背景",                 g:0, ord:0,  z:0},
+  {id:"backhair",  label:"後ろ髪",               g:2, ord:10, z:-0.5, hair:3},
+  {id:"armfar",    label:"奥の腕",               g:1, ord:15, z:-0.5},
+  {id:"lower",     label:"下半身",               g:1, ord:18, z:-0.1},
+  {id:"body",      label:"胴体",                 g:1, ord:20, z:0,    neck:1},
+  {id:"jacket",    label:"上着",                 g:1, ord:25, z:0.3},
+  {id:"face",      label:"顔",                   g:2, ord:30, z:0},
+  {id:"mouth",     label:"口",                   g:2, ord:34, z:0.45, mouth:1},
+  {id:"eyes",      label:"目（白目・瞳）",       g:2, ord:35, z:0.45, blink:1},
+  {id:"features",  label:"目・眉・口（まとめ）", g:2, ord:35, z:0.45, blink:1, mouth:1},
+  {id:"lashes",    label:"まつ毛",               g:2, ord:36, z:0.5,  blink:1},
+  {id:"brows",     label:"眉",                   g:2, ord:37, z:0.5},
+  {id:"sidehair",  label:"横髪・結んだ髪",       g:2, ord:38, z:0.2,  hair:2},
+  {id:"fronthair", label:"前髪",                 g:2, ord:40, z:0.7,  hair:1},
+  {id:"glasses",   label:"眼鏡",                 g:2, ord:42, z:0.9},
+  {id:"headacc",   label:"頭の飾り",             g:2, ord:45, z:0.6},
+  {id:"armnear",   label:"手前の腕",             g:1, ord:50, z:0.9},
+  {id:"static",    label:"動かさない",           g:3, ord:60, z:0}
 ];
 var ROLE = {}; ROLES.forEach(function(r){ ROLE[r.id] = r; });
-var DEFAULT_PLAN = [
-  "背景（人物を消し、隠れていた部分を描き足したもの）",
-  "後ろ髪（頭や肩の後ろ側に見える髪だけ）",
-  "体（首・胴体・腕・服。頭や髪で隠れている部分も描き足す）",
-  "顔（顔の肌と耳。目・眉・口は描かず、肌の色でなめらかに埋める）",
-  "目・眉・口（顔のパーツだけ）",
-  "前髪・横髪（顔の手前にかかる髪だけ）"
-].join("\n");
-function guessRole(text, index){
-  if(index === 0) return "bg";
+var PLANS = {
+  simple:[
+    "背景（人物を消し、隠れていた部分を描き足したもの）",
+    "後ろ髪（頭や肩の後ろ側に見える髪だけ）",
+    "胴体（首・胴体・腕・服。頭や髪で隠れている部分も描き足す）",
+    "顔（顔の肌と耳。目・眉・口は描かず、肌の色でなめらかに埋める）",
+    "目・眉・口（顔のパーツだけ）",
+    "前髪（顔の手前や横にかかる髪だけ）"
+  ].join("\n"),
+  fine:[
+    "背景（人物を消し、隠れていた部分を描き足したもの）",
+    "後ろ髪（頭の後ろ側や背中側に流れる髪だけ）",
+    "顔（顔の肌と耳。目・眉・口・眼鏡は描かず、肌の色でなめらかに埋める）",
+    "前髪（額や顔の手前にかかる髪だけ）",
+    "横髪・結んだ髪（顔の横に垂れる髪、ツインテールやポニーテールなど外側に広がる髪）",
+    "頭の飾り（角・リボン・帽子・髪飾りなど頭に付いている物。無ければ透明）",
+    "",
+    "目（白目と瞳。まつ毛は含めない）",
+    "まつ毛（まつ毛とまぶたの線）",
+    "眉",
+    "口（唇・歯・口の中）",
+    "眼鏡（眼鏡や顔に付けたアクセサリー。無ければ透明）",
+    "",
+    "胴体（首・胸・腹・腰と、体に密着した服。腕や上着や髪で隠れている部分も描き足す）",
+    "下半身（スカート・ズボン・脚。無ければ透明）",
+    "上着（羽織っている上着やマント。無ければ透明）",
+    "奥の腕（体の向こう側にある腕と手。無ければ透明）",
+    "手前の腕（体の手前にある腕と手。無ければ透明）"
+  ].join("\n")
+};
+function guessRole(text, first){
+  if(first) return "bg";
   var t = String(text).split(/[（(：:。.]/)[0];          // 行の先頭の名前だけで判断する（説明文の中の言葉に引っぱられないように）
   if(/背景|background/i.test(t)) return "bg";
   if(/後ろ髪|うしろ髪|back ?hair/i.test(t)) return "backhair";
-  if(/前髪|横髪|bangs|front ?hair/i.test(t)) return "fronthair";
-  if(/髪|hair/i.test(t)) return "fronthair";
-  if(/目|眉|口|eye|brow|mouth|feature/i.test(t)) return "features";
-  if(/顔|face/i.test(t)) return "face";
-  if(/体|胴|服|首|body|cloth|torso/i.test(t)) return "body";
-  if(/飾|帽子|リボン|角|耳|accessor|hat|ribbon/i.test(t)) return "headacc";
+  if(/横髪|結んだ髪|ツインテ|ポニーテ|おさげ|side ?hair|tail/i.test(t)) return "sidehair";
+  if(/髪飾|頭の飾|角|帽子|リボン|カチューシャ|accessor|hat|ribbon|horn/i.test(t)) return "headacc";
+  if(/前髪|bangs|front ?hair|髪|hair/i.test(t)) return "fronthair";
+  if(/眼鏡|メガネ|めがね|glass/i.test(t)) return "glasses";
+  if(/まつ毛|まつげ|睫|まぶた|lash/i.test(t)) return "lashes";
+  if(/目・眉|目と眉|目眉|feature/i.test(t)) return "features";
+  if(/眉|brow/i.test(t)) return "brows";
+  if(/口|唇|mouth|lip/i.test(t)) return "mouth";
+  if(/目|瞳|eye/i.test(t)) return "eyes";
+  if(/顔|肌|耳|face/i.test(t)) return "face";
+  if(/奥の腕|奥の手|far arm/i.test(t)) return "armfar";
+  if(/腕|手|arm|hand/i.test(t)) return "armnear";
+  if(/上着|羽織|マント|コート|ジャケット|jacket|coat/i.test(t)) return "jacket";
+  if(/下半身|スカート|ズボン|脚|足|skirt|leg/i.test(t)) return "lower";
+  if(/胴|体|首|胸|服|body|torso|cloth/i.test(t)) return "body";
   return "static";
 }
 
-// ───────── レイヤーの状態
-var layers = [];                 // 奥 → 手前。{name, role, visible, blob, url, img, tex, w, h, box}
+// ───────── 状態
+var layers = [];                 // 奥 → 手前。{name, role, visible, blob, url, img, tex, zbuf, w, h, scan}
+var depth = null;                // {blob, url, img, lum}  深度マップ（白＝手前）
+var depthFlip = false;
 var crop = [0,0,1,1];            // 表示する範囲（uv）。送信時に足した余白を切り落とす
+var bonesUser = null;            // 手で合わせた骨組み {head, neck, chest, base}（uv）
 var isSample = true;
-var rig = null;                  // レイヤーから見積もった骨組み（頭・首・体の位置など）
+var rig = null;
+var GW = 192, GH = 256, N = 72;
 
 function loadImage(blob){
   return new Promise(function(res, rej){
@@ -212,135 +276,273 @@ function loadImage(blob){
   });
 }
 function canvasToBlob(c, type, q){ return new Promise(function(res){ c.toBlob(res, type || "image/png", q); }); }
-
-// アルファから「どこに描かれているか」を調べる（低解像度で十分）
-function scan(img){
-  var W = 160, H = Math.max(1, Math.round(160 * img.naturalHeight / img.naturalWidth));
-  var c = document.createElement("canvas"); c.width = W; c.height = H;
-  var g = c.getContext("2d", {willReadFrequently:true}); g.drawImage(img, 0, 0, W, H);
-  var d = g.getImageData(0, 0, W, H).data, on = new Uint8Array(W*H);
-  var x0 = W, y0 = H, x1 = -1, y1 = -1, n = 0;
-  for(var y=0;y<H;y++) for(var x=0;x<W;x++){
-    if(d[(y*W+x)*4+3] > 48){ on[y*W+x] = 1; n++; if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; }
-  }
-  if(n === 0) return {W:W, H:H, on:on, empty:true, fill:0, box:[0,0,1,1]};
-  return {W:W, H:H, on:on, empty:false, fill:n/(W*H), box:[x0/W, y0/H, (x1+1)/W, (y1+1)/H]};
+function pixels(img){
+  var c = document.createElement("canvas"); c.width = GW; c.height = GH;
+  var g = c.getContext("2d", {willReadFrequently:true}); g.drawImage(img, 0, 0, GW, GH);
+  return g.getImageData(0, 0, GW, GH).data;
 }
-// 目・口を探す：アルファのかたまりを数えて、位置と大きさで見分ける
-function findParts(s, headX){
-  var W = s.W, H = s.H, on = s.on, lab = new Int32Array(W*H), comps = [], i, x, y;
-  var grow = new Uint8Array(W*H);                 // 1pxふくらませて、まつ毛と瞳などをつなぐ
-  for(y=0;y<H;y++) for(x=0;x<W;x++){
-    if(on[y*W+x]){ for(var dy=-1;dy<=1;dy++) for(var dx=-1;dx<=1;dx++){ var xx=x+dx, yy=y+dy; if(xx>=0&&yy>=0&&xx<W&&yy<H) grow[yy*W+xx]=1; } }
+// どこに描かれているか（アルファ）を粗い格子で調べる
+function scanAlpha(img){
+  var d = pixels(img), on = new Uint8Array(GW*GH), n = 0, sx = 0, sy = 0, x0 = GW, y0 = GH, x1 = -1, y1 = -1;
+  for(var y=0;y<GH;y++) for(var x=0;x<GW;x++){
+    if(d[(y*GW+x)*4+3] > 48){ on[y*GW+x] = 1; n++; sx += x; sy += y; if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; }
   }
-  var stack = [];
-  for(i=0;i<W*H;i++){
-    if(!grow[i] || lab[i]) continue;
-    var id = comps.length + 1, c = {x0:W, y0:H, x1:0, y1:0, n:0};
-    stack.length = 0; stack.push(i); lab[i] = id;
-    while(stack.length){
-      var p = stack.pop(), px = p % W, py = (p - px) / W; c.n++;
-      if(px<c.x0)c.x0=px; if(px>c.x1)c.x1=px; if(py<c.y0)c.y0=py; if(py>c.y1)c.y1=py;
-      if(px>0 && grow[p-1] && !lab[p-1]){ lab[p-1]=id; stack.push(p-1); }
-      if(px<W-1 && grow[p+1] && !lab[p+1]){ lab[p+1]=id; stack.push(p+1); }
-      if(py>0 && grow[p-W] && !lab[p-W]){ lab[p-W]=id; stack.push(p-W); }
-      if(py<H-1 && grow[p+W] && !lab[p+W]){ lab[p+W]=id; stack.push(p+W); }
-    }
-    if(c.n >= 6){ c.cx = (c.x0+c.x1+1)/2/W; c.cy = (c.y0+c.y1+1)/2/H; c.hw = (c.x1-c.x0+1)/2/W; c.hh = (c.y1-c.y0+1)/2/H; comps.push(c); }
-  }
-  if(!comps.length) return {};
-  var span = s.box[2] - s.box[0];
-  // 口：中央寄りで一番下にあるかたまり
-  var mouth = null;
-  comps.forEach(function(c){ if(Math.abs(c.cx - headX) < span*0.22 && (!mouth || c.cy > mouth.cy)) mouth = c; });
-  var limit = mouth ? mouth.cy - mouth.hh : 2;
-  function eye(side){
-    var best = null;
-    comps.forEach(function(c){ if(c === mouth || c.cy >= limit) return; if((c.cx - headX) * side <= 0) return; if(!best || c.n > best.n) best = c; });
-    if(!best) return null;
-    var b = {x0:best.cx-best.hw, x1:best.cx+best.hw, y0:best.cy-best.hh, y1:best.cy+best.hh};
-    comps.forEach(function(c){            // 瞳のハイライトなど、すぐ近くのかけらも目に含める（上の眉は含めない）
-      if(c === best || c === mouth) return;
-      if(Math.abs(c.cx-best.cx) < best.hw*1.3 && c.cy > best.cy - best.hh*1.2 && c.cy < best.cy + best.hh*1.6){
-        b.x0=Math.min(b.x0,c.cx-c.hw); b.x1=Math.max(b.x1,c.cx+c.hw); b.y0=Math.min(b.y0,c.cy-c.hh); b.y1=Math.max(b.y1,c.cy+c.hh);
-      }
-    });
-    return [(b.x0+b.x1)/2, (b.y0+b.y1)/2, (b.x1-b.x0)/2*1.1, (b.y1-b.y0)/2*1.1];
-  }
-  var out = {eyeL:eye(-1), eyeR:eye(1)};
-  if(mouth && (out.eyeL || out.eyeR)) out.mouth = [mouth.cx, mouth.cy, mouth.hw*1.15, mouth.hh*1.2];
+  return {on:on, n:n, gh:GH, empty:n < GW*GH*0.0004, c:n ? [(sx/n+0.5)/GW, (sy/n+0.5)/GH] : [0.5,0.5], box:n ? [x0/GW, y0/GH, (x1+1)/GW, (y1+1)/GH] : [0,0,1,1]};
+}
+function scanLum(img){
+  var d = pixels(img), out = new Float32Array(GW*GH);
+  for(var i=0;i<GW*GH;i++) out[i] = (d[i*4]*0.299 + d[i*4+1]*0.587 + d[i*4+2]*0.114) / 255;
   return out;
 }
-// レイヤーから骨組み（頭の中心・首・体の付け根・髪の範囲・目と口）を見積もる
+// かたまり（連結成分）ごとの位置・向き・大きさ。q空間（xに縦横比を掛けた座標）で返す
+function blobs(mask, A){
+  var lab = new Int32Array(GW*GH), out = [], stack = [], grow = new Uint8Array(GW*GH), x, y, i;
+  for(y=0;y<GH;y++) for(x=0;x<GW;x++) if(mask[y*GW+x]){
+    for(var dy=-1;dy<=1;dy++) for(var dx=-1;dx<=1;dx++){ var xx=x+dx, yy=y+dy; if(xx>=0&&yy>=0&&xx<GW&&yy<GH) grow[yy*GW+xx]=1; }
+  }
+  for(i=0;i<GW*GH;i++){
+    if(!grow[i] || lab[i]) continue;
+    var id = out.length + 1, n=0, sx=0, sy=0, sxx=0, syy=0, sxy=0;
+    stack.length = 0; stack.push(i); lab[i] = id;
+    while(stack.length){
+      var p = stack.pop(), px = p % GW, py = (p - px) / GW, qx = (px+0.5)/GW*A, qy = (py+0.5)/GH;
+      n++; sx+=qx; sy+=qy; sxx+=qx*qx; syy+=qy*qy; sxy+=qx*qy;
+      if(px>0 && grow[p-1] && !lab[p-1]){ lab[p-1]=id; stack.push(p-1); }
+      if(px<GW-1 && grow[p+1] && !lab[p+1]){ lab[p+1]=id; stack.push(p+1); }
+      if(py>0 && grow[p-GW] && !lab[p-GW]){ lab[p-GW]=id; stack.push(p-GW); }
+      if(py<GH-1 && grow[p+GW] && !lab[p+GW]){ lab[p+GW]=id; stack.push(p+GW); }
+    }
+    if(n < 8){ out.push(null); continue; }
+    var cx = sx/n, cy = sy/n, vxx = sxx/n-cx*cx, vyy = syy/n-cy*cy, vxy = sxy/n-cx*cy;
+    var tr = vxx+vyy, df = Math.sqrt(Math.max(0, (vxx-vyy)*(vxx-vyy)/4 + vxy*vxy)), l1 = tr/2+df, l2 = Math.max(1e-9, tr/2-df);
+    out.push({n:n, c:[cx,cy], ang:0.5*Math.atan2(2*vxy, vxx-vyy), a:2*Math.sqrt(l1), b:2*Math.sqrt(l2), round:l1/l2 < 1.35});
+  }
+  return out.filter(Boolean);
+}
+function sub(a,b){ return [a[0]-b[0], a[1]-b[1]]; }
+function len(a){ return Math.hypot(a[0], a[1]); }
+function unit(a){ var l = len(a) || 1; return [a[0]/l, a[1]/l]; }
+function dot(a,b){ return a[0]*b[0] + a[1]*b[1]; }
+
+// ───────── 骨組みの見積もり（ポーズに依存しないよう、形と重なりから求める）
 function buildRig(){
-  var by = {};
-  layers.forEach(function(L){ if(L.visible && !L.scan.empty && !by[L.role]) by[L.role] = L; });
-  var A = layers.length ? layers[0].w / layers[0].h : 0.75;
-  var ref = by.face || by.features || by.fronthair || by.backhair;
-  var head = [0.5, 0.32], R = 0.17, neckY;
-  if(ref){
-    var b = ref.scan.box, w = (b[2]-b[0]) * A, h = b[3]-b[1];
-    head = [(b[0]+b[2])/2, (b[1]+b[3])/2];
-    R = ref === by.face ? (w + h) / 4 : ref === by.features ? Math.max(w, h) * 0.75 : Math.min(w, h) * 0.45;
-    neckY = ref === by.face ? b[3] - h*0.06 : head[1] + R*0.95;
-  } else neckY = head[1] + R*0.95;
-  R = Math.max(0.04, Math.min(0.45, R));
-  var base = [head[0], crop[3]];
-  if(by.body){ var bb = by.body.scan.box; base = [(bb[0]+bb[2])/2, Math.min(bb[3], crop[3])]; }
-  if(base[1] - neckY < 0.05) base[1] = Math.min(1, neckY + 0.3);
-  var parts = by.features ? findParts(by.features.scan, head[0]) : {};
+  if(!layers.length){ rig = null; return; }
+  var A = layers[0].w / layers[0].h, gh = Math.max(8, Math.round(GW / A));
+  if(gh !== GH){ GH = gh; }
+  layers.forEach(function(L){ if(!L.scan || L.scan.gh !== GH) L.scan = scanAlpha(L.img); });
+  if(depth && (!depth.lum || depth.lum.length !== GW*GH)) depth.lum = scanLum(depth.img);
+  var vis = layers.filter(function(L){ return L.visible && !L.scan.empty; });
+  function first(){ for(var i=0;i<arguments.length;i++) for(var j=0;j<vis.length;j++) if(vis[j].role === arguments[i]) return vis[j]; return null; }
+  function Q(uv){ return [uv[0]*A, uv[1]]; }
+  function cellQ(i){ var x = i % GW, y = (i-x)/GW; return [(x+0.5)/GW*A, (y+0.5)/GH]; }
+  var cellArea = (A/GW) * (1/GH);
+
+  // 頭：顔レイヤーの重心と面積から
+  var faceL = first("face"), refL = faceL || first("features","eyes") || first("fronthair","sidehair","backhair","headacc");
+  var head = [0.5*A, 0.32], R = 0.17;
+  if(refL){
+    head = Q(refL.scan.c);
+    var rr = Math.sqrt(refL.scan.n * cellArea / Math.PI);
+    R = faceL ? rr*1.12 : (refL.role === "features" || refL.role === "eyes") ? Math.max(0.05, len(sub(Q([refL.scan.box[2], refL.scan.box[3]]), Q([refL.scan.box[0], refL.scan.box[1]])))*0.8) : rr*0.9;
+  }
+  R = Math.max(0.04, Math.min(0.5, R));
+  // 体：体グループの重心
+  var bodyMask = new Uint8Array(GW*GH), bn = 0, bsx = 0, bsy = 0, i;
+  vis.forEach(function(L){ if(ROLE[L.role].g === 1 && L.role !== "armnear" && L.role !== "armfar"){ for(var k=0;k<GW*GH;k++) if(L.scan.on[k]) bodyMask[k] = 1; } });
+  for(i=0;i<GW*GH;i++) if(bodyMask[i]){ var cq = cellQ(i); bn++; bsx += cq[0]; bsy += cq[1]; }
+  var bodyC = bn ? [bsx/bn, bsy/bn] : [head[0], head[1] + R*2.2];
+  // 首：顔のふちと体が重なる所
+  var neck = null;
+  if(faceL && bn){
+    var rad = Math.max(2, Math.round(R*0.3*GH)), nn = 0, nx = 0, ny = 0, fon = faceL.scan.on;
+    for(i=0;i<GW*GH;i++){
+      if(!bodyMask[i] || fon[i]) continue;
+      var cq2 = cellQ(i); if(len(sub(cq2, head)) > R*1.6) continue;
+      var x = i % GW, y = (i-x)/GW, hit = false;
+      for(var dy=-rad; dy<=rad && !hit; dy+=2) for(var dx=-rad; dx<=rad; dx+=2){ var xx=x+dx, yy=y+dy; if(xx>=0&&yy>=0&&xx<GW&&yy<GH&&fon[yy*GW+xx]){ hit = true; break; } }
+      if(hit){ nn++; nx += cq2[0]; ny += cq2[1]; }
+    }
+    if(nn > 3){ var m = [nx/nn, ny/nn], dir = unit(sub(m, head)); neck = [head[0] + dir[0]*R*0.95, head[1] + dir[1]*R*0.95]; }
+  }
+  if(!neck){ var d0 = unit(sub(bodyC, head)); neck = [head[0] + d0[0]*R*0.95, head[1] + d0[1]*R*0.95]; }
+  // 腰：体のうち、頭からいちばん遠い側
+  var axis = unit(sub(bodyC, neck)), base;
+  if(bn){
+    var ts = [], tmax = -1e9;
+    for(i=0;i<GW*GH;i++) if(bodyMask[i]){ var t = dot(sub(cellQ(i), neck), axis); ts.push(t); if(t > tmax) tmax = t; }
+    ts.sort(function(a,b){ return a-b; });
+    var cut = ts[Math.floor(ts.length*0.9)], n2 = 0, x2 = 0, y2 = 0;
+    for(i=0;i<GW*GH;i++) if(bodyMask[i]){ var c3 = cellQ(i); if(dot(sub(c3, neck), axis) >= cut){ n2++; x2 += c3[0]; y2 += c3[1]; } }
+    base = [x2/n2, y2/n2];
+  } else base = [neck[0], Math.min(1, neck[1] + R*3)];
+  if(len(sub(base, neck)) < R*0.6){ base = [neck[0] + axis[0]*R*2, neck[1] + axis[1]*R*2]; }
+  var chest = [neck[0] + (base[0]-neck[0])*0.3, neck[1] + (base[1]-neck[1])*0.3];
+  var autoR = R;
+  if(bonesUser){ head = Q(bonesUser.head); neck = Q(bonesUser.neck); chest = Q(bonesUser.chest); base = Q(bonesUser.base); }
+  R = autoR * ((+$("sHead").value) / 100);
+  var chin = unit(sub(neck, head));
+
+  // 目と口：まばたき・口の動きをさせるレイヤーのかたまりから
+  function unionMask(test){ var m = new Uint8Array(GW*GH), any = false; vis.forEach(function(L){ if(test(ROLE[L.role], L)){ any = true; for(var k=0;k<GW*GH;k++) if(L.scan.on[k]) m[k] = 1; } }); return any ? m : null; }
+  function box(b, away){                 // かたまり → (中心, 長径, 短径, 角度)。短軸の向きはあご側を正にそろえる
+    if(!b) return {v:[0,0,0,0], ang:0};
+    var ang = b.round ? Math.atan2(chin[1], chin[0]) - Math.PI/2 : b.ang;
+    var minor = [-Math.sin(ang), Math.cos(ang)];
+    if(dot(minor, chin) < 0) ang += Math.PI;
+    return {v:[b.c[0], b.c[1], b.a*1.15, b.b*(away || 1.25)], ang:ang};
+  }
+  var eyeMask = unionMask(function(r){ return r.id === "eyes"; }) || unionMask(function(r){ return r.id === "lashes"; });
+  var mouthMask = unionMask(function(r){ return r.id === "mouth"; });
+  var featMask = unionMask(function(r){ return r.id === "features"; });
+  var eyes = [], mouthB = null, comps;
+  if(mouthMask){ comps = blobs(mouthMask, A).sort(function(a,b){ return b.n-a.n; }); mouthB = comps[0] || null; }
+  if(eyeMask){ comps = blobs(eyeMask, A).sort(function(a,b){ return b.n-a.n; }); eyes = comps.filter(function(c){ return c.n >= comps[0].n*0.3; }).slice(0, 2); }
+  if(featMask && (!eyes.length || !mouthB)){
+    comps = blobs(featMask, A);
+    var perp = [-chin[1], chin[0]], cand = null;
+    comps.forEach(function(c){ var v = sub(c.c, head); if(Math.abs(dot(v, perp)) < R*0.45 && (!cand || dot(v, chin) > dot(sub(cand.c, head), chin))) cand = c; });
+    if(!mouthB && cand && comps.length >= 2) mouthB = cand;
+    if(!eyes.length){
+      var rest = comps.filter(function(c){ return c !== cand && (!cand || dot(sub(c.c, head), chin) < dot(sub(cand.c, head), chin) - cand.b); }).sort(function(a,b){ return b.n-a.n; });
+      eyes = rest.filter(function(c){ return c.n >= rest[0].n*0.3; }).slice(0, 2);
+    }
+  }
+  var e0 = box(eyes[0]), e1 = box(eyes[1]), mo = box(mouthB, 1.3);
+
+  // 深度：深度マップがあれば使う。大きな面（顔・胴体）はなめらかな起伏として、髪や腕は傾いた板として、
+  // 目・眉・口・眼鏡は顔の面に貼り付けて動かす（形がゆがんだり、顔の上をすべったりしないように）
+  var useDepth = !!depth, zlo = 0, zhi = 1, owner = null, lum = depth && depth.lum;
+  function dval(k){ return Math.max(-0.25, Math.min(1.25, ((depthFlip ? 1-lum[k] : lum[k]) - zlo) / (zhi - zlo))); }
+  if(useDepth){
+    owner = new Int16Array(GW*GH).fill(-1);
+    for(var li = layers.length-1; li >= 0; li--){ var Lo = layers[li]; if(!Lo.visible || Lo.scan.empty) continue; for(i=0;i<GW*GH;i++) if(owner[i] < 0 && Lo.scan.on[i]) owner[i] = li; }
+    var vals = [];
+    for(i=0;i<GW*GH;i++){ var o = owner[i]; if(o >= 0){ var g = ROLE[layers[o].role].g; if(g === 1 || g === 2) vals.push(depthFlip ? 1-lum[i] : lum[i]); } }
+    if(vals.length > 50){ vals.sort(function(a,b){ return a-b; }); zlo = vals[Math.floor(vals.length*0.03)]; zhi = vals[Math.floor(vals.length*0.97)]; if(zhi - zlo < 0.04) useDepth = false; }
+    else useDepth = false;
+  }
+  function owned(li){                              // そのレイヤーが一番手前に見えているマス。境目のにじみを避けて少し内側だけ使う
+    var all = [], inner = [];
+    for(var k=0;k<GW*GH;k++){
+      if(owner[k] !== li) continue; all.push(k);
+      var x = k % GW, y = (k-x)/GW;
+      if(x>1 && x<GW-2 && y>1 && y<GH-2 && owner[k-1]===li && owner[k+1]===li && owner[k-GW]===li && owner[k+GW]===li && owner[k-2]===li && owner[k+2]===li && owner[k-2*GW]===li && owner[k+2*GW]===li) inner.push(k);
+    }
+    return inner.length >= 12 ? inner : all;
+  }
+  function blur(grid, passes){                     // 縦横に分けた箱ぼかしを繰り返す
+    var tmp = new Float32Array(GW*GH), x, y, s, c, k;
+    for(var p=0;p<passes;p++){
+      for(y=0;y<GH;y++) for(x=0;x<GW;x++){ s = 0; c = 0; for(k=-2;k<=2;k++){ var xx = x+k; if(xx>=0 && xx<GW){ s += grid[y*GW+xx]; c++; } } tmp[y*GW+x] = s/c; }
+      for(y=0;y<GH;y++) for(x=0;x<GW;x++){ s = 0; c = 0; for(k=-2;k<=2;k++){ var yy = y+k; if(yy>=0 && yy<GH){ s += tmp[yy*GW+x]; c++; } } grid[y*GW+x] = s/c; }
+    }
+    return grid;
+  }
+  function field(cells){                           // 見えている所の深度を、隠れている所へ広げてからならす
+    var grid = new Float32Array(GW*GH).fill(NaN), q = cells.slice();
+    q.forEach(function(k){ grid[k] = dval(k); });
+    for(var h=0; h<q.length; h++){
+      var p = q[h], px = p % GW, py = (p-px)/GW, vv = grid[p];
+      if(px>0 && isNaN(grid[p-1])){ grid[p-1]=vv; q.push(p-1); }
+      if(px<GW-1 && isNaN(grid[p+1])){ grid[p+1]=vv; q.push(p+1); }
+      if(py>0 && isNaN(grid[p-GW])){ grid[p-GW]=vv; q.push(p-GW); }
+      if(py<GH-1 && isNaN(grid[p+GW])){ grid[p+GW]=vv; q.push(p+GW); }
+    }
+    return blur(grid, 4);
+  }
+  function plane(cells){                           // 最小二乗で z = a + b·x + c·y をあてはめる
+    var n = cells.length, sx=0, sy=0, sz=0, sxx=0, syy=0, sxy=0, sxz=0, syz=0;
+    cells.forEach(function(k){ var c = cellQ(k), z = dval(k); sx+=c[0]; sy+=c[1]; sz+=z; sxx+=c[0]*c[0]; syy+=c[1]*c[1]; sxy+=c[0]*c[1]; sxz+=c[0]*z; syz+=c[1]*z; });
+    var mx = sx/n, my = sy/n, mz = sz/n, vxx = sxx/n-mx*mx, vyy = syy/n-my*my, vxy = sxy/n-mx*my, cxz = sxz/n-mx*mz, cyz = syz/n-my*mz;
+    var det = vxx*vyy - vxy*vxy, bx = 0, by = 0;
+    if(n >= 40 && det > 1e-9){ bx = (cxz*vyy - cyz*vxy)/det; by = (cyz*vxx - cxz*vxy)/det; var lim = 1.2/Math.max(R, 0.05)*0.25; bx = Math.max(-lim, Math.min(lim, bx)); by = Math.max(-lim, Math.min(lim, by)); }
+    return {m:[mx,my], z:mz, b:[bx,by]};
+  }
+  function sample(grid, u, v){
+    var fx = Math.min(GW-1.001, Math.max(0, u*GW-0.5)), fy = Math.min(GH-1.001, Math.max(0, v*GH-0.5)), x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx-x0, ty = fy-y0;
+    return (grid[y0*GW+x0]*(1-tx) + grid[y0*GW+x0+1]*tx)*(1-ty) + (grid[(y0+1)*GW+x0]*(1-tx) + grid[(y0+1)*GW+x0+1]*tx)*ty;
+  }
+  var ZFIELD = {face:1, body:1, lower:1, jacket:1}, ZFACE = {eyes:0.02, lashes:0.03, brows:0.03, mouth:0.02, features:0.02, glasses:0.08};
+  var zHead = 0.5, zBody = 0.5, faceGrid = null, headZs = [];
+  if(useDepth){
+    layers.forEach(function(L, li){
+      L.zsrc = null; var r = ROLE[L.role];
+      if(r.g !== 1 && r.g !== 2) return;
+      var cells = owned(li); if(cells.length < 6) return;
+      var mean = 0; cells.forEach(function(k){ mean += dval(k); }); mean /= cells.length;
+      if(r.g === 2) headZs.push(mean);
+      if(ZFIELD[L.role]){ L.zsrc = {grid:field(cells)}; if(L === faceL){ faceGrid = L.zsrc.grid; zHead = mean; } if(L.role === "body") zBody = mean; }
+      else if(!(L.role in ZFACE)) L.zsrc = {plane:plane(cells)};
+      else L.zsrc = {plane:plane(cells), face:ZFACE[L.role]};
+    });
+    if(!faceGrid && headZs.length) zHead = headZs.reduce(function(a,b){ return a+b; }, 0) / headZs.length;
+  }
   layers.forEach(function(L){
-    var b = L.scan.box, h = b[3]-b[1];
-    L.hairY = L.role === "fronthair" ? [b[1] + h*0.28, b[3]] : L.role === "backhair" ? [Math.max(b[1], head[1] - R*0.2), b[3]] : [0, 1];
+    var r = ROLE[L.role], src = useDepth ? L.zsrc : null;
+    var z = new Float32Array((N+1)*(N+1)), vi = 0;
+    for(var j=0;j<=N;j++) for(var ii=0;ii<=N;ii++){
+      var u = ii/N, v2 = j/N, val, qq = [u*A, v2];
+      if(src && src.face != null && faceGrid) val = sample(faceGrid, u, v2) + src.face;
+      else if(src && src.grid) val = sample(src.grid, u, v2);
+      else if(src && src.plane) val = src.plane.z + src.plane.b[0]*(qq[0]-src.plane.m[0]) + src.plane.b[1]*(qq[1]-src.plane.m[1]);
+      else if(r.g === 2){ var dh = sub(qq, head); val = (useDepth ? zHead : 0.5) + r.z*0.25 + 0.35*Math.exp(-(dh[0]*dh[0]+dh[1]*dh[1])/(R*R)*0.8); }   // 深度が無いとき：役割ごとの奥行き＋頭や胸のふくらみ
+      else if(r.g === 1){ var dc = sub(qq, chest); val = (useDepth ? zBody : 0.5) + r.z*0.25 + 0.25*Math.exp(-(dc[0]*dc[0]+dc[1]*dc[1])/(R*R*2.6)); }
+      else val = 0;
+      z[vi++] = val;
+    }
+    L.zreal = !!src;
+    if(gl){ if(!L.zbuf) L.zbuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, L.zbuf); gl.bufferData(gl.ARRAY_BUFFER, z, gl.DYNAMIC_DRAW); }
+    // 髪：頭の中心からどこまで伸びているか
+    if(r.hair){ var far = 1.6; for(var k2=0;k2<GW*GH;k2+=3) if(L.scan.on[k2]){ var dd = len(sub(cellQ(k2), head))/R; if(dd > far) far = dd; } L.hairLen = [0.9, far]; }
   });
-  rig = {A:A, head:head, R:R, neck:[head[0], neckY], base:base, eyeL:parts.eyeL || [0,0,0,0], eyeR:parts.eyeR || [0,0,0,0], mouth:parts.mouth || [0,0,0,0]};
+  rig = {A:A, head:head, neck:neck, chest:chest, base:base, R:R, autoR:autoR,
+    eye0:e0.v, eye1:e1.v, mouth:mo.v, angs:[e0.ang, e1.ang, mo.ang],
+    depth:useDepth, zHead:zHead, zBody:zBody, kz:useDepth ? 0.34 : 0.31, kb:useDepth ? 0.26 : 0.28, shift:useDepth ? 0.04 : 0};
+  placeBones();
 }
 
 // ───────── 描画（WebGL。レイヤーごとに格子メッシュを曲げる）
-var cv = $("gl"), gl = null, prog = null, U = {}, nIdx = 0;
+var cv = $("gl"), gl = null, prog = null, U = {}, nIdx = 0, locZ = 1, ZOOM = 1.035;
 var VS = [
-"attribute vec2 aUV;",
-"uniform float uA, uZoom, uKind, uDepth, uBreath, uSway, uBlink, uMouth, uTime, uSwing, uWave, uHeadR;",
-"uniform vec4 uCrop, uEyeL, uEyeR, uMouthBox;",
-"uniform vec3 uAng;",
-"uniform vec2 uHead, uNeck, uBase, uHairY;",
+"attribute vec2 aUV; attribute float aZ;",
+"uniform float uA, uZoom, uGroup, uHair, uSwing, uWave, uBlinkOn, uMouthOn, uNeckFollow, uBreath, uSway, uBlink, uMouth, uTime, uR, uZHead, uZBody, uKz, uKb, uShift;",
+"uniform vec4 uCrop, uEye0, uEye1, uMouthBox;",
+"uniform vec3 uAng, uEyeAng;",
+"uniform vec2 uBody, uHead, uNeck, uChest, uBase, uHairLen;",
 "varying vec2 vUV;",
-"vec2 rot(vec2 p, vec2 c, float a){ float s = sin(a), k = cos(a); p -= c; return vec2(p.x*k - p.y*s, p.x*s + p.y*k) + c; }",
-"float boxW(vec2 p, vec4 b){ if(b.z <= 0.0) return 0.0; vec2 d = abs(p - b.xy);",
-"  return (1.0 - smoothstep(b.z, b.z*1.4, d.x)) * (1.0 - smoothstep(b.w*1.15, b.w*1.9, d.y)); }",
+"vec2 r2(vec2 p, float a){ float s = sin(a), c = cos(a); return vec2(p.x*c - p.y*s, p.x*s + p.y*c); }",
+"vec2 squash(vec2 q, vec4 b, float ang, float sc, float anchor){",   // 傾いた箱の中だけ、短軸方向につぶす／のばす
+"  if(b.z <= 0.0) return q;",
+"  vec2 d = r2(q - b.xy, -ang);",
+"  float w = (1.0 - smoothstep(b.z, b.z*1.4, abs(d.x))) * (1.0 - smoothstep(b.w*1.15, b.w*1.9, abs(d.y)));",
+"  float ay = b.w * anchor;",
+"  d.y = mix(d.y, ay + (d.y - ay)*sc, w);",
+"  return b.xy + r2(d, ang);",
+"}",
 "void main(){",
-"  vec2 p = aUV;",
-"  bool head = uKind > 1.5 && uKind < 5.5;",
-"  if(uKind > 4.5 && uKind < 5.5){",                       // 目を閉じる・口を開ける
-"    float ly = uEyeL.y + uEyeL.w*0.4, ry = uEyeR.y + uEyeR.w*0.4;",
-"    p.y = mix(p.y, ly + (p.y - ly) * (1.0 - 0.9*uBlink), boxW(aUV, uEyeL));",
-"    p.y = mix(p.y, ry + (p.y - ry) * (1.0 - 0.9*uBlink), boxW(aUV, uEyeR));",
-"    float my = uMouthBox.y - uMouthBox.w*0.4;",
-"    p.y = mix(p.y, my + (p.y - my) * (1.0 + 0.6*uMouth), boxW(aUV, uMouthBox));",
+"  vec2 q = vec2(aUV.x*uA, aUV.y);",
+"  if(uBlinkOn > 0.5){ float sc = 1.0 - 0.9*uBlink; q = squash(q, uEye0, uEyeAng.x, sc, 0.4); q = squash(q, uEye1, uEyeAng.y, sc, 0.4); }",
+"  if(uMouthOn > 0.5) q = squash(q, uMouthBox, uEyeAng.z, 1.0 + 0.6*uMouth, -0.4);",
+"  if(uGroup > 0.5 && uGroup < 2.5){",
+"    float dH = distance(q, uHead) / uR;",
+"    float wH = uGroup > 1.5 ? (uHair > 0.5 ? 1.0 - smoothstep(1.4, 3.0, dH) : 1.0) : uNeckFollow * 0.5 * (1.0 - smoothstep(0.8, 1.5, dH));",
+"    if(uHair > 0.5){",                                              // 髪：頭から遠い毛先ほど大きく揺れる
+"      float w = pow(smoothstep(uHairLen.x, uHairLen.y, dH), 1.3);",
+"      q.x += (uSwing*w + sin(uTime*1.9 + q.y*11.0)*uWave*w) * uR;",
+"      q.y -= abs(uSwing) * w * 0.07 * uR;",
+"    }",
+"    q += uAng.xy * uR * ((aZ - uZHead)*uKz + uShift) * wH;",        // 頭の向き：手前の点ほど大きく動く
+"    q = mix(q, uNeck + r2(q - uNeck, uAng.z*0.11), wH);",           // 首のかしげ
+"    q += uBody * uR * (aZ - uZBody) * uKb;",                        // 体の向き
+"    vec2 ax = uNeck - uBase; float ln = max(length(ax), 0.001); ax /= ln;",
+"    float s = clamp(dot(q - uBase, ax) / ln, 0.0, 1.3);",
+"    vec2 dc = (q - uChest) / (uR*1.5);",
+"    q += (q - uChest) * 0.022 * uBreath * exp(-dot(dc, dc));",      // 呼吸：胸がふくらみ、体の軸に沿って持ち上がる
+"    q += ax * uBreath * uR * 0.05 * s;",
+"    q = uBase + r2(q - uBase, uSway * 0.02);",
+"  } else if(uGroup < 0.5){",
+"    q -= (uAng.xy*0.6 + uBody*0.4) * uR * 0.03 + vec2(uSway * uR * 0.02, 0.0);",
 "  }",
-"  vec2 q = vec2(p.x*uA, p.y);",
-"  vec2 hc = vec2(uHead.x*uA, uHead.y), nk = vec2(uNeck.x*uA, uNeck.y), bs = vec2(uBase.x*uA, uBase.y);",
-"  if(uKind > 2.5 && uKind < 4.5){",                       // 髪：毛先ほど大きく揺れる
-"    float w = pow(smoothstep(uHairY.x, uHairY.y, p.y), 1.35);",
-"    q.x += (uSwing * w + sin(uTime*1.9 + p.y*11.0) * uWave * w) * uHeadR;",
-"    q.y -= abs(uSwing) * w * 0.07 * uHeadR;",
-"  }",
-"  if(head){",                                             // 頭：中心ほど大きくずらして球らしく見せる＋奥行きごとの視差
-"    vec2 d = (q - hc) / uHeadR;",
-"    float f = exp(-dot(d, d) * 0.8);",
-"    q.x += uAng.x * uHeadR * (0.11*f + 0.07*uDepth);",
-"    q.y += uAng.y * uHeadR * (0.08*f + 0.05*uDepth);",
-"    q = rot(q, nk, uAng.z * 0.11);",
-"    q.y -= uBreath * uHeadR * 0.055;",
-"  } else if(uKind > 0.5 && uKind < 1.5){",                // 体：呼吸で胸が上がり、肩が少し広がる
-"    float s = clamp((bs.y - q.y) / max(bs.y - nk.y, 0.001), 0.0, 1.3);",
-"    q.y -= uBreath * uHeadR * 0.055 * s;",
-"    q.x += (q.x - bs.x) * uBreath * 0.012 * s * (1.0 - s*0.5);",
-"    q.x += uAng.x * uHeadR * 0.02 * s;",
-"  } else if(uKind < 0.5){",                               // 背景：逆向きに少しだけ動かして奥行きを出す
-"    q -= vec2(uAng.x, uAng.y) * uHeadR * 0.03 + vec2(uSway * uHeadR * 0.02, 0.0);",
-"  }",
-"  if(uKind > 0.5 && uKind < 5.5) q = rot(q, bs, uSway * 0.02);",
 "  vec2 n = (vec2(q.x / uA, q.y) - uCrop.xy) / (uCrop.zw - uCrop.xy);",
 "  vec2 c = (n * 2.0 - 1.0) * uZoom;",
 "  gl_Position = vec4(c.x, -c.y, 0.0, 1.0);",
@@ -355,18 +557,20 @@ function initGL(){
     if(!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
   prog = gl.createProgram();
   gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+  gl.bindAttribLocation(prog, 0, "aUV"); gl.bindAttribLocation(prog, 1, "aZ");
   gl.linkProgram(prog);
   if(!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
   gl.useProgram(prog);
-  ["uA","uZoom","uKind","uDepth","uBreath","uSway","uBlink","uMouth","uTime","uSwing","uWave","uHeadR","uCrop","uEyeL","uEyeR","uMouthBox","uAng","uHead","uNeck","uBase","uHairY","uTex"]
-    .forEach(function(n){ U[n] = gl.getUniformLocation(prog, n); });
-  var N = 72, v = new Float32Array((N+1)*(N+1)*2), ix = new Uint16Array(N*N*6), k = 0, i, j;
+  ["uA","uZoom","uGroup","uHair","uSwing","uWave","uBlinkOn","uMouthOn","uNeckFollow","uBreath","uSway","uBlink","uMouth","uTime","uR","uZHead","uZBody","uKz","uKb","uShift",
+   "uCrop","uEye0","uEye1","uMouthBox","uAng","uEyeAng","uBody","uHead","uNeck","uChest","uBase","uHairLen","uTex"].forEach(function(n){ U[n] = gl.getUniformLocation(prog, n); });
+  var v = new Float32Array((N+1)*(N+1)*2), ix = new Uint16Array(N*N*6), k = 0, i, j;
   for(j=0;j<=N;j++) for(i=0;i<=N;i++){ v[k++] = i/N; v[k++] = j/N; }
   k = 0;
   for(j=0;j<N;j++) for(i=0;i<N;i++){ var a = j*(N+1)+i, b = a+1, c = a+N+1, d = c+1; ix[k++]=a; ix[k++]=c; ix[k++]=b; ix[k++]=b; ix[k++]=c; ix[k++]=d; }
   nIdx = ix.length;
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, v, gl.STATIC_DRAW);
-  var loc = gl.getAttribLocation(prog, "aUV"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.enableVertexAttribArray(locZ);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ix, gl.STATIC_DRAW);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
@@ -393,30 +597,30 @@ function fitCanvas(){
 }
 
 // ───────── 動き（待機モーション・視線追従・髪の振り子・まばたき）
-var M = {t:0, ax:0, ay:0, az:0, sway:0, hairF:0, hairFv:0, hairB:0, hairBv:0, blink:0, blinkAt:2.5, blinkT:-1, again:false, px:0, py:0, follow:0, lastTouch:-99};
+var M = {t:0, ax:0, ay:0, az:0, bx:0, by:0, sway:0, h:[0,0,0], hv:[0,0,0], sw:[0,0,0], blink:0, blinkAt:2.5, blinkT:-1, again:false, px:0, py:0, follow:0, lastTouch:-99, breath:0, wave:0};
+var SPRING = [[70, 7.5, 9, 5, 0.22], [48, 6.0, 8, 5.5, 0.24], [34, 5.0, 7, 6, 0.26]];   // 前髪・横髪・後ろ髪：かたさ, 減衰, 頭への追従, 風, 振れ幅
 function val(id){ return (+$(id).value) / 100; }
 function step(dt){
   var S = M, move = val("sMove"), t = (S.t += dt);
   var ix = 0.55*Math.sin(t*0.43) + 0.30*Math.sin(t*0.97 + 1.3);
   var iy = 0.40*Math.sin(t*0.31 + 0.5) + 0.20*Math.sin(t*0.83);
   var iz = 0.50*Math.sin(t*0.37 + 2.0) + 0.25*Math.sin(t*0.71);
+  var jx = 0.6*Math.sin(t*0.23 + 1.0) + 0.2*Math.sin(t*0.61), jy = 0.3*Math.sin(t*0.19 + 2.2);
   var want = ($("cFollow").checked && t - S.lastTouch < 2.2) ? 1 : 0;
   S.follow += (want - S.follow) * (1 - Math.exp(-dt*5));
-  var tx = (ix*(1-S.follow) + S.px*1.25*S.follow) * move, ty = (iy*(1-S.follow) + S.py*1.1*S.follow) * move;
-  var tz = (iz*(1-S.follow) + S.px*0.45*S.follow) * move;
+  var f = S.follow, tx = (ix*(1-f) + S.px*1.25*f) * move, ty = (iy*(1-f) + S.py*1.1*f) * move, tz = (iz*(1-f) + S.px*0.45*f) * move;
   var k = 1 - Math.exp(-dt*7), ox = S.ax, oz = S.az, os = S.sway;
   S.ax += (tx - S.ax)*k; S.ay += (ty - S.ay)*k; S.az += (tz - S.az)*k;
+  var k2 = 1 - Math.exp(-dt*3.5);
+  S.bx += ((jx*(1-f) + S.px*0.8*f) * move - S.bx)*k2; S.by += ((jy*(1-f) + S.py*0.6*f) * move - S.by)*k2;
   S.sway += ((0.6*Math.sin(t*0.29) + 0.35*S.ax) * move - S.sway) * (1 - Math.exp(-dt*3));
-  // 髪：頭の動きに遅れてついてくる振り子。前髪は速く、後ろ髪はゆっくり
+  // 髪：頭の動きに遅れてついてくる振り子
   var hair = val("sHair"), wind = val("sWind") * (0.5 + 0.5*Math.sin(t*0.6)) * (0.6*Math.sin(t*1.3) + 0.4*Math.sin(t*2.3 + 1.0));
   var drive = (-(S.ax-ox)*1.1 - (S.az-oz)*0.8 - (S.sway-os)*0.6) / Math.max(dt, 1e-3);
-  var n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n;
-  for(var i=0;i<n;i++){
-    S.hairFv += (-70*S.hairF - 7.5*S.hairFv + drive*9 + wind*5) * h; S.hairF += S.hairFv * h;
-    S.hairBv += (-34*S.hairB - 5.0*S.hairBv + drive*7 + wind*6) * h; S.hairB += S.hairBv * h;
-  }
-  S.hairF = Math.max(-1.2, Math.min(1.2, S.hairF)); S.hairB = Math.max(-1.4, Math.min(1.4, S.hairB));
-  S.swingF = S.hairF * 0.22 * hair; S.swingB = S.hairB * 0.26 * hair; S.wave = 0.012 * hair * (0.4 + val("sWind"));
+  var n = Math.max(1, Math.ceil(dt / 0.008)), hstep = dt / n;
+  for(var i=0;i<n;i++) for(var j=0;j<3;j++){ var p = SPRING[j]; S.hv[j] += (-p[0]*S.h[j] - p[1]*S.hv[j] + drive*p[2] + wind*p[3]) * hstep; S.h[j] += S.hv[j] * hstep; }
+  for(var j2=0;j2<3;j2++){ S.h[j2] = Math.max(-1.4, Math.min(1.4, S.h[j2])); S.sw[j2] = S.h[j2] * SPRING[j2][4] * hair; }
+  S.wave = 0.012 * hair * (0.4 + val("sWind"));
   // まばたき：2〜6秒おき。ときどき2回続ける
   if($("cBlink").checked){
     if(S.blinkT < 0 && t >= S.blinkAt){ S.blinkT = 0; }
@@ -433,19 +637,22 @@ function draw(){
   fitCanvas();
   gl.viewport(0, 0, cv.width, cv.height);
   gl.clearColor(0.06, 0.08, 0.13, 1); gl.clear(gl.COLOR_BUFFER_BIT);
-  var S = M, R = rig;
-  gl.uniform1f(U.uA, R.A); gl.uniform1f(U.uZoom, 1.035); gl.uniform4fv(U.uCrop, crop);
-  gl.uniform3f(U.uAng, S.ax, S.ay, S.az); gl.uniform1f(U.uBreath, S.breath || 0); gl.uniform1f(U.uSway, S.sway);
-  gl.uniform1f(U.uBlink, S.blink); gl.uniform1f(U.uMouth, 0.25*(S.breath || 0)); gl.uniform1f(U.uTime, S.t); gl.uniform1f(U.uWave, S.wave || 0);
-  gl.uniform2fv(U.uHead, R.head); gl.uniform2fv(U.uNeck, R.neck); gl.uniform2fv(U.uBase, R.base); gl.uniform1f(U.uHeadR, R.R);
-  gl.uniform4fv(U.uEyeL, R.eyeL); gl.uniform4fv(U.uEyeR, R.eyeR); gl.uniform4fv(U.uMouthBox, R.mouth);
+  var S = M, R = rig, still = boneMode, dk = val("sDepth");
+  gl.uniform1f(U.uA, R.A); gl.uniform1f(U.uZoom, ZOOM); gl.uniform4fv(U.uCrop, crop);
+  gl.uniform3f(U.uAng, still ? 0 : S.ax, still ? 0 : S.ay, still ? 0 : S.az); gl.uniform2f(U.uBody, still ? 0 : S.bx, still ? 0 : S.by);
+  gl.uniform1f(U.uBreath, still ? 0 : S.breath); gl.uniform1f(U.uSway, still ? 0 : S.sway);
+  gl.uniform1f(U.uBlink, still ? 0 : S.blink); gl.uniform1f(U.uMouth, still ? 0 : 0.25*S.breath); gl.uniform1f(U.uTime, S.t); gl.uniform1f(U.uWave, still ? 0 : S.wave);
+  gl.uniform2fv(U.uHead, R.head); gl.uniform2fv(U.uNeck, R.neck); gl.uniform2fv(U.uChest, R.chest); gl.uniform2fv(U.uBase, R.base); gl.uniform1f(U.uR, R.R);
+  gl.uniform4fv(U.uEye0, R.eye0); gl.uniform4fv(U.uEye1, R.eye1); gl.uniform4fv(U.uMouthBox, R.mouth); gl.uniform3fv(U.uEyeAng, R.angs);
+  gl.uniform1f(U.uZHead, R.zHead); gl.uniform1f(U.uZBody, R.zBody); gl.uniform1f(U.uKz, R.kz*dk); gl.uniform1f(U.uKb, R.kb*dk); gl.uniform1f(U.uShift, R.shift);
   gl.uniform1i(U.uTex, 0);
   layers.forEach(function(L){
-    if(!L.visible || !L.tex) return;
+    if(!L.visible || !L.tex || !L.zbuf) return;
     var r = ROLE[L.role] || ROLE["static"];
-    gl.uniform1f(U.uKind, r.kind); gl.uniform1f(U.uDepth, r.depth);
-    gl.uniform1f(U.uSwing, r.kind === 3 ? (S.swingF || 0) : r.kind === 4 ? (S.swingB || 0) : 0);
-    gl.uniform2fv(U.uHairY, L.hairY || [0,1]);
+    gl.uniform1f(U.uGroup, r.g); gl.uniform1f(U.uHair, r.hair ? 1 : 0); gl.uniform1f(U.uSwing, r.hair && !still ? S.sw[r.hair-1] : 0);
+    gl.uniform1f(U.uBlinkOn, r.blink ? 1 : 0); gl.uniform1f(U.uMouthOn, r.mouth ? 1 : 0); gl.uniform1f(U.uNeckFollow, r.neck ? 1 : 0);
+    gl.uniform2fv(U.uHairLen, L.hairLen || [0.9, 2]);
+    gl.bindBuffer(gl.ARRAY_BUFFER, L.zbuf); gl.vertexAttribPointer(locZ, 1, gl.FLOAT, false, 0, 0);
     gl.bindTexture(gl.TEXTURE_2D, L.tex);
     gl.drawElements(gl.TRIANGLES, nIdx, gl.UNSIGNED_SHORT, 0);
   });
@@ -453,17 +660,63 @@ function draw(){
 var last = 0;
 function frame(ts){
   var dt = Math.min(0.05, (ts - last) / 1000 || 0.016); last = ts;
-  if($("cPlay").checked) step(dt);
+  if($("cPlay").checked && !boneMode) step(dt);
   draw();
   requestAnimationFrame(frame);
 }
+function stageToQ(e){
+  var r = cv.getBoundingClientRect(), nx = ((e.clientX - r.left) / r.width - 0.5) / ZOOM + 0.5, ny = ((e.clientY - r.top) / r.height - 0.5) / ZOOM + 0.5;
+  return [(crop[0] + nx*(crop[2]-crop[0])) * rig.A, crop[1] + ny*(crop[3]-crop[1])];
+}
 function pointer(e){
-  if(!rig) return;
-  var r = cv.getBoundingClientRect(), nx = (e.clientX - r.left) / r.width, ny = (e.clientY - r.top) / r.height;
-  var ux = crop[0] + nx*(crop[2]-crop[0]), uy = crop[1] + ny*(crop[3]-crop[1]);
-  M.px = Math.max(-1, Math.min(1, (ux - rig.head[0]) * rig.A / (rig.R*2.4)));
-  M.py = Math.max(-1, Math.min(1, (uy - rig.head[1]) / (rig.R*2.4)));
+  if(!rig || boneMode) return;
+  var q = stageToQ(e);
+  M.px = Math.max(-1, Math.min(1, (q[0] - rig.head[0]) / (rig.R*2.4)));
+  M.py = Math.max(-1, Math.min(1, (q[1] - rig.head[1]) / (rig.R*2.4)));
   M.lastTouch = M.t;
+}
+
+// ───────── 骨組みを手で合わせる
+var boneMode = false, BONES = [["head","頭","#ffd23f"],["neck","首","#ff8a5c"],["chest","胸","#5cd6ff"],["base","腰","#9dff8a"]], boneEls = {};
+function qToPct(q){
+  var nx = (q[0]/rig.A - crop[0]) / (crop[2]-crop[0]), ny = (q[1] - crop[1]) / (crop[3]-crop[1]);
+  return [((nx-0.5)*ZOOM + 0.5)*100, ((ny-0.5)*ZOOM + 0.5)*100];
+}
+function placeBones(){
+  if(!rig || !boneEls.head) return;
+  BONES.forEach(function(b){ var p = qToPct(rig[b[0]]); boneEls[b[0]].style.left = p[0] + "%"; boneEls[b[0]].style.top = p[1] + "%"; });
+  var hp = qToPct(rig.head), box = $("bones").getBoundingClientRect(), d = rig.R / (crop[3]-crop[1]) * ZOOM * box.height * 2;
+  boneEls.ring.style.left = hp[0] + "%"; boneEls.ring.style.top = hp[1] + "%"; boneEls.ring.style.width = boneEls.ring.style.height = d + "px";
+  [["s1","head","neck"],["s2","neck","base"]].forEach(function(s){
+    var a = qToPct(rig[s[1]]), b = qToPct(rig[s[2]]), dx = (b[0]-a[0])/100*box.width, dy = (b[1]-a[1])/100*box.height;
+    var el = boneEls[s[0]]; el.style.left = a[0] + "%"; el.style.top = a[1] + "%"; el.style.width = Math.hypot(dx, dy) + "px"; el.style.transform = "rotate(" + Math.atan2(dy, dx) + "rad)";
+  });
+}
+function initBones(){
+  var host = $("bones");
+  ["s1","s2"].forEach(function(id){ var s = document.createElement("div"); s.className = "spine"; host.append(s); boneEls[id] = s; });
+  var ring = document.createElement("div"); ring.className = "ring"; host.append(ring); boneEls.ring = ring;
+  BONES.forEach(function(b){
+    var el = document.createElement("div"); el.className = "bone"; el.style.setProperty("--c", b[2]); el.setAttribute("role", "slider"); el.setAttribute("aria-label", b[1] + "の位置"); el.tabIndex = 0;
+    var tag = document.createElement("span"); tag.textContent = b[1]; el.append(tag); host.append(el); boneEls[b[0]] = el;
+    function current(){ return bonesUser || {head:uv(rig.head), neck:uv(rig.neck), chest:uv(rig.chest), base:uv(rig.base)}; }
+    function uv(q){ return [q[0]/rig.A, q[1]]; }
+    function moveTo(q){ var cur = current(); cur[b[0]] = [Math.max(0, Math.min(1, q[0]/rig.A)), Math.max(0, Math.min(1, q[1]))]; bonesUser = cur; rig[b[0]] = [cur[b[0]][0]*rig.A, cur[b[0]][1]]; placeBones(); }
+    var drag = false;
+    el.addEventListener("pointerdown", function(e){ drag = true; el.setPointerCapture(e.pointerId); e.preventDefault(); });
+    el.addEventListener("pointermove", function(e){ if(drag) moveTo(stageToQ(e)); });
+    function end(){ if(!drag) return; drag = false; refresh(true); }
+    el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end);
+    el.addEventListener("keydown", function(e){
+      var d = {ArrowLeft:[-1,0], ArrowRight:[1,0], ArrowUp:[0,-1], ArrowDown:[0,1]}[e.key]; if(!d) return;
+      e.preventDefault(); var q = rig[b[0]]; moveTo([q[0] + d[0]*0.006, q[1] + d[1]*0.006]); refresh(true);
+    });
+  });
+}
+function setBoneMode(on){
+  boneMode = on; $("bones").hidden = !on; $("bonePanel").hidden = !on; $("boneBtn").setAttribute("aria-pressed", on ? "true" : "false");
+  $("boneBtn").textContent = on ? "合わせ終わる" : "骨組みを合わせる";
+  if(on) placeBones();
 }
 
 // ───────── 保存（分けたレイヤーはお金がかかっているので、この端末に残す）
@@ -474,7 +727,8 @@ function idb(){ return new Promise(function(res, rej){ try{
 }catch(e){ rej(e); } }); }
 function saveProject(){
   if(isSample) return;
-  var rec = {crop:crop, layers:layers.map(function(L){ return {name:L.name, role:L.role, visible:L.visible, blob:L.blob}; })};
+  var rec = {crop:crop, bones:bonesUser, headScale:$("sHead").value, depth:depth ? depth.blob : null, depthFlip:depthFlip,
+    layers:layers.map(function(L){ return {name:L.name, role:L.role, visible:L.visible, blob:L.blob}; })};
   idb().then(function(db){ db.transaction("kv", "readwrite").objectStore("kv").put(rec, "last"); }).catch(function(){});
 }
 function loadProject(){
@@ -485,24 +739,28 @@ function loadProject(){
 function clearProject(){ idb().then(function(db){ db.transaction("kv", "readwrite").objectStore("kv").delete("last"); }).catch(function(){}); }
 
 // ───────── レイヤーの入れ替えと一覧
-function freeLayers(){ layers.forEach(function(L){ if(L.tex && gl) gl.deleteTexture(L.tex); if(L.url) URL.revokeObjectURL(L.url); }); }
+function freeLayer(L){ if(gl){ if(L.tex) gl.deleteTexture(L.tex); if(L.zbuf) gl.deleteBuffer(L.zbuf); } if(L.url) URL.revokeObjectURL(L.url); }
 function addLayer(blob, name, role, visible){
   return loadImage(blob).then(function(o){
     var L = {name:name, role:role, visible:visible !== false, blob:blob, url:o.url, img:o.img, w:o.img.naturalWidth, h:o.img.naturalHeight};
-    L.scan = scan(o.img);
     if(gl) makeTex(L);
     return L;
   });
 }
+function setDepth(blob){
+  if(depth) URL.revokeObjectURL(depth.url);
+  if(!blob){ depth = null; return Promise.resolve(); }
+  return loadImage(blob).then(function(o){ depth = {blob:blob, url:o.url, img:o.img, lum:null}; });
+}
 function setLayers(list, newCrop, sample){
-  freeLayers(); layers = list; crop = newCrop || [0,0,1,1]; isSample = !!sample;
-  $("stageTag").textContent = sample ? "見本（コードで描いた絵）" : "あなたの絵";
+  layers.forEach(freeLayer); layers = list; crop = newCrop || [0,0,1,1]; isSample = !!sample;
   refresh();
 }
-function refresh(){ buildRig(); renderList(); saveProject(); }
+function refresh(keepList){ buildRig(); if(!keepList) renderList(); updateTag(); saveProject(); }
+function updateTag(){ $("stageTag").textContent = (isSample ? "見本（コードで描いた絵）" : "あなたの絵") + (rig && rig.depth ? "・深度マップ使用中" : ""); }
 function renderList(){
   var ul = $("layers"); ul.textContent = "";
-  $("layerCount").textContent = layers.length + "枚";
+  $("layerCount").textContent = layers.length + "枚" + (depth ? "＋深度マップ" : "");
   layers.forEach(function(L, i){
     var li = document.createElement("li"); li.className = "layer";
     var pic = document.createElement("div"); pic.className = "pic";
@@ -511,23 +769,39 @@ function renderList(){
     var sel = document.createElement("select"); sel.id = "role" + i; sel.setAttribute("aria-label", (i+1) + "枚目の役割");
     ROLES.forEach(function(r){ var o = document.createElement("option"); o.value = r.id; o.textContent = r.label; sel.append(o); });
     sel.value = L.role;
-    sel.addEventListener("change", function(){ L.role = sel.value; refresh(); });
+    sel.addEventListener("change", function(){ L.role = sel.value; refresh(true); });
     var row = document.createElement("div"); row.className = "row";
     var vis = document.createElement("label"); vis.className = "check"; vis.style.fontSize = ".8rem";
     var cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = L.visible; cb.id = "vis" + i;
-    cb.addEventListener("change", function(){ L.visible = cb.checked; buildRig(); saveProject(); });
+    cb.addEventListener("change", function(){ L.visible = cb.checked; refresh(true); });
     vis.append(cb, "表示");
     function mini(text, fn, off){ var b = document.createElement("button"); b.type = "button"; b.textContent = text; b.disabled = !!off; b.addEventListener("click", fn); return b; }
     var up = mini("奥へ", function(){ layers.splice(i-1, 0, layers.splice(i, 1)[0]); refresh(); }, i === 0);
     var dn = mini("手前へ", function(){ layers.splice(i+1, 0, layers.splice(i, 1)[0]); refresh(); }, i === layers.length-1);
     var a = document.createElement("a"); a.className = "mini"; a.textContent = "保存"; a.href = L.url;
     a.download = "layer-" + (i+1) + "-" + L.role + (L.blob.type === "image/jpeg" ? ".jpg" : ".png");
-    var del = mini("削除", function(){ if(L.tex) gl.deleteTexture(L.tex); URL.revokeObjectURL(L.url); layers.splice(i, 1); refresh(); }, layers.length <= 1);
+    var del = mini("削除", function(){ freeLayer(L); layers.splice(i, 1); refresh(); }, layers.length <= 1);
     row.append(vis, up, dn, a, del);
     var nm = document.createElement("div"); nm.className = "name"; nm.textContent = L.name;
     ctl.append(sel, row, nm);
     li.append(pic, ctl); ul.append(li);
   });
+  if(depth){
+    var li = document.createElement("li"); li.className = "layer";
+    var pic = document.createElement("div"); pic.className = "pic"; var im = document.createElement("img"); im.src = depth.url; im.alt = "深度マップ"; pic.append(im);
+    var ctl = document.createElement("div"); ctl.className = "ctl";
+    var t = document.createElement("div"); t.style.fontWeight = "700"; t.style.fontSize = ".88rem"; t.textContent = "深度マップ（白いほど手前）";
+    var row = document.createElement("div"); row.className = "row";
+    var fl = document.createElement("label"); fl.className = "check"; fl.style.fontSize = ".8rem";
+    var cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = depthFlip; cb.id = "depthFlip";
+    cb.addEventListener("change", function(){ depthFlip = cb.checked; refresh(true); });
+    fl.append(cb, "白黒を逆にする");
+    var a = document.createElement("a"); a.className = "mini"; a.textContent = "保存"; a.href = depth.url; a.download = "depth.png";
+    var del = document.createElement("button"); del.type = "button"; del.textContent = "外す"; del.addEventListener("click", function(){ setDepth(null).then(function(){ refresh(); }); });
+    row.append(fl, a, del);
+    var nm = document.createElement("div"); nm.className = "name"; nm.textContent = "顔や体の向きを変えるとき、手前の部分ほど大きく動かすのに使います。";
+    ctl.append(t, row, nm); li.append(pic, ctl); ul.append(li);
+  }
 }
 
 // ───────── 見本（すべてコードで描く。外部の絵は使わない）
@@ -547,13 +821,13 @@ function sampleCanvases(){
   g.lineTo(322, 852); g.lineTo(282, 716); g.lineTo(236, 836); g.bezierCurveTo(168, 760, 162, 560, 214, 340); g.fill();
   out.push(["後ろ髪", "backhair", c]);
 
-  c = mk(); g = c.getContext("2d");                                               // 体
+  c = mk(); g = c.getContext("2d");                                               // 胴体
   g.fillStyle = "#efcdb6"; g.fillRect(346, 440, 76, 150);
   g.fillStyle = "#f4f6fa"; g.beginPath(); g.moveTo(346, 560); g.bezierCurveTo(250, 580, 170, 610, 150, 700);
   g.lineTo(120, H); g.lineTo(648, H); g.lineTo(618, 700); g.bezierCurveTo(598, 610, 518, 580, 422, 560); g.lineTo(384, 640); g.closePath(); g.fill();
   g.fillStyle = "#3a5ea8"; g.beginPath(); g.moveTo(346, 560); g.lineTo(384, 640); g.lineTo(422, 560); g.lineTo(440, 566); g.lineTo(384, 690); g.lineTo(328, 566); g.closePath(); g.fill();
   g.fillStyle = "#d94f5c"; g.beginPath(); g.moveTo(384, 668); g.lineTo(356, 730); g.lineTo(384, 800); g.lineTo(412, 730); g.closePath(); g.fill();
-  out.push(["体", "body", c]);
+  out.push(["胴体", "body", c]);
 
   c = mk(); g = c.getContext("2d"); g.fillStyle = "#f6d9c4";                      // 顔
   g.beginPath(); g.ellipse(252, 372, 22, 34, 0, 0, 7); g.ellipse(516, 372, 22, 34, 0, 0, 7); g.fill();
@@ -574,33 +848,48 @@ function sampleCanvases(){
   g.fillStyle = "#b8525e"; g.beginPath(); g.moveTo(362, 446); g.quadraticCurveTo(384, 456, 406, 446); g.quadraticCurveTo(384, 470, 362, 446); g.fill();
   out.push(["目・眉・口", "features", c]);
 
-  c = mk(); g = c.getContext("2d"); g.fillStyle = "#34576b";                      // 前髪・横髪
+  c = mk(); g = c.getContext("2d"); g.fillStyle = "#34576b";                      // 前髪
   g.beginPath(); g.moveTo(232, 330); g.bezierCurveTo(206, 130, 562, 130, 536, 330);
   g.lineTo(520, 300); g.lineTo(500, 348); g.lineTo(470, 276); g.lineTo(446, 340); g.lineTo(414, 270); g.lineTo(384, 336);
   g.lineTo(350, 270); g.lineTo(320, 340); g.lineTo(296, 276); g.lineTo(268, 348); g.lineTo(248, 300); g.closePath(); g.fill();
   g.beginPath(); g.moveTo(236, 290); g.bezierCurveTo(206, 400, 214, 500, 244, 580); g.bezierCurveTo(250, 500, 262, 420, 268, 330); g.closePath(); g.fill();
   g.beginPath(); g.moveTo(532, 290); g.bezierCurveTo(562, 400, 554, 500, 524, 580); g.bezierCurveTo(518, 500, 506, 420, 500, 330); g.closePath(); g.fill();
   g.strokeStyle = "rgba(255,255,255,.25)"; g.lineWidth = 10; g.lineCap = "round"; g.beginPath(); g.moveTo(300, 196); g.quadraticCurveTo(384, 168, 468, 196); g.stroke();
-  out.push(["前髪・横髪", "fronthair", c]);
+  out.push(["前髪", "fronthair", c]);
   return out;
 }
 function showSample(){
-  var items = sampleCanvases();
-  return Promise.all(items.map(function(it, i){
-    return canvasToBlob(it[2], i === 0 ? "image/jpeg" : "image/png", 0.92).then(function(b){ return addLayer(b, "見本：" + it[0], it[1], true); });
-  })).then(function(list){ setLayers(list, [0,0,1,1], true); });
+  var items = sampleCanvases(); bonesUser = null; $("sHead").value = 100;
+  return setDepth(null).then(function(){
+    return Promise.all(items.map(function(it, i){
+      return canvasToBlob(it[2], i === 0 ? "image/jpeg" : "image/png", 0.92).then(function(b){ return addLayer(b, "見本：" + it[0], it[1], true); });
+    }));
+  }).then(function(list){ setLayers(list, [0,0,1,1], true); });
 }
 
 // ───────── レイヤー分解（Nano Banana 3 を呼ぶ）
 function fail(msg){ var e = $("error"); e.textContent = msg; e.hidden = false; }
 function clearFail(){ $("error").hidden = true; }
-function planLines(){ return $("plan").value.split("\n").map(function(s){ return s.trim(); }).filter(Boolean); }
+function planGroups(){
+  var groups = [[]];
+  $("plan").value.split("\n").forEach(function(s){ s = s.trim(); if(s) groups[groups.length-1].push(s); else if(groups[groups.length-1].length) groups.push([]); });
+  return groups.filter(function(g){ return g.length; });
+}
+function planProblem(groups){
+  if(!groups.length) return "分け方を書いてください。";
+  if(groups.length > 4) return "分けて頼めるのは4回までです（空行で区切ったかたまりが" + groups.length + "個あります）。";
+  if(groups[0].length < 3 || groups[0].length > 6) return "最初のかたまりは3〜6行にしてください（いま" + groups[0].length + "行）。";
+  for(var i=1;i<groups.length;i++) if(groups[i].length < 2 || groups[i].length > 5) return (i+1) + "つ目のかたまりは2〜5行にしてください（いま" + groups[i].length + "行）。";
+  return "";
+}
+function imageCount(groups){ return groups.reduce(function(n, g, i){ return n + g.length + (i ? 1 : 0); }, 0) + ($("wantDepth").checked ? 1 : 0); }
 function showPrice(){
-  var n = planLines().length, p = PRICE[$("size").value] * n, el = $("price");
+  var groups = planGroups(), bad = planProblem(groups), el = $("price");
   el.textContent = "";
-  if(n < 3 || n > 6){ el.textContent = "分け方は3〜6行にしてください（いま" + n + "行）。"; return; }
+  if(bad){ el.textContent = bad; return; }
+  var n = imageCount(groups), p = PRICE[$("size").value] * (n - ($("wantDepth").checked ? 1 : 0)) + ($("wantDepth").checked ? PRICE["1K"] : 0);
   el.append("1回の目安 "); var b = document.createElement("b"); b.textContent = "約" + Math.round(p * 150) + "円"; el.append(b);
-  el.append("（" + n + "枚ぶん・$" + p.toFixed(3) + "）＋考える分の少額。1ドル150円で換算。");
+  el.append("（" + n + "枚ぶん・$" + p.toFixed(3) + "）＋考える分の少額。" + groups.length + "回に分けて同時に頼みます。1ドル150円で換算。");
 }
 // 送る絵を、対応している縦横比の台紙に余白つきで収める。余白はあとで表示から切り落とす
 function prepare(file, sizeKey){
@@ -618,16 +907,22 @@ function prepare(file, sizeKey){
     }).then(function(b64){ return {b64:b64, ratio:best[0], crop:[dx/cw, dy/ch, (dx+dw)/cw, (dy+dh)/ch]}; });
   });
 }
-function buildPrompt(lines){
-  return "Decompose this illustration into exactly " + lines.length + " separate full-canvas registered layers for 2D character animation.\n"
+function layerPrompt(lines, firstGroup){
+  var list = firstGroup ? lines : ["Base layer: the image with all of the parts listed below removed and the gaps painted in"].concat(lines);
+  return "Decompose this illustration into exactly " + list.length + " separate full-canvas registered layers for 2D character animation.\n"
+    + "The character may be in any pose and seen from any angle; follow the actual anatomy in the picture.\n"
     + "Keep every element at its exact original position and scale. Do not re-center, enlarge, shrink, or crop any layer, and keep the same canvas size for all layers.\n"
-    + "Return the layers as separate images in this exact back-to-front order:\n"
-    + lines.map(function(s, i){ return (i+1) + ". " + s; }).join("\n") + "\n"
-    + "Layer 1 is the opaque background with the character removed and the hidden area painted in. "
-    + "Every other layer must have a fully transparent background and contain ONLY the named part, with clean anti-aliased edges and no leftover pixels from other parts. "
+    + "Return the layers as separate images in this exact order:\n"
+    + list.map(function(s, i){ return (i+1) + ". " + s; }).join("\n") + "\n"
+    + "Layer 1 is opaque. Every other layer must have a fully transparent background and contain ONLY the named part, with clean anti-aliased edges and no leftover pixels from other parts. "
     + "Where a part is hidden behind another part, paint in the hidden area in the same style so that the part is complete when the layers move independently. "
+    + "If a named part does not exist in this image, still return a fully transparent image for that layer, so that the number and order of layers stays exact. "
     + "Keep the original art style, colors and line work unchanged.";
 }
+var DEPTH_PROMPT = "Generate a depth map aligned 1:1 with every pixel of this image: same framing, same canvas, no re-centering or cropping. "
+  + "Output a single grayscale image where white means closest to the camera and black means farthest. "
+  + "Treat the flat illustration as a 3D scene and infer plausible geometry. The background is black. On the character, body parts that are in front (for example a hand, arm, shoulder or chest turned toward the camera) are brighter than parts that are farther away, and the head has smooth relief: the nose and the near cheek are brighter than the ears, the far cheek and the back of the head. "
+  + "Use smooth continuous gradients only: no outlines, no texture, no text, no color.";
 function b64toBlob(b64, type){ var bin = atob(b64), u = new Uint8Array(bin.length); for(var i=0;i<bin.length;i++) u[i] = bin.charCodeAt(i); return new Blob([u], {type:type}); }
 function explain(status, body){
   var err = (body && body.error) || {}, lines = [];
@@ -640,63 +935,92 @@ function explain(status, body){
   if(err.message) lines.push("Googleからの返答：" + err.message);
   return lines.join("\n");
 }
-var ctrl = null, timer = null, wasHidden = false;
-function busy(on){
-  $("go").disabled = on; $("cancel").hidden = !on; clearInterval(timer);
-  if(on){ var t0 = Date.now(); wasHidden = false;
-    var tick = function(){ $("status").textContent = "レイヤーに分けています… " + Math.round((Date.now()-t0)/1000) + "秒（30秒〜数分。この画面を開いたままにしてください）"; };
-    tick(); timer = setInterval(tick, 1000); }
-}
-function run(){
-  clearFail();
-  var key = $("key").value.trim(), file = $("file").files[0], lines = planLines();
-  if(!key){ fail("Gemini APIキーを入力してください。"); $("key").focus(); return; }
-  if(!file){ fail("分けたい絵を選んでください。"); $("file").focus(); return; }
-  if(lines.length < 3 || lines.length > 6){ fail("分け方は3〜6行にしてください。1回で分けられるのは3〜6枚です。"); $("plan").focus(); return; }
-  if($("remember").checked) store.set("ls.key", key);
-  var sizeKey = $("size").value, t0 = Date.now(), prep;
-  ctrl = new AbortController(); busy(true);
-  prepare(file, sizeKey).then(function(p){
-    prep = p;
-    return fetch(API, {
-      method:"POST", signal:ctrl.signal,
-      headers:{"Content-Type":"application/json", "x-goog-api-key":key},
-      body:JSON.stringify({
-        contents:[{parts:[{inlineData:{mimeType:"image/jpeg", data:p.b64}}, {text:buildPrompt(lines)}]}],
-        generationConfig:{responseModalities:["TEXT","IMAGE"], thinkingConfig:{thinkingLevel:$("think").value}, imageConfig:{aspectRatio:p.ratio, imageSize:sizeKey}}
-      })
-    });
-  }).then(function(res){ return res.json().catch(function(){ return null; }).then(function(body){ return {res:res, body:body}; }); })
-  .then(function(x){
-    if(!x.res.ok){ busy(false); $("status").textContent = ""; fail(explain(x.res.status, x.body)); return; }
-    var cand = (x.body && x.body.candidates && x.body.candidates[0]) || {}, parts = (cand.content && cand.content.parts) || [];
-    var imgs = [], said = [];
+// 1回ぶんの呼び出し。画像の配列を返す。失敗は理由つきの Error にする
+function callImages(key, prep, prompt, sizeKey, signal){
+  return fetch(API, {
+    method:"POST", signal:signal,
+    headers:{"Content-Type":"application/json", "x-goog-api-key":key},
+    body:JSON.stringify({
+      contents:[{parts:[{inlineData:{mimeType:"image/jpeg", data:prep.b64}}, {text:prompt}]}],
+      generationConfig:{responseModalities:["TEXT","IMAGE"], thinkingConfig:{thinkingLevel:"HIGH"}, imageConfig:{aspectRatio:prep.ratio, imageSize:sizeKey}}
+    })
+  }).then(function(res){ return res.json().catch(function(){ return null; }).then(function(body){
+    if(!res.ok) throw new Error(explain(res.status, body));
+    var cand = (body && body.candidates && body.candidates[0]) || {}, parts = (cand.content && cand.content.parts) || [], imgs = [], said = [];
     parts.forEach(function(p){
       var d = p.inlineData || p.inline_data;
-      if(d && d.data && !p.thought) imgs.push({b64:d.data, type:d.mimeType || d.mime_type || "image/png"});
+      if(d && d.data && !p.thought) imgs.push(b64toBlob(d.data, d.mimeType || d.mime_type || "image/png"));
       else if(p.text && !p.thought) said.push(p.text);
     });
     if(!imgs.length){
-      busy(false); $("status").textContent = "";
-      var why = (x.body && x.body.promptFeedback && x.body.promptFeedback.blockReason) || cand.finishReason || "";
-      fail("レイヤーが返ってきませんでした。" + (why ? "\n理由：" + why : "") + (said.length ? "\nGoogleからの返答：" + said.join(" ").slice(0, 400) : ""));
-      return;
+      var why = (body && body.promptFeedback && body.promptFeedback.blockReason) || cand.finishReason || "";
+      throw new Error("画像が返ってきませんでした。" + (why ? "理由：" + why + "。" : "") + (said.length ? "Googleからの返答：" + said.join(" ").slice(0, 300) : ""));
     }
-    return Promise.all(imgs.map(function(im, i){
-      return addLayer(b64toBlob(im.b64, im.type), lines[i] || ("レイヤー" + (i+1)), guessRole(lines[i] || "", i), true);
-    })).then(function(list){
-      busy(false);
-      setLayers(list, prep.crop, false);
-      var secs = Math.round((Date.now()-t0)/1000);
-      $("status").textContent = "分けました（" + list.length + "枚・" + secs + "秒）。" + (list.length !== lines.length ? "頼んだ" + lines.length + "枚と数が違います。役割を確かめてください。" : "");
-      $("stage").scrollIntoView({block:"start", behavior:"smooth"});
+    return imgs;
+  }); });
+}
+var ctrl = null, timer = null, wasHidden = false, doneCalls = 0, allCalls = 0;
+function busy(on){
+  $("go").disabled = on; $("cancel").hidden = !on; clearInterval(timer);
+  if(on){ var t0 = Date.now(); wasHidden = false;
+    var tick = function(){ $("status").textContent = "分けています… " + Math.round((Date.now()-t0)/1000) + "秒・完了 " + doneCalls + "/" + allCalls + "（数分かかることがあります。この画面を開いたままにしてください）"; };
+    tick(); timer = setInterval(tick, 1000); }
+}
+function scanAlphaFor(L){                     // 分解直後、まだ格子の大きさが決まる前でも空かどうかを見分ける
+  var keep = GH; GH = Math.max(8, Math.round(GW * L.h / L.w)); var s = scanAlpha(L.img); GH = keep; return s;
+}
+function run(){
+  clearFail();
+  var key = $("key").value.trim(), file = $("file").files[0], groups = planGroups(), bad = planProblem(groups);
+  if(!key){ fail("Gemini APIキーを入力してください。"); $("key").focus(); return; }
+  if(!file){ fail("分けたい絵を選んでください。"); $("file").focus(); return; }
+  if(bad){ fail(bad); $("plan").focus(); return; }
+  if($("remember").checked) store.set("ls.key", key);
+  var sizeKey = $("size").value, wantDepth = $("wantDepth").checked, t0 = Date.now(), prep;
+  ctrl = new AbortController(); doneCalls = 0; allCalls = groups.length + (wantDepth ? 1 : 0); busy(true);
+  function settle(p){ return p.then(function(v){ doneCalls++; return {ok:true, v:v}; }, function(e){ doneCalls++; return {ok:false, e:e}; }); }
+  prepare(file, sizeKey).then(function(p){
+    prep = p;
+    var jobs = groups.map(function(g, i){ return settle(callImages(key, p, layerPrompt(g, i === 0), sizeKey, ctrl.signal)); });
+    if(wantDepth) jobs.push(settle(callImages(key, p, DEPTH_PROMPT, "1K", ctrl.signal)));
+    return Promise.all(jobs);
+  }).then(function(results){
+    if(ctrl.signal.aborted){ var ab = new Error("aborted"); ab.name = "AbortError"; throw ab; }
+    if(!results[0].ok) throw results[0].e;
+    var todo = [], notes = [];
+    groups.forEach(function(g, gi){
+      var r = results[gi];
+      if(!r.ok){ notes.push((gi+1) + "回目の分解に失敗：" + r.e.message); return; }
+      var imgs = gi === 0 ? r.v : r.v.slice(1);                      // 2回目以降の1枚目（残りの絵）は使わない
+      if(imgs.length !== g.length) notes.push((gi+1) + "回目は" + g.length + "枚頼んで" + imgs.length + "枚返ってきました。役割を確かめてください。");
+      imgs.forEach(function(blob, i){ todo.push({blob:blob, name:g[i] || ("レイヤー" + (i+1)), role:guessRole(g[i] || "", gi === 0 && i === 0), seq:todo.length}); });
     });
+    var dres = wantDepth ? results[groups.length] : null;
+    if(dres && !dres.ok) notes.push("深度マップは作れませんでした：" + dres.e.message);
+    return Promise.all(todo.map(function(t){ return addLayer(t.blob, t.name, t.role, true).then(function(L){ L.seq = t.seq; L.scan = scanAlphaFor(L); return L; }); }))
+      .then(function(list){
+        var empty = list.filter(function(L){ return L.scan.empty; });
+        empty.forEach(freeLayer);
+        list = list.filter(function(L){ return !L.scan.empty; });
+        list.sort(function(a, b){ return (ROLE[a.role].ord - ROLE[b.role].ord) || (a.seq - b.seq); });
+        list.forEach(function(L){ L.scan = null; });
+        bonesUser = null; $("sHead").value = 100;
+        return setDepth(dres && dres.ok ? dres.v[0] : null).then(function(){
+          busy(false);
+          setLayers(list, prep.crop, false);
+          var secs = Math.round((Date.now()-t0)/1000);
+          $("status").textContent = "分けました（" + list.length + "枚" + (depth ? "＋深度マップ" : "") + "・" + secs + "秒）。" + (empty.length ? "中身が空だった" + empty.length + "枚は外しました。" : "");
+          if(notes.length) fail(notes.join("\n"));
+          $("stage").scrollIntoView({block:"start", behavior:"smooth"});
+        });
+      });
   }).catch(function(e){
     busy(false); $("status").textContent = "";
     if(e && e.name === "AbortError"){ $("status").textContent = "中止しました。処理が始まっていた場合は課金されることがあります。"; return; }
-    fail(wasHidden
+    if(e && e.name === "TypeError") fail(wasHidden
       ? "画面を離れている間に通信が切れました。処理が進んでいた場合は課金されています。分け終わるまで、この画面を開いたままにしてください。"
-      : "うまくいきませんでした。電波の状態を確認して、もう一度試してください。" + (e && e.message ? "\n詳細：" + e.message : ""));
+      : "Googleに接続できませんでした。電波の状態を確認して、もう一度試してください。");
+    else fail((e && e.message) || "うまくいきませんでした。もう一度試してください。");
   });
 }
 
@@ -707,44 +1031,68 @@ try{
   gl = null; var ge = $("glError"); ge.hidden = false;
   ge.textContent = "この端末では動きの表示（WebGL）が使えませんでした。レイヤー分解と保存は使えます。\n詳細：" + e.message;
 }
+initBones();
 var savedKey = store.get("ls.key");
 if(savedKey){ $("key").value = savedKey; $("remember").checked = true; }
 $("remember").addEventListener("change", function(){
   if($("remember").checked){ var k = $("key").value.trim(); if(k) store.set("ls.key", k); } else store.del("ls.key");
 });
-$("plan").value = store.get("ls.plan") || DEFAULT_PLAN;
-$("plan").addEventListener("input", function(){ store.set("ls.plan", $("plan").value); showPrice(); });
-$("planReset").addEventListener("click", function(){ $("plan").value = DEFAULT_PLAN; store.del("ls.plan"); showPrice(); });
-["size","think"].forEach(function(id){
-  var el = $(id), def = el.value, v = store.get("ls." + id);
-  if(v){ el.value = v; if(el.value !== v) el.value = def; }
-  el.addEventListener("change", function(){ store.set("ls." + id, el.value); showPrice(); });
+(function(){
+  var p = store.get("ls.preset2"); if(p && (PLANS[p] || p === "custom")) $("preset").value = p;
+  var custom = store.get("ls.plan2");
+  if($("preset").value === "custom" && !custom) $("preset").value = "fine";
+  $("plan").value = $("preset").value === "custom" ? custom : PLANS[$("preset").value];
+})();
+$("preset").addEventListener("change", function(){
+  var p = $("preset").value; store.set("ls.preset2", p);
+  if(PLANS[p]) $("plan").value = PLANS[p]; else store.set("ls.plan2", $("plan").value);
+  showPrice();
 });
-["sMove","sHair","sBreath","sWind"].forEach(function(id){
+$("plan").addEventListener("input", function(){
+  var p = $("preset").value;
+  if(PLANS[p] && $("plan").value !== PLANS[p]){ $("preset").value = "custom"; store.set("ls.preset2", "custom"); }
+  if($("preset").value === "custom") store.set("ls.plan2", $("plan").value);
+  showPrice();
+});
+(function(){ var el = $("size"), v = store.get("ls.size"); if(v){ el.value = v; if(el.value !== v) el.value = "1K"; }
+  el.addEventListener("change", function(){ store.set("ls.size", el.value); showPrice(); }); })();
+$("wantDepth").checked = store.get("ls.depth") !== "0";
+$("wantDepth").addEventListener("change", function(){ store.set("ls.depth", $("wantDepth").checked ? "1" : "0"); showPrice(); });
+["sMove","sDepth","sHair","sBreath","sWind"].forEach(function(id){
   var v = store.get("ls." + id); if(v != null && v !== "" && !isNaN(+v)) $(id).value = v;
   $(id).addEventListener("input", function(){ store.set("ls." + id, $(id).value); });
 });
+$("sHead").addEventListener("input", function(){ if(rig){ rig.R = rig.autoR * (+$("sHead").value)/100; placeBones(); } });
+$("sHead").addEventListener("change", function(){ refresh(true); });
+$("boneBtn").addEventListener("click", function(){ setBoneMode(!boneMode); });
+$("boneAuto").addEventListener("click", function(){ bonesUser = null; $("sHead").value = 100; refresh(true); });
 $("go").addEventListener("click", run);
 $("cancel").addEventListener("click", function(){ if(ctrl) ctrl.abort(); });
-$("toSample").addEventListener("click", function(){ clearProject(); showSample(); $("status").textContent = ""; });
+$("toSample").addEventListener("click", function(){ clearProject(); setBoneMode(false); showSample(); $("status").textContent = ""; clearFail(); });
 $("addFile").addEventListener("change", function(){
   var files = Array.from($("addFile").files); $("addFile").value = "";
   if(!files.length) return;
   var keep = isSample ? [] : layers.slice();
-  Promise.all(files.map(function(f, i){ return addLayer(f, f.name, guessRole(f.name, keep.length + i), true); })).then(function(list){
-    if(isSample){ setLayers(list, [0,0,1,1], false); } else { layers = keep.concat(list); refresh(); }
+  Promise.all(files.map(function(f, i){ return addLayer(f, f.name, guessRole(f.name, keep.length + i === 0), true); })).then(function(list){
+    if(isSample){ bonesUser = null; setDepth(null).then(function(){ setLayers(list, [0,0,1,1], false); }); } else { layers = keep.concat(list); refresh(); }
   }).catch(function(){ fail("レイヤー画像を読み込めませんでした。PNGかJPEGの画像を選んでください。"); });
+});
+$("depthFile").addEventListener("change", function(){
+  var f = $("depthFile").files[0]; $("depthFile").value = "";
+  if(!f) return;
+  setDepth(f).then(function(){ refresh(); }).catch(function(){ fail("深度マップを読み込めませんでした。"); });
 });
 cv.addEventListener("pointermove", pointer); cv.addEventListener("pointerdown", pointer);
 document.addEventListener("visibilitychange", function(){ if(document.hidden) wasHidden = true; });
-window.addEventListener("resize", fitCanvas);
+window.addEventListener("resize", function(){ fitCanvas(); placeBones(); });
 showPrice();
 loadProject().then(function(rec){
   if(!rec || !rec.layers || !rec.layers.length) return showSample();
-  return Promise.all(rec.layers.map(function(l){ return addLayer(l.blob, l.name, l.role, l.visible); }))
+  bonesUser = rec.bones || null; depthFlip = !!rec.depthFlip; if(rec.headScale) $("sHead").value = rec.headScale;
+  return setDepth(rec.depth || null).then(function(){ return Promise.all(rec.layers.map(function(l){ return addLayer(l.blob, l.name, l.role, l.visible); })); })
     .then(function(list){ setLayers(list, rec.crop, false); }).catch(function(){ return showSample(); });
 }).then(function(){ if(gl) requestAnimationFrame(frame); });
-window.__studio = {state:function(){ return {rig:rig, n:layers.length, sample:isSample, crop:crop, roles:layers.map(function(L){ return L.role; })}; }, motion:M};
+window.__studio = {state:function(){ return {rig:rig, n:layers.length, sample:isSample, crop:crop, depth:!!depth, roles:layers.map(function(L){ return L.role; }), zreal:layers.map(function(L){ return !!L.zreal; })}; }, motion:M};
 })();
 </script>
 </body>
