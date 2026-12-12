@@ -108,6 +108,7 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
       <label class="check"><input id="cFollow" type="checkbox" checked>指のほうを向く</label>
       <label class="check"><input id="cPlay" type="checkbox" checked>再生</label>
     </div>
+    <p class="hint" id="blinkHint" hidden>この絵にはまだ「閉じ目」が無いので、まばたきは止めてあります。下の「閉じ目を作る」で足せます。</p>
   </section>
 
   <section class="card" aria-label="自分の絵で試す">
@@ -142,6 +143,7 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
       </div>
     </div>
     <label class="check"><input id="wantDepth" type="checkbox" checked>深度マップも作る（1枚ぶん追加。顔や体の向きを立体的に動かせます）</label>
+    <label class="check"><input id="wantClosed" type="checkbox" checked>閉じ目も作る（1枚ぶん追加。まばたきに使います）</label>
     <div class="field">
       <label for="plan">分け方（1行＝1レイヤー。空行で区切ると、別々の回に分けて頼みます）</label>
       <textarea id="plan" spellcheck="false"></textarea>
@@ -165,6 +167,7 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
       <input id="addFile" type="file" accept="image/png,image/webp,image/jpeg" multiple hidden>
       <label class="pill" style="border:1px solid var(--line);cursor:pointer;color:var(--ink)" for="depthFile">深度マップを足す</label>
       <input id="depthFile" type="file" accept="image/png,image/webp,image/jpeg" hidden>
+      <button type="button" class="pill" id="mkClosed" hidden>閉じ目を作る（まばたき用・1枚ぶん）</button>
       <button type="button" class="pill" id="toSample">見本に戻す</button>
     </div>
   </section>
@@ -199,6 +202,7 @@ var ROLES = [
   {id:"features",  label:"目・眉・口（まとめ）", g:2, ord:35, z:0.45, blink:1, mouth:1},
   {id:"lashes",    label:"まつ毛",               g:2, ord:36, z:0.5,  blink:1},
   {id:"brows",     label:"眉",                   g:2, ord:37, z:0.5},
+  {id:"eyeclosed", label:"閉じ目（まばたき用）", g:2, ord:37.5, z:0.5, closed:1},
   {id:"sidehair",  label:"横髪・結んだ髪",       g:2, ord:38, z:0.2,  hair:2},
   {id:"fronthair", label:"前髪",                 g:2, ord:40, z:0.7,  hair:1},
   {id:"glasses",   label:"眼鏡",                 g:2, ord:42, z:0.9},
@@ -277,6 +281,7 @@ var depth = null;                // {blob, url, img, lum}  深度マップ（白
 var depthFlip = false;
 var crop = [0,0,1,1];            // 表示する範囲（uv）。送信時に足した余白を切り落とす
 var bonesUser = null;            // 手で合わせた骨組み {head, neck, chest, base}（uv）
+var source = null;               // 分解に使った元の絵 {blob, ratio}。あとから閉じ目を作るときに使う
 var isSample = true;
 var rig = null;
 var GW = 192, GH = 256, N = 72;
@@ -403,6 +408,9 @@ function buildRig(){
     bust = [bc[0], bc[1], br, 0];
   }
   $("bustRow").hidden = !chestL;
+  // まばたき：自分の絵では「閉じ目」を重ねて行う（目をつぶす方式は見本だけ）
+  var hasClosed = vis.some(function(L){ return L.role === "eyeclosed"; });
+  $("blinkHint").hidden = isSample || hasClosed; $("mkClosed").hidden = isSample || hasClosed;
 
   // 目と口：まばたき・口の動きをさせるレイヤーのかたまりから
   function unionMask(test){ var m = new Uint8Array(GW*GH), any = false; vis.forEach(function(L){ if(test(ROLE[L.role], L)){ any = true; for(var k=0;k<GW*GH;k++) if(L.scan.on[k]) m[k] = 1; } }); return any ? m : null; }
@@ -437,7 +445,7 @@ function buildRig(){
   function dval(k){ return Math.max(-0.25, Math.min(1.25, ((depthFlip ? 1-lum[k] : lum[k]) - zlo) / (zhi - zlo))); }
   if(useDepth){
     owner = new Int16Array(GW*GH).fill(-1);
-    for(var li = layers.length-1; li >= 0; li--){ var Lo = layers[li]; if(!Lo.visible || Lo.scan.empty) continue; for(i=0;i<GW*GH;i++) if(owner[i] < 0 && Lo.scan.on[i]) owner[i] = li; }
+    for(var li = layers.length-1; li >= 0; li--){ var Lo = layers[li]; if(!Lo.visible || Lo.scan.empty || ROLE[Lo.role].closed) continue; for(i=0;i<GW*GH;i++) if(owner[i] < 0 && Lo.scan.on[i]) owner[i] = li; }
     var vals = [];
     for(i=0;i<GW*GH;i++){ var o = owner[i]; if(o >= 0){ var g = ROLE[layers[o].role].g; if(g === 1 || g === 2) vals.push(depthFlip ? 1-lum[i] : lum[i]); } }
     if(vals.length > 50){ vals.sort(function(a,b){ return a-b; }); zlo = vals[Math.floor(vals.length*0.03)]; zhi = vals[Math.floor(vals.length*0.97)]; if(zhi - zlo < 0.04) useDepth = false; }
@@ -484,13 +492,14 @@ function buildRig(){
     var fx = Math.min(GW-1.001, Math.max(0, u*GW-0.5)), fy = Math.min(GH-1.001, Math.max(0, v*GH-0.5)), x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx-x0, ty = fy-y0;
     return (grid[y0*GW+x0]*(1-tx) + grid[y0*GW+x0+1]*tx)*(1-ty) + (grid[(y0+1)*GW+x0]*(1-tx) + grid[(y0+1)*GW+x0+1]*tx)*ty;
   }
-  var ZFIELD = {face:1, body:1, chest:1, lower:1, jacket:1}, ZFACE = {eyes:0.02, lashes:0.03, brows:0.03, mouth:0.02, features:0.02, glasses:0.08};
+  var ZFIELD = {face:1, body:1, chest:1, lower:1, jacket:1}, ZFACE = {eyes:0.02, lashes:0.03, brows:0.03, mouth:0.02, features:0.02, eyeclosed:0.035, glasses:0.08};
   var zHead = 0.5, zBody = 0.5, faceGrid = null, headZs = [];
   if(useDepth){
     layers.forEach(function(L, li){
       L.zsrc = null; var r = ROLE[L.role];
       if(r.g !== 1 && r.g !== 2) return;
-      var cells = owned(li); if(cells.length < 6) return;
+      var cells = owned(li);
+      if(cells.length < 6){ if(L.role in ZFACE) L.zsrc = {plane:null, face:ZFACE[L.role]}; return; }   // 隠れていても、顔のパーツは顔の面に貼り付ける
       var mean = 0; cells.forEach(function(k){ mean += dval(k); }); mean /= cells.length;
       if(r.g === 2) headZs.push(mean);
       if(ZFIELD[L.role]){ L.zsrc = {grid:field(cells)}; if(L === faceL){ faceGrid = L.zsrc.grid; zHead = mean; } if(L.role === "body") zBody = mean; }
@@ -518,7 +527,7 @@ function buildRig(){
     if(r.hair){ var far = 1.6; for(var k2=0;k2<GW*GH;k2+=3) if(L.scan.on[k2]){ var dd = len(sub(cellQ(k2), head))/R; if(dd > far) far = dd; } L.hairLen = [0.9, far]; }
   });
   rig = {A:A, head:head, neck:neck, chest:chest, base:base, R:R, autoR:autoR,
-    eye0:e0.v, eye1:e1.v, mouth:mo.v, angs:[e0.ang, e1.ang, mo.ang], bust:bust,
+    eye0:e0.v, eye1:e1.v, mouth:mo.v, angs:[e0.ang, e1.ang, mo.ang], bust:bust, hasClosed:hasClosed, squash:!hasClosed && isSample,
     depth:useDepth, zHead:zHead, zBody:zBody, kz:useDepth ? 0.34 : 0.31, kb:useDepth ? 0.26 : 0.28, shift:useDepth ? 0.04 : 0};
   placeBones();
 }
@@ -571,7 +580,7 @@ var VS = [
 "  gl_Position = vec4(c.x, -c.y, 0.0, 1.0);",
 "  vUV = aUV;",
 "}"].join("\n");
-var FS = "precision mediump float; varying vec2 vUV; uniform sampler2D uTex; void main(){ gl_FragColor = texture2D(uTex, vUV); }";
+var FS = "precision mediump float; varying vec2 vUV; uniform sampler2D uTex; uniform float uAlpha; void main(){ gl_FragColor = texture2D(uTex, vUV) * uAlpha; }";
 
 function initGL(){
   gl = cv.getContext("webgl", {premultipliedAlpha:true, alpha:false, antialias:true});
@@ -585,7 +594,7 @@ function initGL(){
   if(!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
   gl.useProgram(prog);
   ["uA","uZoom","uGroup","uHair","uSwing","uWave","uBlinkOn","uMouthOn","uNeckFollow","uBustOn","uBust","uBustOff","uBreath","uSway","uBlink","uMouth","uTime","uR","uZHead","uZBody","uKz","uKb","uShift",
-   "uCrop","uEye0","uEye1","uMouthBox","uAng","uEyeAng","uBody","uHead","uNeck","uChest","uBase","uHairLen","uTex"].forEach(function(n){ U[n] = gl.getUniformLocation(prog, n); });
+   "uCrop","uEye0","uEye1","uMouthBox","uAng","uEyeAng","uBody","uHead","uNeck","uChest","uBase","uHairLen","uTex","uAlpha"].forEach(function(n){ U[n] = gl.getUniformLocation(prog, n); });
   var v = new Float32Array((N+1)*(N+1)*2), ix = new Uint16Array(N*N*6), k = 0, i, j;
   for(j=0;j<=N;j++) for(i=0;i<=N;i++){ v[k++] = i/N; v[k++] = j/N; }
   k = 0;
@@ -680,9 +689,12 @@ function draw(){
   gl.uniform1i(U.uTex, 0);
   layers.forEach(function(L){
     if(!L.visible || !L.tex || !L.zbuf) return;
-    var r = ROLE[L.role] || ROLE["static"];
+    var r = ROLE[L.role] || ROLE["static"], alpha = 1;
+    if(r.closed){ var bt = still ? 0 : Math.max(0, Math.min(1, (S.blink - 0.1) / 0.55)); alpha = bt*bt*(3 - 2*bt); if(alpha < 0.004) return; }   // 閉じ目はまばたきの間だけ重ねる
+    if(r.blink && R.hasClosed && !still){ var bt2 = Math.max(0, Math.min(1, (S.blink - 0.1) / 0.55)); alpha = 1 - bt2*bt2*(3 - 2*bt2); if(alpha < 0.004) return; }   // 開いた目は入れ替わりに消す
+    gl.uniform1f(U.uAlpha, alpha);
     gl.uniform1f(U.uGroup, r.g); gl.uniform1f(U.uHair, r.hair ? 1 : 0); gl.uniform1f(U.uSwing, r.hair && !still ? S.sw[r.hair-1] : 0);
-    gl.uniform1f(U.uBlinkOn, r.blink ? 1 : 0); gl.uniform1f(U.uMouthOn, r.mouth ? 1 : 0); gl.uniform1f(U.uNeckFollow, r.neck ? 1 : 0); gl.uniform1f(U.uBustOn, r.bust ? 1 : 0);
+    gl.uniform1f(U.uBlinkOn, r.blink && R.squash ? 1 : 0); gl.uniform1f(U.uMouthOn, r.mouth ? 1 : 0); gl.uniform1f(U.uNeckFollow, r.neck ? 1 : 0); gl.uniform1f(U.uBustOn, r.bust ? 1 : 0);
     gl.uniform2fv(U.uHairLen, L.hairLen || [0.9, 2]);
     gl.bindBuffer(gl.ARRAY_BUFFER, L.zbuf); gl.vertexAttribPointer(locZ, 1, gl.FLOAT, false, 0, 0);
     gl.bindTexture(gl.TEXTURE_2D, L.tex);
@@ -759,7 +771,7 @@ function idb(){ return new Promise(function(res, rej){ try{
 }catch(e){ rej(e); } }); }
 function saveProject(){
   if(isSample) return;
-  var rec = {crop:crop, bones:bonesUser, headScale:$("sHead").value, depth:depth ? depth.blob : null, depthFlip:depthFlip,
+  var rec = {crop:crop, bones:bonesUser, headScale:$("sHead").value, depth:depth ? depth.blob : null, depthFlip:depthFlip, source:source,
     layers:layers.map(function(L){ return {name:L.name, role:L.role, visible:L.visible, blob:L.blob}; })};
   idb().then(function(db){ db.transaction("kv", "readwrite").objectStore("kv").put(rec, "last"); }).catch(function(){});
 }
@@ -891,7 +903,7 @@ function sampleCanvases(){
   return out;
 }
 function showSample(){
-  var items = sampleCanvases(); bonesUser = null; $("sHead").value = 100;
+  var items = sampleCanvases(); bonesUser = null; source = null; $("sHead").value = 100;
   return setDepth(null).then(function(){
     return Promise.all(items.map(function(it, i){
       return canvasToBlob(it[2], i === 0 ? "image/jpeg" : "image/png", 0.92).then(function(b){ return addLayer(b, "見本：" + it[0], it[1], true); });
@@ -914,7 +926,7 @@ function planProblem(groups){
   for(var i=1;i<groups.length;i++) if(groups[i].length < 2 || groups[i].length > 5) return (i+1) + "つ目のかたまりは2〜5行にしてください（いま" + groups[i].length + "行）。";
   return "";
 }
-function imageCount(groups){ return groups.reduce(function(n, g, i){ return n + g.length + (i ? 1 : 0); }, 0) + ($("wantDepth").checked ? 1 : 0); }
+function imageCount(groups){ return groups.reduce(function(n, g, i){ return n + g.length + (i ? 1 : 0); }, 0) + ($("wantDepth").checked ? 1 : 0) + ($("wantClosed").checked ? 1 : 0); }
 function showPrice(){
   var groups = planGroups(), bad = planProblem(groups), el = $("price");
   el.textContent = "";
@@ -936,7 +948,7 @@ function prepare(file, sizeKey){
     URL.revokeObjectURL(o.url);
     return canvasToBlob(c, "image/jpeg", 0.92).then(function(blob){
       return new Promise(function(res, rej){ var fr = new FileReader(); fr.onload = function(){ res(String(fr.result).split(",")[1]); }; fr.onerror = function(){ rej(fr.error); }; fr.readAsDataURL(blob); });
-    }).then(function(b64){ return {b64:b64, ratio:best[0], crop:[dx/cw, dy/ch, (dx+dw)/cw, (dy+dh)/ch]}; });
+    }).then(function(b64){ return {b64:b64, blob:b64toBlob(b64, "image/jpeg"), ratio:best[0], crop:[dx/cw, dy/ch, (dx+dw)/cw, (dy+dh)/ch]}; });
   });
 }
 function layerPrompt(lines, firstGroup){
@@ -955,6 +967,60 @@ var DEPTH_PROMPT = "Generate a depth map aligned 1:1 with every pixel of this im
   + "Output a single grayscale image where white means closest to the camera and black means farthest. "
   + "Treat the flat illustration as a 3D scene and infer plausible geometry. The background is black. On the character, body parts that are in front (for example a hand, arm, shoulder or chest turned toward the camera) are brighter than parts that are farther away, and the head has smooth relief: the nose and the near cheek are brighter than the ears, the far cheek and the back of the head. "
   + "Use smooth continuous gradients only: no outlines, no texture, no text, no color.";
+var CLOSED_PROMPT = "Edit this illustration: close the character's eyes naturally, as in the middle of a blink (relaxed closed eyelids with the eyelashes resting along the lower lid line). "
+  + "Keep exactly the same art style, line weight, colors and lighting. Do not change anything else: same pose, same face shape, eyebrows, mouth, glasses, hair, clothes, background and framing, pixel-aligned with the input.";
+// 閉じ目の絵と元の絵を比べ、変わった所（＝目のまわり）だけを切り抜いて、まばたき用のレイヤーにする
+function makeClosedPatch(closedBlob, srcBlob){
+  return Promise.all([loadImage(closedBlob), loadImage(srcBlob)]).then(function(o){
+    var ci = o[0].img, si = o[1].img, W = 384, H = Math.max(8, Math.round(W * ci.naturalHeight / ci.naturalWidth)), A = rig.A;
+    function draw(img){ var c = document.createElement("canvas"); c.width = W; c.height = H; var g = c.getContext("2d", {willReadFrequently:true}); g.drawImage(img, 0, 0, W, H); return g; }
+    var a = draw(ci).getImageData(0, 0, W, H).data, b = draw(si).getImageData(0, 0, W, H).data;
+    // 目のレイヤーがあれば、その近くだけを対象にする
+    var near = null, eyeL = layers.filter(function(L){ return L.visible && /^(eyes|lashes|features)$/.test(L.role); });
+    if(eyeL.length){
+      var g2 = draw(eyeL[0].img); eyeL.slice(1).forEach(function(L){ g2.drawImage(L.img, 0, 0, W, H); });
+      var al = g2.getImageData(0, 0, W, H).data, r = Math.max(3, Math.round(rig.R * 0.2 * H)), tmp = new Uint8Array(W*H); near = new Uint8Array(W*H);
+      for(var y=0;y<H;y++) for(var x=0;x<W;x++){ if(al[(y*W+x)*4+3] > 40){ for(var k=-r;k<=r;k++){ var xx = x+k; if(xx>=0 && xx<W) tmp[y*W+xx] = 1; } } }
+      for(y=0;y<H;y++) for(x=0;x<W;x++){ if(tmp[y*W+x]){ for(k=-r;k<=r;k++){ var yy = y+k; if(yy>=0 && yy<H) near[yy*W+x] = 1; } } }
+    }
+    var d = new Float32Array(W*H), i, x, y;
+    for(i=0;i<W*H;i++) d[i] = Math.max(Math.abs(a[i*4]-b[i*4]), Math.abs(a[i*4+1]-b[i*4+1]), Math.abs(a[i*4+2]-b[i*4+2]));
+    var on = new Uint8Array(W*H);
+    for(y=1;y<H-1;y++) for(x=1;x<W-1;x++){
+      i = y*W+x; if(near && !near[i]) continue;
+      var qx = (x+0.5)/W*A - rig.head[0], qy = (y+0.5)/H - rig.head[1]; if(Math.hypot(qx, qy) > rig.R*1.35) continue;
+      var sum = 0; for(var dy=-1;dy<=1;dy++) for(var dx=-1;dx<=1;dx++) sum += d[i+dy*W+dx];
+      if(sum/9 > 24) on[i] = 1;
+    }
+    // 小さなごみを捨て、大きなかたまりだけ残す
+    var lab = new Int32Array(W*H), sizes = [0], stack = [];
+    for(i=0;i<W*H;i++){ if(!on[i] || lab[i]) continue; var id = sizes.length, n = 0; stack.push(i); lab[i] = id;
+      while(stack.length){ var p = stack.pop(); n++; [p-1, p+1, p-W, p+W].forEach(function(q){ if(q>=0 && q<W*H && on[q] && !lab[q]){ lab[q] = id; stack.push(q); } }); }
+      sizes.push(n); }
+    var big = Math.max.apply(null, sizes), kept = 0, m = new Float32Array(W*H);
+    for(i=0;i<W*H;i++) if(lab[i] && sizes[lab[i]] >= Math.max(12, big*0.15)){ m[i] = 1; kept++; }
+    URL.revokeObjectURL(o[0].url); URL.revokeObjectURL(o[1].url);
+    if(kept < 24) throw new Error("閉じ目の絵と元の絵の違いが見つかりませんでした（目が閉じた絵になっていない可能性があります）。");
+    function pass(fn){ var t = new Float32Array(W*H); for(var y=0;y<H;y++) for(var x=0;x<W;x++){ var v = fn === Math.max ? 0 : 0, c = 0, s = 0; for(var dy=-2;dy<=2;dy++) for(var dx=-2;dx<=2;dx++){ var xx=x+dx, yy=y+dy; if(xx>=0&&yy>=0&&xx<W&&yy<H){ var z = m[yy*W+xx]; if(fn === Math.max){ if(z > v) v = z; } else { s += z; c++; } } } t[y*W+x] = fn === Math.max ? v : s/c; } m = t; }
+    pass(Math.max); pass(Math.max); pass(null); pass(null);            // ふちを広げてから、なめらかにぼかす
+    var mc = document.createElement("canvas"); mc.width = W; mc.height = H; var mg = mc.getContext("2d"), md = mg.createImageData(W, H);
+    for(i=0;i<W*H;i++){ md.data[i*4] = md.data[i*4+1] = md.data[i*4+2] = 255; md.data[i*4+3] = Math.round(Math.min(1, m[i]*1.5) * 255); }
+    mg.putImageData(md, 0, 0);
+    var s = Math.min(1, 2048 / Math.max(ci.naturalWidth, ci.naturalHeight)), out = document.createElement("canvas");
+    out.width = Math.round(ci.naturalWidth*s); out.height = Math.round(ci.naturalHeight*s);
+    var og = out.getContext("2d"); og.drawImage(ci, 0, 0, out.width, out.height);
+    og.globalCompositeOperation = "destination-in"; og.imageSmoothingEnabled = true; og.drawImage(mc, 0, 0, out.width, out.height);
+    return canvasToBlob(out, "image/png");
+  });
+}
+function insertClosed(blob){
+  return addLayer(blob, "閉じ目（まばたき用）", "eyeclosed", true).then(function(L){
+    layers = layers.filter(function(x){ if(x.role === "eyeclosed"){ freeLayer(x); return false; } return true; });
+    var at = -1; layers.forEach(function(x, i){ if(/^(eyes|lashes|brows|features|face)$/.test(x.role)) at = i; });
+    layers.splice(at < 0 ? layers.length : at + 1, 0, L); refresh();
+  });
+}
+function blobToB64(blob){ return new Promise(function(res, rej){ var fr = new FileReader(); fr.onload = function(){ res(String(fr.result).split(",")[1]); }; fr.onerror = function(){ rej(fr.error); }; fr.readAsDataURL(blob); }); }
 function b64toBlob(b64, type){ var bin = atob(b64), u = new Uint8Array(bin.length); for(var i=0;i<bin.length;i++) u[i] = bin.charCodeAt(i); return new Blob([u], {type:type}); }
 function explain(status, body){
   var err = (body && body.error) || {}, lines = [];
@@ -1008,13 +1074,14 @@ function run(){
   if(!file){ fail("分けたい絵を選んでください。"); $("file").focus(); return; }
   if(bad){ fail(bad); $("plan").focus(); return; }
   if($("remember").checked) store.set("ls.key", key);
-  var sizeKey = $("size").value, wantDepth = $("wantDepth").checked, t0 = Date.now(), prep;
-  ctrl = new AbortController(); doneCalls = 0; allCalls = groups.length + (wantDepth ? 1 : 0); busy(true);
+  var sizeKey = $("size").value, wantDepth = $("wantDepth").checked, wantClosed = $("wantClosed").checked, t0 = Date.now(), prep;
+  ctrl = new AbortController(); doneCalls = 0; allCalls = groups.length + (wantDepth ? 1 : 0) + (wantClosed ? 1 : 0); busy(true);
   function settle(p){ return p.then(function(v){ doneCalls++; return {ok:true, v:v}; }, function(e){ doneCalls++; return {ok:false, e:e}; }); }
   prepare(file, sizeKey).then(function(p){
     prep = p;
     var jobs = groups.map(function(g, i){ return settle(callImages(key, p, layerPrompt(g, i === 0), sizeKey, ctrl.signal)); });
-    if(wantDepth) jobs.push(settle(callImages(key, p, DEPTH_PROMPT, "1K", ctrl.signal)));
+    jobs.push(wantDepth ? settle(callImages(key, p, DEPTH_PROMPT, "1K", ctrl.signal)) : Promise.resolve(null));
+    jobs.push(wantClosed ? settle(callImages(key, p, CLOSED_PROMPT, sizeKey, ctrl.signal)) : Promise.resolve(null));
     return Promise.all(jobs);
   }).then(function(results){
     if(ctrl.signal.aborted){ var ab = new Error("aborted"); ab.name = "AbortError"; throw ab; }
@@ -1027,7 +1094,7 @@ function run(){
       if(imgs.length !== g.length) notes.push((gi+1) + "回目は" + g.length + "枚頼んで" + imgs.length + "枚返ってきました。役割を確かめてください。");
       imgs.forEach(function(blob, i){ todo.push({blob:blob, name:g[i] || ("レイヤー" + (i+1)), role:guessRole(g[i] || "", gi === 0 && i === 0), seq:todo.length}); });
     });
-    var dres = wantDepth ? results[groups.length] : null;
+    var dres = results[groups.length], cres = results[groups.length + 1];
     if(dres && !dres.ok) notes.push("深度マップは作れませんでした：" + dres.e.message);
     return Promise.all(todo.map(function(t){ return addLayer(t.blob, t.name, t.role, true).then(function(L){ L.seq = t.seq; L.scan = scanAlphaFor(L); return L; }); }))
       .then(function(list){
@@ -1036,12 +1103,16 @@ function run(){
         list = list.filter(function(L){ return !L.scan.empty; });
         list.sort(function(a, b){ return (ROLE[a.role].ord - ROLE[b.role].ord) || (a.seq - b.seq); });
         list.forEach(function(L){ L.scan = null; });
-        bonesUser = null; $("sHead").value = 100;
+        bonesUser = null; $("sHead").value = 100; source = {blob:prep.blob, ratio:prep.ratio};
         return setDepth(dres && dres.ok ? dres.v[0] : null).then(function(){
-          busy(false);
           setLayers(list, prep.crop, false);
+          if(cres && !cres.ok) notes.push("閉じ目は作れませんでした：" + cres.e.message);
+          if(!cres || !cres.ok) return;
+          return makeClosedPatch(cres.v[0], prep.blob).then(insertClosed).catch(function(e){ notes.push("閉じ目は作れませんでした：" + e.message); });
+        }).then(function(){
+          busy(false);
           var secs = Math.round((Date.now()-t0)/1000);
-          $("status").textContent = "分けました（" + list.length + "枚" + (depth ? "＋深度マップ" : "") + "・" + secs + "秒）。" + (empty.length ? "中身が空だった" + empty.length + "枚は外しました。" : "");
+          $("status").textContent = "分けました（" + layers.length + "枚" + (depth ? "＋深度マップ" : "") + "・" + secs + "秒）。" + (empty.length ? "中身が空だった" + empty.length + "枚は外しました。" : "");
           if(notes.length) fail(notes.join("\n"));
           $("stage").scrollIntoView({block:"start", behavior:"smooth"});
         });
@@ -1099,6 +1170,25 @@ $("sHead").addEventListener("change", function(){ refresh(true); });
 $("boneBtn").addEventListener("click", function(){ setBoneMode(!boneMode); });
 $("boneAuto").addEventListener("click", function(){ bonesUser = null; $("sHead").value = 100; refresh(true); });
 $("go").addEventListener("click", run);
+$("wantClosed").checked = store.get("ls.closed") !== "0";
+$("wantClosed").addEventListener("change", function(){ store.set("ls.closed", $("wantClosed").checked ? "1" : "0"); showPrice(); });
+$("mkClosed").addEventListener("click", function(){
+  clearFail();
+  var key = $("key").value.trim(), file = $("file").files[0];
+  if(!key){ fail("Gemini APIキーを入力してください。"); $("key").focus(); return; }
+  if(!source && !file){ fail("この絵の元の画像が必要です。「分けたい絵」で同じ絵をもう一度選んでから、「閉じ目を作る」を押してください。"); $("file").scrollIntoView({block:"center"}); return; }
+  var sizeKey = $("size").value, btn = $("mkClosed"), t0 = Date.now();
+  btn.disabled = true; btn.textContent = "閉じ目を作っています…（30秒〜1分）";
+  var ready = source ? blobToB64(source.blob).then(function(b64){ return {b64:b64, blob:source.blob, ratio:source.ratio}; }) : prepare(file, sizeKey);
+  ready.then(function(p){
+    if(!source) source = {blob:p.blob, ratio:p.ratio};
+    return callImages(key, p, CLOSED_PROMPT, sizeKey).then(function(imgs){ return makeClosedPatch(imgs[0], p.blob); });
+  }).then(insertClosed).then(function(){
+    $("status").textContent = "閉じ目を足しました（" + Math.round((Date.now()-t0)/1000) + "秒）。まばたきで切り替わります。";
+  }).catch(function(e){
+    fail(e && e.name === "TypeError" ? "Googleに接続できませんでした。画面を開いたまま、もう一度試してください。" : "閉じ目は作れませんでした：" + ((e && e.message) || "原因不明"));
+  }).then(function(){ btn.disabled = false; btn.textContent = "閉じ目を作る（まばたき用・1枚ぶん）"; });
+});
 $("cancel").addEventListener("click", function(){ if(ctrl) ctrl.abort(); });
 $("toSample").addEventListener("click", function(){ clearProject(); setBoneMode(false); showSample(); $("status").textContent = ""; clearFail(); });
 $("addFile").addEventListener("change", function(){
@@ -1106,7 +1196,7 @@ $("addFile").addEventListener("change", function(){
   if(!files.length) return;
   var keep = isSample ? [] : layers.slice();
   Promise.all(files.map(function(f, i){ return addLayer(f, f.name, guessRole(f.name, keep.length + i === 0), true); })).then(function(list){
-    if(isSample){ bonesUser = null; setDepth(null).then(function(){ setLayers(list, [0,0,1,1], false); }); } else { layers = keep.concat(list); refresh(); }
+    if(isSample){ bonesUser = null; source = null; setDepth(null).then(function(){ setLayers(list, [0,0,1,1], false); }); } else { layers = keep.concat(list); refresh(); }
   }).catch(function(){ fail("レイヤー画像を読み込めませんでした。PNGかJPEGの画像を選んでください。"); });
 });
 $("depthFile").addEventListener("change", function(){
@@ -1120,7 +1210,7 @@ window.addEventListener("resize", function(){ fitCanvas(); placeBones(); });
 showPrice();
 loadProject().then(function(rec){
   if(!rec || !rec.layers || !rec.layers.length) return showSample();
-  bonesUser = rec.bones || null; depthFlip = !!rec.depthFlip; if(rec.headScale) $("sHead").value = rec.headScale;
+  bonesUser = rec.bones || null; depthFlip = !!rec.depthFlip; source = rec.source || null; if(rec.headScale) $("sHead").value = rec.headScale;
   return setDepth(rec.depth || null).then(function(){ return Promise.all(rec.layers.map(function(l){ return addLayer(l.blob, l.name, l.role, l.visible); })); })
     .then(function(list){ setLayers(list, rec.crop, false); }).catch(function(){ return showSample(); });
 }).then(function(){ if(gl) requestAnimationFrame(frame); });
