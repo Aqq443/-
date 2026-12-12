@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>レイヤー分解スタジオ</title>
+<style>
+/* layout: phone-first single column — moving stage on top, motion controls, then "use my image", then the layer list */
+:root{
+  --bg:#eef1f6; --panel:#ffffff; --ink:#131a2b; --muted:#5b6478; --line:#d3d9e6;
+  --accent:#2447d8; --accent-ink:#ffffff; --bad:#b3261e; --bad-bg:#fdecea;
+  --font-body:"Hiragino Sans","Yu Gothic UI","Noto Sans JP",system-ui,sans-serif;
+  --font-mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0e1220; --panel:#171d30; --ink:#e8ecf6; --muted:#9aa4bb; --line:#2c3550;
+  --accent:#8fa6ff; --accent-ink:#0b1030; --bad:#ffb4ab; --bad-bg:#3a1512; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#0e1220; --panel:#171d30; --ink:#e8ecf6; --muted:#9aa4bb; --line:#2c3550;
+  --accent:#8fa6ff; --accent-ink:#0b1030; --bad:#ffb4ab; --bad-bg:#3a1512; color-scheme:dark;}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 var(--font-body);-webkit-text-size-adjust:100%}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+main{max-width:560px;margin:0 auto;padding:20px 16px 48px;display:flex;flex-direction:column;gap:14px}
+main>*{min-width:0}
+h1{font-size:1.35rem;line-height:1.3;margin:0;text-wrap:balance}
+h2{font-size:1rem;margin:0}
+.lead{margin:2px 0 0;color:var(--muted);font-size:.86rem}
+.lead a{color:var(--accent)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+label,.lab{font-size:.82rem;font-weight:700;color:var(--muted)}
+.hint{font-size:.78rem;color:var(--muted);margin:0}
+input[type=password],input[type=text],select,textarea{
+  width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+#key{font-family:var(--font-mono);font-size:.85rem}
+textarea{min-height:168px;resize:vertical;font-size:.88rem;line-height:1.5}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.check{display:flex;gap:8px;align-items:center;font-size:.86rem;font-weight:400;color:var(--ink)}
+.check input{width:18px;height:18px;accent-color:var(--accent);flex:none}
+button{font:inherit;font-weight:700;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:9px 13px;cursor:pointer}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);padding:14px;font-size:1.05rem;width:100%}
+button:disabled{opacity:.55;cursor:default}
+.stage{position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#101522;line-height:0}
+.stage canvas{display:block;width:100%;height:auto;touch-action:pan-y}
+.tag{position:absolute;top:10px;left:10px;background:rgba(0,0,0,.62);color:#fff;font-size:.74rem;font-weight:700;padding:2px 9px;border-radius:999px;line-height:1.6;pointer-events:none}
+.slider{display:grid;grid-template-columns:7.5em 1fr;gap:10px;align-items:center}
+.slider input{width:100%;accent-color:var(--accent)}
+.price{font-size:.84rem;font-variant-numeric:tabular-nums;margin:0}
+.price b{color:var(--accent)}
+.status{font-size:.9rem;font-variant-numeric:tabular-nums;min-height:1.5em;margin:0}
+.error{background:var(--bad-bg);color:var(--bad);border:1px solid var(--bad);border-radius:12px;padding:10px 12px;font-size:.9rem;white-space:pre-wrap;overflow-wrap:anywhere}
+.layers{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;list-style:none}
+.layer{display:grid;grid-template-columns:64px 1fr;gap:10px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:8px}
+.layer .pic{width:64px;height:64px;border-radius:8px;border:1px solid var(--line);
+  background:conic-gradient(#c9cfdb 25%,#eef1f6 0 50%,#c9cfdb 0 75%,#eef1f6 0) 0 0/16px 16px}
+.layer .pic img{width:100%;height:100%;object-fit:contain;display:block}
+.layer .ctl{display:flex;flex-direction:column;gap:6px;min-width:0}
+.layer .ctl .row{gap:6px}
+.layer select{padding:6px 8px;font-size:.88rem}
+.layer button,.layer a.mini{padding:4px 9px;font-size:.78rem;border-radius:999px}
+a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px solid var(--line);color:var(--ink)}
+.name{font-size:.76rem;color:var(--muted);overflow-wrap:anywhere}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>レイヤー分解スタジオ</h1>
+    <p class="lead">1枚の絵をパーツごとのレイヤーに分け、呼吸・首の動き・髪の揺れ・まばたきを付けて動かします。<a href="./">画像生成パネルはこちら</a></p>
+  </header>
+
+  <div class="stage" id="stage">
+    <canvas id="gl" width="768" height="1024" aria-label="動くキャラクター。なぞると顔が指のほうを向きます"></canvas>
+    <span class="tag" id="stageTag">見本（コードで描いた絵）</span>
+  </div>
+  <div class="error" id="glError" role="alert" hidden></div>
+
+  <section class="card" aria-label="動きの調整">
+    <h2>動きの調整</h2>
+    <div class="slider"><label for="sMove">動きの大きさ</label><input id="sMove" type="range" min="0" max="200" value="100"></div>
+    <div class="slider"><label for="sHair">髪の揺れ</label><input id="sHair" type="range" min="0" max="200" value="100"></div>
+    <div class="slider"><label for="sBreath">呼吸</label><input id="sBreath" type="range" min="0" max="200" value="100"></div>
+    <div class="slider"><label for="sWind">風</label><input id="sWind" type="range" min="0" max="200" value="40"></div>
+    <div class="row">
+      <label class="check"><input id="cBlink" type="checkbox" checked>まばたき</label>
+      <label class="check"><input id="cFollow" type="checkbox" checked>指のほうを向く</label>
+      <label class="check"><input id="cPlay" type="checkbox" checked>再生</label>
+    </div>
+  </section>
+
+  <section class="card" aria-label="自分の絵で試す">
+    <h2>自分の絵をレイヤーに分ける</h2>
+    <div class="field">
+      <label for="key">Gemini APIキー（Nano Banana 3 用）</label>
+      <input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza...">
+      <label class="check"><input id="remember" type="checkbox">この端末のブラウザにキーを保存する</label>
+      <p class="hint">キーはこの端末からGoogleへ直接送られ、ほかのどこにも送信されません。</p>
+    </div>
+    <div class="field">
+      <label for="file">分けたい絵（1枚）</label>
+      <input id="file" type="file" accept="image/png,image/jpeg,image/webp">
+      <p class="hint" id="fileNote">正面〜やや斜め向きの、上半身か全身が写った1人のキャラクターの絵が向いています。</p>
+    </div>
+    <div class="grid">
+      <div class="field">
+        <label for="size">レイヤーの解像度</label>
+        <select id="size">
+          <option value="1K" selected>1K（約5円/枚）</option>
+          <option value="2K">2K（約7.6円/枚）</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="think">分け方の丁寧さ</label>
+        <select id="think">
+          <option value="HIGH" selected>丁寧（おすすめ）</option>
+          <option value="LOW">速い</option>
+        </select>
+      </div>
+    </div>
+    <div class="field">
+      <div class="row"><label for="plan">分け方（1行＝1レイヤー、奥から手前の順。3〜6行）</label><button type="button" id="planReset" style="margin-left:auto;padding:4px 9px;font-size:.78rem;border-radius:999px">初期値に戻す</button></div>
+      <textarea id="plan" spellcheck="false"></textarea>
+      <p class="hint">1行目は必ず背景です。行の言葉から役割を自動で決めます（あとで変更できます）。</p>
+    </div>
+    <p class="price" id="price"></p>
+    <button class="primary" id="go" type="button">レイヤーに分ける</button>
+    <div class="row">
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+      <button id="cancel" type="button" hidden style="margin-left:auto">中止</button>
+    </div>
+    <div class="error" id="error" role="alert" hidden></div>
+  </section>
+
+  <section class="card" aria-label="レイヤー">
+    <div class="row"><h2>レイヤー（下が手前）</h2><span class="name" id="layerCount" style="margin-left:auto"></span></div>
+    <p class="hint">役割を変えると動き方が変わります。分け方がずれていたら、役割を選び直すか、表示を切って確かめてください。</p>
+    <ul class="layers" id="layers"></ul>
+    <div class="row">
+      <label class="mini" style="padding:6px 11px;border-radius:999px;border:1px solid var(--line);cursor:pointer;color:var(--ink)" for="addFile">自分のレイヤー画像を足す</label>
+      <input id="addFile" type="file" accept="image/png,image/webp,image/jpeg" multiple hidden>
+      <button type="button" id="toSample">見本に戻す</button>
+    </div>
+  </section>
+</main>
+
+<script>
+(function(){
+"use strict";
+var $ = function(id){ return document.getElementById(id); };
+var store = {
+  get:function(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } },
+  set:function(k,v){ try{ localStorage.setItem(k,v); }catch(e){} },
+  del:function(k){ try{ localStorage.removeItem(k); }catch(e){} }
+};
+var API = "https://generativelanguage.googleapis.com/v1beta/models/gemini-nano-banana-3:generateContent";
+var PRICE = {"1K":0.0336, "2K":0.0504};      // 出力1枚あたりの公表価格（USD）
+var LONG = {"1K":1536, "2K":2048};           // 送る絵の長辺
+var RATIOS = [["1:1",1],["2:3",2/3],["3:2",3/2],["3:4",3/4],["4:3",4/3],["4:5",4/5],["5:4",5/4],["9:16",9/16],["16:9",16/9],["21:9",21/9]];
+
+// 役割 → 動き方（kind: 0背景 1体 2頭の部品 3前髪 4後ろ髪 5目口 6固定）
+var ROLES = [
+  {id:"bg",        label:"背景",            kind:0, depth:0},
+  {id:"backhair",  label:"後ろ髪",          kind:4, depth:-0.55},
+  {id:"body",      label:"体",              kind:1, depth:0},
+  {id:"face",      label:"顔",              kind:2, depth:0},
+  {id:"features",  label:"目・眉・口",      kind:5, depth:0.45},
+  {id:"fronthair", label:"前髪・横髪",      kind:3, depth:0.75},
+  {id:"headacc",   label:"頭の飾り",        kind:2, depth:0.9},
+  {id:"static",    label:"動かさない",      kind:6, depth:0}
+];
+var ROLE = {}; ROLES.forEach(function(r){ ROLE[r.id] = r; });
+var DEFAULT_PLAN = [
+  "背景（人物を消し、隠れていた部分を描き足したもの）",
+  "後ろ髪（頭や肩の後ろ側に見える髪だけ）",
+  "体（首・胴体・腕・服。頭や髪で隠れている部分も描き足す）",
+  "顔（顔の肌と耳。目・眉・口は描かず、肌の色でなめらかに埋める）",
+  "目・眉・口（顔のパーツだけ）",
+  "前髪・横髪（顔の手前にかかる髪だけ）"
+].join("\n");
+function guessRole(text, index){
+  if(index === 0) return "bg";
+  var t = String(text).split(/[（(：:。.]/)[0];          // 行の先頭の名前だけで判断する（説明文の中の言葉に引っぱられないように）
+  if(/背景|background/i.test(t)) return "bg";
+  if(/後ろ髪|うしろ髪|back ?hair/i.test(t)) return "backhair";
+  if(/前髪|横髪|bangs|front ?hair/i.test(t)) return "fronthair";
+  if(/髪|hair/i.test(t)) return "fronthair";
+  if(/目|眉|口|eye|brow|mouth|feature/i.test(t)) return "features";
+  if(/顔|face/i.test(t)) return "face";
+  if(/体|胴|服|首|body|cloth|torso/i.test(t)) return "body";
+  if(/飾|帽子|リボン|角|耳|accessor|hat|ribbon/i.test(t)) return "headacc";
+  return "static";
+}
+
+// ───────── レイヤーの状態
+var layers = [];                 // 奥 → 手前。{name, role, visible, blob, url, img, tex, w, h, box}
+var crop = [0,0,1,1];            // 表示する範囲（uv）。送信時に足した余白を切り落とす
+var isSample = true;
+var rig = null;                  // レイヤーから見積もった骨組み（頭・首・体の位置など）
+
+function loadImage(blob){
+  return new Promise(function(res, rej){
+    var url = URL.createObjectURL(blob), im = new Image();
+    im.onload = function(){ res({img:im, url:url}); };
+    im.onerror = function(){ URL.revokeObjectURL(url); rej(new Error("画像を読み込めませんでした")); };
+    im.src = url;
+  });
+}
+function canvasToBlob(c, type, q){ return new Promise(function(res){ c.toBlob(res, type || "image/png", q); }); }
+
+// アルファから「どこに描かれているか」を調べる（低解像度で十分）
+function scan(img){
+  var W = 160, H = Math.max(1, Math.round(160 * img.naturalHeight / img.naturalWidth));
+  var c = document.createElement("canvas"); c.width = W; c.height = H;
+  var g = c.getContext("2d", {willReadFrequently:true}); g.drawImage(img, 0, 0, W, H);
+  var d = g.getImageData(0, 0, W, H).data, on = new Uint8Array(W*H);
+  var x0 = W, y0 = H, x1 = -1, y1 = -1, n = 0;
+  for(var y=0;y<H;y++) for(var x=0;x<W;x++){
+    if(d[(y*W+x)*4+3] > 48){ on[y*W+x] = 1; n++; if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; }
+  }
+  if(n === 0) return {W:W, H:H, on:on, empty:true, fill:0, box:[0,0,1,1]};
+  return {W:W, H:H, on:on, empty:false, fill:n/(W*H), box:[x0/W, y0/H, (x1+1)/W, (y1+1)/H]};
+}
+// 目・口を探す：アルファのかたまりを数えて、位置と大きさで見分ける
+function findParts(s, headX){
+  var W = s.W, H = s.H, on = s.on, lab = new Int32Array(W*H), comps = [], i, x, y;
+  var grow = new Uint8Array(W*H);                 // 1pxふくらませて、まつ毛と瞳などをつなぐ
+  for(y=0;y<H;y++) for(x=0;x<W;x++){
+    if(on[y*W+x]){ for(var dy=-1;dy<=1;dy++) for(var dx=-1;dx<=1;dx++){ var xx=x+dx, yy=y+dy; if(xx>=0&&yy>=0&&xx<W&&yy<H) grow[yy*W+xx]=1; } }
+  }
+  var stack = [];
+  for(i=0;i<W*H;i++){
+    if(!grow[i] || lab[i]) continue;
+    var id = comps.length + 1, c = {x0:W, y0:H, x1:0, y1:0, n:0};
+    stack.length = 0; stack.push(i); lab[i] = id;
+    while(stack.length){
+      var p = stack.pop(), px = p % W, py = (p - px) / W; c.n++;
+      if(px<c.x0)c.x0=px; if(px>c.x1)c.x1=px; if(py<c.y0)c.y0=py; if(py>c.y1)c.y1=py;
+      if(px>0 && grow[p-1] && !lab[p-1]){ lab[p-1]=id; stack.push(p-1); }
+      if(px<W-1 && grow[p+1] && !lab[p+1]){ lab[p+1]=id; stack.push(p+1); }
+      if(py>0 && grow[p-W] && !lab[p-W]){ lab[p-W]=id; stack.push(p-W); }
+      if(py<H-1 && grow[p+W] && !lab[p+W]){ lab[p+W]=id; stack.push(p+W); }
+    }
+    if(c.n >= 6){ c.cx = (c.x0+c.x1+1)/2/W; c.cy = (c.y0+c.y1+1)/2/H; c.hw = (c.x1-c.x0+1)/2/W; c.hh = (c.y1-c.y0+1)/2/H; comps.push(c); }
+  }
+  if(!comps.length) return {};
+  var span = s.box[2] - s.box[0];
+  // 口：中央寄りで一番下にあるかたまり
+  var mouth = null;
+  comps.forEach(function(c){ if(Math.abs(c.cx - headX) < span*0.22 && (!mouth || c.cy > mouth.cy)) mouth = c; });
+  var limit = mouth ? mouth.cy - mouth.hh : 2;
+  function eye(side){
+    var best = null;
+    comps.forEach(function(c){ if(c === mouth || c.cy >= limit) return; if((c.cx - headX) * side <= 0) return; if(!best || c.n > best.n) best = c; });
+    if(!best) return null;
+    var b = {x0:best.cx-best.hw, x1:best.cx+best.hw, y0:best.cy-best.hh, y1:best.cy+best.hh};
+    comps.forEach(function(c){            // 瞳のハイライトなど、すぐ近くのかけらも目に含める（上の眉は含めない）
+      if(c === best || c === mouth) return;
+      if(Math.abs(c.cx-best.cx) < best.hw*1.3 && c.cy > best.cy - best.hh*1.2 && c.cy < best.cy + best.hh*1.6){
+        b.x0=Math.min(b.x0,c.cx-c.hw); b.x1=Math.max(b.x1,c.cx+c.hw); b.y0=Math.min(b.y0,c.cy-c.hh); b.y1=Math.max(b.y1,c.cy+c.hh);
+      }
+    });
+    return [(b.x0+b.x1)/2, (b.y0+b.y1)/2, (b.x1-b.x0)/2*1.1, (b.y1-b.y0)/2*1.1];
+  }
+  var out = {eyeL:eye(-1), eyeR:eye(1)};
+  if(mouth && (out.eyeL || out.eyeR)) out.mouth = [mouth.cx, mouth.cy, mouth.hw*1.15, mouth.hh*1.2];
+  return out;
+}
+// レイヤーから骨組み（頭の中心・首・体の付け根・髪の範囲・目と口）を見積もる
+function buildRig(){
+  var by = {};
+  layers.forEach(function(L){ if(L.visible && !L.scan.empty && !by[L.role]) by[L.role] = L; });
+  var A = layers.length ? layers[0].w / layers[0].h : 0.75;
+  var ref = by.face || by.features || by.fronthair || by.backhair;
+  var head = [0.5, 0.32], R = 0.17, neckY;
+  if(ref){
+    var b = ref.scan.box, w = (b[2]-b[0]) * A, h = b[3]-b[1];
+    head = [(b[0]+b[2])/2, (b[1]+b[3])/2];
+    R = ref === by.face ? (w + h) / 4 : ref === by.features ? Math.max(w, h) * 0.75 : Math.min(w, h) * 0.45;
+    neckY = ref === by.face ? b[3] - h*0.06 : head[1] + R*0.95;
+  } else neckY = head[1] + R*0.95;
+  R = Math.max(0.04, Math.min(0.45, R));
+  var base = [head[0], crop[3]];
+  if(by.body){ var bb = by.body.scan.box; base = [(bb[0]+bb[2])/2, Math.min(bb[3], crop[3])]; }
+  if(base[1] - neckY < 0.05) base[1] = Math.min(1, neckY + 0.3);
+  var parts = by.features ? findParts(by.features.scan, head[0]) : {};
+  layers.forEach(function(L){
+    var b = L.scan.box, h = b[3]-b[1];
+    L.hairY = L.role === "fronthair" ? [b[1] + h*0.28, b[3]] : L.role === "backhair" ? [Math.max(b[1], head[1] - R*0.2), b[3]] : [0, 1];
+  });
+  rig = {A:A, head:head, R:R, neck:[head[0], neckY], base:base, eyeL:parts.eyeL || [0,0,0,0], eyeR:parts.eyeR || [0,0,0,0], mouth:parts.mouth || [0,0,0,0]};
+}
+
+// ───────── 描画（WebGL。レイヤーごとに格子メッシュを曲げる）
+var cv = $("gl"), gl = null, prog = null, U = {}, nIdx = 0;
+var VS = [
+"attribute vec2 aUV;",
+"uniform float uA, uZoom, uKind, uDepth, uBreath, uSway, uBlink, uMouth, uTime, uSwing, uWave, uHeadR;",
+"uniform vec4 uCrop, uEyeL, uEyeR, uMouthBox;",
+"uniform vec3 uAng;",
+"uniform vec2 uHead, uNeck, uBase, uHairY;",
+"varying vec2 vUV;",
+"vec2 rot(vec2 p, vec2 c, float a){ float s = sin(a), k = cos(a); p -= c; return vec2(p.x*k - p.y*s, p.x*s + p.y*k) + c; }",
+"float boxW(vec2 p, vec4 b){ if(b.z <= 0.0) return 0.0; vec2 d = abs(p - b.xy);",
+"  return (1.0 - smoothstep(b.z, b.z*1.4, d.x)) * (1.0 - smoothstep(b.w*1.15, b.w*1.9, d.y)); }",
+"void main(){",
+"  vec2 p = aUV;",
+"  bool head = uKind > 1.5 && uKind < 5.5;",
+"  if(uKind > 4.5 && uKind < 5.5){",                       // 目を閉じる・口を開ける
+"    float ly = uEyeL.y + uEyeL.w*0.4, ry = uEyeR.y + uEyeR.w*0.4;",
+"    p.y = mix(p.y, ly + (p.y - ly) * (1.0 - 0.9*uBlink), boxW(aUV, uEyeL));",
+"    p.y = mix(p.y, ry + (p.y - ry) * (1.0 - 0.9*uBlink), boxW(aUV, uEyeR));",
+"    float my = uMouthBox.y - uMouthBox.w*0.4;",
+"    p.y = mix(p.y, my + (p.y - my) * (1.0 + 0.6*uMouth), boxW(aUV, uMouthBox));",
+"  }",
+"  vec2 q = vec2(p.x*uA, p.y);",
+"  vec2 hc = vec2(uHead.x*uA, uHead.y), nk = vec2(uNeck.x*uA, uNeck.y), bs = vec2(uBase.x*uA, uBase.y);",
+"  if(uKind > 2.5 && uKind < 4.5){",                       // 髪：毛先ほど大きく揺れる
+"    float w = pow(smoothstep(uHairY.x, uHairY.y, p.y), 1.35);",
+"    q.x += (uSwing * w + sin(uTime*1.9 + p.y*11.0) * uWave * w) * uHeadR;",
+"    q.y -= abs(uSwing) * w * 0.07 * uHeadR;",
+"  }",
+"  if(head){",                                             // 頭：中心ほど大きくずらして球らしく見せる＋奥行きごとの視差
+"    vec2 d = (q - hc) / uHeadR;",
+"    float f = exp(-dot(d, d) * 0.8);",
+"    q.x += uAng.x * uHeadR * (0.11*f + 0.07*uDepth);",
+"    q.y += uAng.y * uHeadR * (0.08*f + 0.05*uDepth);",
+"    q = rot(q, nk, uAng.z * 0.11);",
+"    q.y -= uBreath * uHeadR * 0.055;",
+"  } else if(uKind > 0.5 && uKind < 1.5){",                // 体：呼吸で胸が上がり、肩が少し広がる
+"    float s = clamp((bs.y - q.y) / max(bs.y - nk.y, 0.001), 0.0, 1.3);",
+"    q.y -= uBreath * uHeadR * 0.055 * s;",
+"    q.x += (q.x - bs.x) * uBreath * 0.012 * s * (1.0 - s*0.5);",
+"    q.x += uAng.x * uHeadR * 0.02 * s;",
+"  } else if(uKind < 0.5){",                               // 背景：逆向きに少しだけ動かして奥行きを出す
+"    q -= vec2(uAng.x, uAng.y) * uHeadR * 0.03 + vec2(uSway * uHeadR * 0.02, 0.0);",
+"  }",
+"  if(uKind > 0.5 && uKind < 5.5) q = rot(q, bs, uSway * 0.02);",
+"  vec2 n = (vec2(q.x / uA, q.y) - uCrop.xy) / (uCrop.zw - uCrop.xy);",
+"  vec2 c = (n * 2.0 - 1.0) * uZoom;",
+"  gl_Position = vec4(c.x, -c.y, 0.0, 1.0);",
+"  vUV = aUV;",
+"}"].join("\n");
+var FS = "precision mediump float; varying vec2 vUV; uniform sampler2D uTex; void main(){ gl_FragColor = texture2D(uTex, vUV); }";
+
+function initGL(){
+  gl = cv.getContext("webgl", {premultipliedAlpha:true, alpha:false, antialias:true});
+  if(!gl) return false;
+  function sh(type, src){ var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if(!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+  prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(prog);
+  if(!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+  ["uA","uZoom","uKind","uDepth","uBreath","uSway","uBlink","uMouth","uTime","uSwing","uWave","uHeadR","uCrop","uEyeL","uEyeR","uMouthBox","uAng","uHead","uNeck","uBase","uHairY","uTex"]
+    .forEach(function(n){ U[n] = gl.getUniformLocation(prog, n); });
+  var N = 72, v = new Float32Array((N+1)*(N+1)*2), ix = new Uint16Array(N*N*6), k = 0, i, j;
+  for(j=0;j<=N;j++) for(i=0;i<=N;i++){ v[k++] = i/N; v[k++] = j/N; }
+  k = 0;
+  for(j=0;j<N;j++) for(i=0;i<N;i++){ var a = j*(N+1)+i, b = a+1, c = a+N+1, d = c+1; ix[k++]=a; ix[k++]=c; ix[k++]=b; ix[k++]=b; ix[k++]=c; ix[k++]=d; }
+  nIdx = ix.length;
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, v, gl.STATIC_DRAW);
+  var loc = gl.getAttribLocation(prog, "aUV"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ix, gl.STATIC_DRAW);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  return true;
+}
+function makeTex(L){
+  var src = L.img, max = Math.min(2048, gl.getParameter(gl.MAX_TEXTURE_SIZE));
+  if(L.w > max || L.h > max){                        // 大きすぎる絵は端末のメモリに合わせて縮める
+    var s = max / Math.max(L.w, L.h), c = document.createElement("canvas");
+    c.width = Math.round(L.w*s); c.height = Math.round(L.h*s); c.getContext("2d").drawImage(L.img, 0, 0, c.width, c.height); src = c;
+  }
+  var t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  L.tex = t;
+}
+function fitCanvas(){
+  if(!rig) return;
+  var cw = (crop[2]-crop[0]) * rig.A, ch = (crop[3]-crop[1]);
+  var cssW = cv.clientWidth || 560, dpr = Math.min(2, window.devicePixelRatio || 1);
+  var w = Math.min(1600, Math.round(cssW * dpr)), h = Math.round(w * ch / cw);
+  if(cv.width !== w || cv.height !== h){ cv.width = w; cv.height = h; }
+}
+
+// ───────── 動き（待機モーション・視線追従・髪の振り子・まばたき）
+var M = {t:0, ax:0, ay:0, az:0, sway:0, hairF:0, hairFv:0, hairB:0, hairBv:0, blink:0, blinkAt:2.5, blinkT:-1, again:false, px:0, py:0, follow:0, lastTouch:-99};
+function val(id){ return (+$(id).value) / 100; }
+function step(dt){
+  var S = M, move = val("sMove"), t = (S.t += dt);
+  var ix = 0.55*Math.sin(t*0.43) + 0.30*Math.sin(t*0.97 + 1.3);
+  var iy = 0.40*Math.sin(t*0.31 + 0.5) + 0.20*Math.sin(t*0.83);
+  var iz = 0.50*Math.sin(t*0.37 + 2.0) + 0.25*Math.sin(t*0.71);
+  var want = ($("cFollow").checked && t - S.lastTouch < 2.2) ? 1 : 0;
+  S.follow += (want - S.follow) * (1 - Math.exp(-dt*5));
+  var tx = (ix*(1-S.follow) + S.px*1.25*S.follow) * move, ty = (iy*(1-S.follow) + S.py*1.1*S.follow) * move;
+  var tz = (iz*(1-S.follow) + S.px*0.45*S.follow) * move;
+  var k = 1 - Math.exp(-dt*7), ox = S.ax, oz = S.az, os = S.sway;
+  S.ax += (tx - S.ax)*k; S.ay += (ty - S.ay)*k; S.az += (tz - S.az)*k;
+  S.sway += ((0.6*Math.sin(t*0.29) + 0.35*S.ax) * move - S.sway) * (1 - Math.exp(-dt*3));
+  // 髪：頭の動きに遅れてついてくる振り子。前髪は速く、後ろ髪はゆっくり
+  var hair = val("sHair"), wind = val("sWind") * (0.5 + 0.5*Math.sin(t*0.6)) * (0.6*Math.sin(t*1.3) + 0.4*Math.sin(t*2.3 + 1.0));
+  var drive = (-(S.ax-ox)*1.1 - (S.az-oz)*0.8 - (S.sway-os)*0.6) / Math.max(dt, 1e-3);
+  var n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n;
+  for(var i=0;i<n;i++){
+    S.hairFv += (-70*S.hairF - 7.5*S.hairFv + drive*9 + wind*5) * h; S.hairF += S.hairFv * h;
+    S.hairBv += (-34*S.hairB - 5.0*S.hairBv + drive*7 + wind*6) * h; S.hairB += S.hairBv * h;
+  }
+  S.hairF = Math.max(-1.2, Math.min(1.2, S.hairF)); S.hairB = Math.max(-1.4, Math.min(1.4, S.hairB));
+  S.swingF = S.hairF * 0.22 * hair; S.swingB = S.hairB * 0.26 * hair; S.wave = 0.012 * hair * (0.4 + val("sWind"));
+  // まばたき：2〜6秒おき。ときどき2回続ける
+  if($("cBlink").checked){
+    if(S.blinkT < 0 && t >= S.blinkAt){ S.blinkT = 0; }
+    if(S.blinkT >= 0){
+      S.blinkT += dt; var u = S.blinkT / 0.17;
+      S.blink = u < 0.42 ? u/0.42 : Math.max(0, 1 - (u-0.42)/0.58);
+      if(u >= 1){ S.blink = 0; S.blinkT = -1; S.again = !S.again && Math.random() < 0.22; S.blinkAt = t + (S.again ? 0.12 : 2 + Math.random()*4); }
+    }
+  } else { S.blink = 0; S.blinkT = -1; }
+  S.breath = (0.5 - 0.5*Math.cos(t * 2*Math.PI / 3.6)) * val("sBreath");
+}
+function draw(){
+  if(!gl || !rig) return;
+  fitCanvas();
+  gl.viewport(0, 0, cv.width, cv.height);
+  gl.clearColor(0.06, 0.08, 0.13, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  var S = M, R = rig;
+  gl.uniform1f(U.uA, R.A); gl.uniform1f(U.uZoom, 1.035); gl.uniform4fv(U.uCrop, crop);
+  gl.uniform3f(U.uAng, S.ax, S.ay, S.az); gl.uniform1f(U.uBreath, S.breath || 0); gl.uniform1f(U.uSway, S.sway);
+  gl.uniform1f(U.uBlink, S.blink); gl.uniform1f(U.uMouth, 0.25*(S.breath || 0)); gl.uniform1f(U.uTime, S.t); gl.uniform1f(U.uWave, S.wave || 0);
+  gl.uniform2fv(U.uHead, R.head); gl.uniform2fv(U.uNeck, R.neck); gl.uniform2fv(U.uBase, R.base); gl.uniform1f(U.uHeadR, R.R);
+  gl.uniform4fv(U.uEyeL, R.eyeL); gl.uniform4fv(U.uEyeR, R.eyeR); gl.uniform4fv(U.uMouthBox, R.mouth);
+  gl.uniform1i(U.uTex, 0);
+  layers.forEach(function(L){
+    if(!L.visible || !L.tex) return;
+    var r = ROLE[L.role] || ROLE["static"];
+    gl.uniform1f(U.uKind, r.kind); gl.uniform1f(U.uDepth, r.depth);
+    gl.uniform1f(U.uSwing, r.kind === 3 ? (S.swingF || 0) : r.kind === 4 ? (S.swingB || 0) : 0);
+    gl.uniform2fv(U.uHairY, L.hairY || [0,1]);
+    gl.bindTexture(gl.TEXTURE_2D, L.tex);
+    gl.drawElements(gl.TRIANGLES, nIdx, gl.UNSIGNED_SHORT, 0);
+  });
+}
+var last = 0;
+function frame(ts){
+  var dt = Math.min(0.05, (ts - last) / 1000 || 0.016); last = ts;
+  if($("cPlay").checked) step(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+function pointer(e){
+  if(!rig) return;
+  var r = cv.getBoundingClientRect(), nx = (e.clientX - r.left) / r.width, ny = (e.clientY - r.top) / r.height;
+  var ux = crop[0] + nx*(crop[2]-crop[0]), uy = crop[1] + ny*(crop[3]-crop[1]);
+  M.px = Math.max(-1, Math.min(1, (ux - rig.head[0]) * rig.A / (rig.R*2.4)));
+  M.py = Math.max(-1, Math.min(1, (uy - rig.head[1]) / (rig.R*2.4)));
+  M.lastTouch = M.t;
+}
+
+// ───────── 保存（分けたレイヤーはお金がかかっているので、この端末に残す）
+function idb(){ return new Promise(function(res, rej){ try{
+  var r = indexedDB.open("layer-studio", 1);
+  r.onupgradeneeded = function(){ r.result.createObjectStore("kv"); };
+  r.onsuccess = function(){ res(r.result); }; r.onerror = function(){ rej(r.error); };
+}catch(e){ rej(e); } }); }
+function saveProject(){
+  if(isSample) return;
+  var rec = {crop:crop, layers:layers.map(function(L){ return {name:L.name, role:L.role, visible:L.visible, blob:L.blob}; })};
+  idb().then(function(db){ db.transaction("kv", "readwrite").objectStore("kv").put(rec, "last"); }).catch(function(){});
+}
+function loadProject(){
+  return idb().then(function(db){ return new Promise(function(res){
+    var q = db.transaction("kv").objectStore("kv").get("last"); q.onsuccess = function(){ res(q.result || null); }; q.onerror = function(){ res(null); };
+  }); }).catch(function(){ return null; });
+}
+function clearProject(){ idb().then(function(db){ db.transaction("kv", "readwrite").objectStore("kv").delete("last"); }).catch(function(){}); }
+
+// ───────── レイヤーの入れ替えと一覧
+function freeLayers(){ layers.forEach(function(L){ if(L.tex && gl) gl.deleteTexture(L.tex); if(L.url) URL.revokeObjectURL(L.url); }); }
+function addLayer(blob, name, role, visible){
+  return loadImage(blob).then(function(o){
+    var L = {name:name, role:role, visible:visible !== false, blob:blob, url:o.url, img:o.img, w:o.img.naturalWidth, h:o.img.naturalHeight};
+    L.scan = scan(o.img);
+    if(gl) makeTex(L);
+    return L;
+  });
+}
+function setLayers(list, newCrop, sample){
+  freeLayers(); layers = list; crop = newCrop || [0,0,1,1]; isSample = !!sample;
+  $("stageTag").textContent = sample ? "見本（コードで描いた絵）" : "あなたの絵";
+  refresh();
+}
+function refresh(){ buildRig(); renderList(); saveProject(); }
+function renderList(){
+  var ul = $("layers"); ul.textContent = "";
+  $("layerCount").textContent = layers.length + "枚";
+  layers.forEach(function(L, i){
+    var li = document.createElement("li"); li.className = "layer";
+    var pic = document.createElement("div"); pic.className = "pic";
+    var im = document.createElement("img"); im.src = L.url; im.alt = L.name; pic.append(im);
+    var ctl = document.createElement("div"); ctl.className = "ctl";
+    var sel = document.createElement("select"); sel.id = "role" + i; sel.setAttribute("aria-label", (i+1) + "枚目の役割");
+    ROLES.forEach(function(r){ var o = document.createElement("option"); o.value = r.id; o.textContent = r.label; sel.append(o); });
+    sel.value = L.role;
+    sel.addEventListener("change", function(){ L.role = sel.value; refresh(); });
+    var row = document.createElement("div"); row.className = "row";
+    var vis = document.createElement("label"); vis.className = "check"; vis.style.fontSize = ".8rem";
+    var cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = L.visible; cb.id = "vis" + i;
+    cb.addEventListener("change", function(){ L.visible = cb.checked; buildRig(); saveProject(); });
+    vis.append(cb, "表示");
+    function mini(text, fn, off){ var b = document.createElement("button"); b.type = "button"; b.textContent = text; b.disabled = !!off; b.addEventListener("click", fn); return b; }
+    var up = mini("奥へ", function(){ layers.splice(i-1, 0, layers.splice(i, 1)[0]); refresh(); }, i === 0);
+    var dn = mini("手前へ", function(){ layers.splice(i+1, 0, layers.splice(i, 1)[0]); refresh(); }, i === layers.length-1);
+    var a = document.createElement("a"); a.className = "mini"; a.textContent = "保存"; a.href = L.url;
+    a.download = "layer-" + (i+1) + "-" + L.role + (L.blob.type === "image/jpeg" ? ".jpg" : ".png");
+    var del = mini("削除", function(){ if(L.tex) gl.deleteTexture(L.tex); URL.revokeObjectURL(L.url); layers.splice(i, 1); refresh(); }, layers.length <= 1);
+    row.append(vis, up, dn, a, del);
+    var nm = document.createElement("div"); nm.className = "name"; nm.textContent = L.name;
+    ctl.append(sel, row, nm);
+    li.append(pic, ctl); ul.append(li);
+  });
+}
+
+// ───────── 見本（すべてコードで描く。外部の絵は使わない）
+function sampleCanvases(){
+  var W = 768, H = 1024, out = [];
+  function mk(){ var c = document.createElement("canvas"); c.width = W; c.height = H; return c; }
+  var c = mk(), g = c.getContext("2d"), gr = g.createLinearGradient(0, 0, 0, H);
+  gr.addColorStop(0, "#bfe1ee"); gr.addColorStop(0.7, "#eaf0e4"); gr.addColorStop(1, "#e9dcc0"); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  g.fillStyle = "rgba(255,255,255,.6)";
+  [[140,190,86],[250,170,60],[590,140,110],[660,400,56],[110,540,64]].forEach(function(p){ g.beginPath(); g.arc(p[0], p[1], p[2], 0, 7); g.fill(); });
+  g.fillStyle = "#cdbf9c"; g.fillRect(0, 880, W, 144); g.fillStyle = "#b9aa85"; g.fillRect(0, 880, W, 8);
+  out.push(["背景", "bg", c]);
+
+  c = mk(); g = c.getContext("2d"); g.fillStyle = "#2c4656";                      // 後ろ髪
+  g.beginPath(); g.moveTo(214, 340); g.bezierCurveTo(196, 110, 572, 110, 554, 340);
+  g.bezierCurveTo(606, 560, 600, 760, 532, 836); g.lineTo(486, 716); g.lineTo(446, 852); g.lineTo(384, 730);
+  g.lineTo(322, 852); g.lineTo(282, 716); g.lineTo(236, 836); g.bezierCurveTo(168, 760, 162, 560, 214, 340); g.fill();
+  out.push(["後ろ髪", "backhair", c]);
+
+  c = mk(); g = c.getContext("2d");                                               // 体
+  g.fillStyle = "#efcdb6"; g.fillRect(346, 440, 76, 150);
+  g.fillStyle = "#f4f6fa"; g.beginPath(); g.moveTo(346, 560); g.bezierCurveTo(250, 580, 170, 610, 150, 700);
+  g.lineTo(120, H); g.lineTo(648, H); g.lineTo(618, 700); g.bezierCurveTo(598, 610, 518, 580, 422, 560); g.lineTo(384, 640); g.closePath(); g.fill();
+  g.fillStyle = "#3a5ea8"; g.beginPath(); g.moveTo(346, 560); g.lineTo(384, 640); g.lineTo(422, 560); g.lineTo(440, 566); g.lineTo(384, 690); g.lineTo(328, 566); g.closePath(); g.fill();
+  g.fillStyle = "#d94f5c"; g.beginPath(); g.moveTo(384, 668); g.lineTo(356, 730); g.lineTo(384, 800); g.lineTo(412, 730); g.closePath(); g.fill();
+  out.push(["体", "body", c]);
+
+  c = mk(); g = c.getContext("2d"); g.fillStyle = "#f6d9c4";                      // 顔
+  g.beginPath(); g.ellipse(252, 372, 22, 34, 0, 0, 7); g.ellipse(516, 372, 22, 34, 0, 0, 7); g.fill();
+  g.beginPath(); g.moveTo(256, 300); g.bezierCurveTo(250, 180, 518, 180, 512, 300); g.bezierCurveTo(516, 420, 450, 500, 384, 506);
+  g.bezierCurveTo(318, 500, 252, 420, 256, 300); g.fill();
+  g.fillStyle = "rgba(240,140,140,.35)"; g.beginPath(); g.ellipse(300, 420, 30, 16, 0, 0, 7); g.ellipse(468, 420, 30, 16, 0, 0, 7); g.fill();
+  out.push(["顔", "face", c]);
+
+  c = mk(); g = c.getContext("2d");                                               // 目・眉・口
+  [324, 444].forEach(function(x){
+    g.fillStyle = "#fff"; g.beginPath(); g.ellipse(x, 364, 34, 27, 0, 0, 7); g.fill();
+    g.fillStyle = "#3b6ea5"; g.beginPath(); g.ellipse(x, 368, 20, 23, 0, 0, 7); g.fill();
+    g.fillStyle = "#14233b"; g.beginPath(); g.ellipse(x, 370, 9, 12, 0, 0, 7); g.fill();
+    g.fillStyle = "#fff"; g.beginPath(); g.arc(x-8, 358, 6, 0, 7); g.fill();
+    g.strokeStyle = "#1d2a3a"; g.lineWidth = 7; g.lineCap = "round"; g.beginPath(); g.ellipse(x, 364, 35, 28, 0, Math.PI*1.08, Math.PI*1.92); g.stroke();
+    g.lineWidth = 6; g.strokeStyle = "#2c4656"; g.beginPath(); g.moveTo(x-30, 312); g.quadraticCurveTo(x, 298, x+30, 312); g.stroke();
+  });
+  g.fillStyle = "#b8525e"; g.beginPath(); g.moveTo(362, 446); g.quadraticCurveTo(384, 456, 406, 446); g.quadraticCurveTo(384, 470, 362, 446); g.fill();
+  out.push(["目・眉・口", "features", c]);
+
+  c = mk(); g = c.getContext("2d"); g.fillStyle = "#34576b";                      // 前髪・横髪
+  g.beginPath(); g.moveTo(232, 330); g.bezierCurveTo(206, 130, 562, 130, 536, 330);
+  g.lineTo(520, 300); g.lineTo(500, 348); g.lineTo(470, 276); g.lineTo(446, 340); g.lineTo(414, 270); g.lineTo(384, 336);
+  g.lineTo(350, 270); g.lineTo(320, 340); g.lineTo(296, 276); g.lineTo(268, 348); g.lineTo(248, 300); g.closePath(); g.fill();
+  g.beginPath(); g.moveTo(236, 290); g.bezierCurveTo(206, 400, 214, 500, 244, 580); g.bezierCurveTo(250, 500, 262, 420, 268, 330); g.closePath(); g.fill();
+  g.beginPath(); g.moveTo(532, 290); g.bezierCurveTo(562, 400, 554, 500, 524, 580); g.bezierCurveTo(518, 500, 506, 420, 500, 330); g.closePath(); g.fill();
+  g.strokeStyle = "rgba(255,255,255,.25)"; g.lineWidth = 10; g.lineCap = "round"; g.beginPath(); g.moveTo(300, 196); g.quadraticCurveTo(384, 168, 468, 196); g.stroke();
+  out.push(["前髪・横髪", "fronthair", c]);
+  return out;
+}
+function showSample(){
+  var items = sampleCanvases();
+  return Promise.all(items.map(function(it, i){
+    return canvasToBlob(it[2], i === 0 ? "image/jpeg" : "image/png", 0.92).then(function(b){ return addLayer(b, "見本：" + it[0], it[1], true); });
+  })).then(function(list){ setLayers(list, [0,0,1,1], true); });
+}
+
+// ───────── レイヤー分解（Nano Banana 3 を呼ぶ）
+function fail(msg){ var e = $("error"); e.textContent = msg; e.hidden = false; }
+function clearFail(){ $("error").hidden = true; }
+function planLines(){ return $("plan").value.split("\n").map(function(s){ return s.trim(); }).filter(Boolean); }
+function showPrice(){
+  var n = planLines().length, p = PRICE[$("size").value] * n, el = $("price");
+  el.textContent = "";
+  if(n < 3 || n > 6){ el.textContent = "分け方は3〜6行にしてください（いま" + n + "行）。"; return; }
+  el.append("1回の目安 "); var b = document.createElement("b"); b.textContent = "約" + Math.round(p * 150) + "円"; el.append(b);
+  el.append("（" + n + "枚ぶん・$" + p.toFixed(3) + "）＋考える分の少額。1ドル150円で換算。");
+}
+// 送る絵を、対応している縦横比の台紙に余白つきで収める。余白はあとで表示から切り落とす
+function prepare(file, sizeKey){
+  return loadImage(file).then(function(o){
+    var w = o.img.naturalWidth, h = o.img.naturalHeight, r = w / h, best = RATIOS[0];
+    RATIOS.forEach(function(x){ if(Math.abs(Math.log(x[1]/r)) < Math.abs(Math.log(best[1]/r))) best = x; });
+    var long = LONG[sizeKey], cw, ch;
+    if(best[1] >= 1){ cw = long; ch = Math.round(long / best[1]); } else { ch = long; cw = Math.round(long * best[1]); }
+    var s = Math.min(cw / w, ch / h), dw = Math.round(w*s), dh = Math.round(h*s), dx = Math.round((cw-dw)/2), dy = Math.round((ch-dh)/2);
+    var c = document.createElement("canvas"); c.width = cw; c.height = ch;
+    var g = c.getContext("2d"); g.fillStyle = "#ffffff"; g.fillRect(0, 0, cw, ch); g.drawImage(o.img, dx, dy, dw, dh);
+    URL.revokeObjectURL(o.url);
+    return canvasToBlob(c, "image/jpeg", 0.92).then(function(blob){
+      return new Promise(function(res, rej){ var fr = new FileReader(); fr.onload = function(){ res(String(fr.result).split(",")[1]); }; fr.onerror = function(){ rej(fr.error); }; fr.readAsDataURL(blob); });
+    }).then(function(b64){ return {b64:b64, ratio:best[0], crop:[dx/cw, dy/ch, (dx+dw)/cw, (dy+dh)/ch]}; });
+  });
+}
+function buildPrompt(lines){
+  return "Decompose this illustration into exactly " + lines.length + " separate full-canvas registered layers for 2D character animation.\n"
+    + "Keep every element at its exact original position and scale. Do not re-center, enlarge, shrink, or crop any layer, and keep the same canvas size for all layers.\n"
+    + "Return the layers as separate images in this exact back-to-front order:\n"
+    + lines.map(function(s, i){ return (i+1) + ". " + s; }).join("\n") + "\n"
+    + "Layer 1 is the opaque background with the character removed and the hidden area painted in. "
+    + "Every other layer must have a fully transparent background and contain ONLY the named part, with clean anti-aliased edges and no leftover pixels from other parts. "
+    + "Where a part is hidden behind another part, paint in the hidden area in the same style so that the part is complete when the layers move independently. "
+    + "Keep the original art style, colors and line work unchanged.";
+}
+function b64toBlob(b64, type){ var bin = atob(b64), u = new Uint8Array(bin.length); for(var i=0;i<bin.length;i++) u[i] = bin.charCodeAt(i); return new Blob([u], {type:type}); }
+function explain(status, body){
+  var err = (body && body.error) || {}, lines = [];
+  if(status === 400 && /API key/i.test(err.message || "")) lines.push("APIキーが正しくありません。キーを確認してください。");
+  else if(status === 401 || status === 403) lines.push("このキーでは利用できません。Nano Banana 3 は有料枠のキーが必要です。Google AI Studioで請求先の設定を確認してください。");
+  else if(status === 429) lines.push("利用上限か残高不足です。Google AI Studioで残高と上限を確認してください。");
+  else if(status === 413) lines.push("返ってくるデータが大きすぎました。解像度を1Kにするか、レイヤーの数を減らしてください。");
+  else if(status >= 500) lines.push("Google側が混雑しています。少し待ってからもう一度試してください。");
+  else lines.push("リクエストが受け付けられませんでした（" + status + "）。");
+  if(err.message) lines.push("Googleからの返答：" + err.message);
+  return lines.join("\n");
+}
+var ctrl = null, timer = null, wasHidden = false;
+function busy(on){
+  $("go").disabled = on; $("cancel").hidden = !on; clearInterval(timer);
+  if(on){ var t0 = Date.now(); wasHidden = false;
+    var tick = function(){ $("status").textContent = "レイヤーに分けています… " + Math.round((Date.now()-t0)/1000) + "秒（30秒〜数分。この画面を開いたままにしてください）"; };
+    tick(); timer = setInterval(tick, 1000); }
+}
+function run(){
+  clearFail();
+  var key = $("key").value.trim(), file = $("file").files[0], lines = planLines();
+  if(!key){ fail("Gemini APIキーを入力してください。"); $("key").focus(); return; }
+  if(!file){ fail("分けたい絵を選んでください。"); $("file").focus(); return; }
+  if(lines.length < 3 || lines.length > 6){ fail("分け方は3〜6行にしてください。1回で分けられるのは3〜6枚です。"); $("plan").focus(); return; }
+  if($("remember").checked) store.set("ls.key", key);
+  var sizeKey = $("size").value, t0 = Date.now(), prep;
+  ctrl = new AbortController(); busy(true);
+  prepare(file, sizeKey).then(function(p){
+    prep = p;
+    return fetch(API, {
+      method:"POST", signal:ctrl.signal,
+      headers:{"Content-Type":"application/json", "x-goog-api-key":key},
+      body:JSON.stringify({
+        contents:[{parts:[{inlineData:{mimeType:"image/jpeg", data:p.b64}}, {text:buildPrompt(lines)}]}],
+        generationConfig:{responseModalities:["TEXT","IMAGE"], thinkingConfig:{thinkingLevel:$("think").value}, imageConfig:{aspectRatio:p.ratio, imageSize:sizeKey}}
+      })
+    });
+  }).then(function(res){ return res.json().catch(function(){ return null; }).then(function(body){ return {res:res, body:body}; }); })
+  .then(function(x){
+    if(!x.res.ok){ busy(false); $("status").textContent = ""; fail(explain(x.res.status, x.body)); return; }
+    var cand = (x.body && x.body.candidates && x.body.candidates[0]) || {}, parts = (cand.content && cand.content.parts) || [];
+    var imgs = [], said = [];
+    parts.forEach(function(p){
+      var d = p.inlineData || p.inline_data;
+      if(d && d.data && !p.thought) imgs.push({b64:d.data, type:d.mimeType || d.mime_type || "image/png"});
+      else if(p.text && !p.thought) said.push(p.text);
+    });
+    if(!imgs.length){
+      busy(false); $("status").textContent = "";
+      var why = (x.body && x.body.promptFeedback && x.body.promptFeedback.blockReason) || cand.finishReason || "";
+      fail("レイヤーが返ってきませんでした。" + (why ? "\n理由：" + why : "") + (said.length ? "\nGoogleからの返答：" + said.join(" ").slice(0, 400) : ""));
+      return;
+    }
+    return Promise.all(imgs.map(function(im, i){
+      return addLayer(b64toBlob(im.b64, im.type), lines[i] || ("レイヤー" + (i+1)), guessRole(lines[i] || "", i), true);
+    })).then(function(list){
+      busy(false);
+      setLayers(list, prep.crop, false);
+      var secs = Math.round((Date.now()-t0)/1000);
+      $("status").textContent = "分けました（" + list.length + "枚・" + secs + "秒）。" + (list.length !== lines.length ? "頼んだ" + lines.length + "枚と数が違います。役割を確かめてください。" : "");
+      $("stage").scrollIntoView({block:"start", behavior:"smooth"});
+    });
+  }).catch(function(e){
+    busy(false); $("status").textContent = "";
+    if(e && e.name === "AbortError"){ $("status").textContent = "中止しました。処理が始まっていた場合は課金されることがあります。"; return; }
+    fail(wasHidden
+      ? "画面を離れている間に通信が切れました。処理が進んでいた場合は課金されています。分け終わるまで、この画面を開いたままにしてください。"
+      : "うまくいきませんでした。電波の状態を確認して、もう一度試してください。" + (e && e.message ? "\n詳細：" + e.message : ""));
+  });
+}
+
+// ───────── 起動
+try{
+  if(!initGL()) throw new Error("WebGL が使えません");
+}catch(e){
+  gl = null; var ge = $("glError"); ge.hidden = false;
+  ge.textContent = "この端末では動きの表示（WebGL）が使えませんでした。レイヤー分解と保存は使えます。\n詳細：" + e.message;
+}
+var savedKey = store.get("ls.key");
+if(savedKey){ $("key").value = savedKey; $("remember").checked = true; }
+$("remember").addEventListener("change", function(){
+  if($("remember").checked){ var k = $("key").value.trim(); if(k) store.set("ls.key", k); } else store.del("ls.key");
+});
+$("plan").value = store.get("ls.plan") || DEFAULT_PLAN;
+$("plan").addEventListener("input", function(){ store.set("ls.plan", $("plan").value); showPrice(); });
+$("planReset").addEventListener("click", function(){ $("plan").value = DEFAULT_PLAN; store.del("ls.plan"); showPrice(); });
+["size","think"].forEach(function(id){
+  var el = $(id), def = el.value, v = store.get("ls." + id);
+  if(v){ el.value = v; if(el.value !== v) el.value = def; }
+  el.addEventListener("change", function(){ store.set("ls." + id, el.value); showPrice(); });
+});
+["sMove","sHair","sBreath","sWind"].forEach(function(id){
+  var v = store.get("ls." + id); if(v != null && v !== "" && !isNaN(+v)) $(id).value = v;
+  $(id).addEventListener("input", function(){ store.set("ls." + id, $(id).value); });
+});
+$("go").addEventListener("click", run);
+$("cancel").addEventListener("click", function(){ if(ctrl) ctrl.abort(); });
+$("toSample").addEventListener("click", function(){ clearProject(); showSample(); $("status").textContent = ""; });
+$("addFile").addEventListener("change", function(){
+  var files = Array.from($("addFile").files); $("addFile").value = "";
+  if(!files.length) return;
+  var keep = isSample ? [] : layers.slice();
+  Promise.all(files.map(function(f, i){ return addLayer(f, f.name, guessRole(f.name, keep.length + i), true); })).then(function(list){
+    if(isSample){ setLayers(list, [0,0,1,1], false); } else { layers = keep.concat(list); refresh(); }
+  }).catch(function(){ fail("レイヤー画像を読み込めませんでした。PNGかJPEGの画像を選んでください。"); });
+});
+cv.addEventListener("pointermove", pointer); cv.addEventListener("pointerdown", pointer);
+document.addEventListener("visibilitychange", function(){ if(document.hidden) wasHidden = true; });
+window.addEventListener("resize", fitCanvas);
+showPrice();
+loadProject().then(function(rec){
+  if(!rec || !rec.layers || !rec.layers.length) return showSample();
+  return Promise.all(rec.layers.map(function(l){ return addLayer(l.blob, l.name, l.role, l.visible); }))
+    .then(function(list){ setLayers(list, rec.crop, false); }).catch(function(){ return showSample(); });
+}).then(function(){ if(gl) requestAnimationFrame(frame); });
+window.__studio = {state:function(){ return {rig:rig, n:layers.length, sample:isSample, crop:crop, roles:layers.map(function(L){ return L.role; })}; }, motion:M};
+})();
+</script>
+</body>
+</html>
