@@ -169,6 +169,32 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
     <div class="error" id="error" role="alert" hidden></div>
   </section>
 
+  <section class="card" aria-label="自分のPCで描き足す">
+    <h2>隠れた所を自分のPCで描く（無料）</h2>
+    <p class="hint">このPCで動いている Stable Diffusion WebUI のGPUで描き足します。絵はこのPCの外へ出ません。API代もかかりません。</p>
+    <label class="check"><input id="sdOn" type="checkbox">隠れた所の描き足しに、自分のPCを使う</label>
+    <div id="sdBox" hidden style="display:flex;flex-direction:column;gap:10px">
+      <p class="hint">先に、stable-diffusion-webui フォルダの「webui-user-layer-studio.bat」をダブルクリックして起動しておいてください（黒い画面に Running on local URL と出たら準備完了）。</p>
+      <div class="field">
+        <label for="sdUrl">WebUIのアドレス</label>
+        <input id="sdUrl" type="text" value="http://127.0.0.1:7860" autocomplete="off" autocapitalize="off" spellcheck="false">
+      </div>
+      <div class="row"><button type="button" id="sdTest">つながるか確かめる</button><span class="name" id="sdState" role="status" aria-live="polite"></span></div>
+      <div class="field">
+        <label for="sdModel">使うモデル</label>
+        <select id="sdModel"><option value="">いまWebUIで選ばれているもの</option></select>
+      </div>
+      <div class="slider"><label for="sdDenoise">描き変える強さ</label><input id="sdDenoise" type="range" min="30" max="90" value="60"></div>
+      <p class="hint">弱いと、まわりの色を伸ばしただけに近くなります。強いと、しっかり描き込みますが、関係ない物が出やすくなります。</p>
+      <label class="check"><input id="sdCn" type="checkbox">ControlNetのinpaintも使う（試験的。まわりとのつながりが良くなります）</label>
+      <div class="field">
+        <label for="sdExtra">追加の言葉（英語のタグ。空でもかまいません）</label>
+        <input id="sdExtra" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="例: blonde hair">
+      </div>
+      <div class="row"><button type="button" id="sdAll">隠れた所を全部PCで描く</button><span class="name" id="sdProg" role="status" aria-live="polite"></span></div>
+    </div>
+  </section>
+
   <section class="card" aria-label="レイヤー">
     <div class="row"><h2>レイヤー（下が手前）</h2><span class="name" id="layerCount" style="margin-left:auto"></span></div>
     <p class="hint">役割を変えると動き方が変わります。重なりがおかしいときは「奥へ」「手前へ」で並べ替えてください。</p>
@@ -890,7 +916,9 @@ function renderList(){
     row.append(vis, up, dn, a, del);
     var rr = ROLE[L.role] || ROLE["static"];
     if((rr.g === 1 || rr.g === 2) && !L.auto && !rr.closed && !rr.closedMouth){
-      var fx = mini(L.completed ? "もう一度AIで補う（1枚ぶん）" : "隠れた所をAIで補う（1枚ぶん）", function(){ completeLayer(L, fx); });
+      var fx = sdOn()
+        ? mini(L.completed ? "もう一度PCで補う（無料）" : "隠れた所をPCで補う（無料）", function(){ completeLocal(L, fx); })
+        : mini(L.completed ? "もう一度AIで補う（1枚ぶん）" : "隠れた所をAIで補う（1枚ぶん）", function(){ completeLayer(L, fx); });
       row.append(fx);
     }
     var nm = document.createElement("div"); nm.className = "name"; nm.textContent = L.name + (L.completed ? "（AIで補い済み）" : "");
@@ -1338,6 +1366,233 @@ function completeLayer(L, btn){
     fail(e && e.name === "TypeError" ? "Googleに接続できませんでした。画面を開いたまま、もう一度試してください。" : "描き足せませんでした：" + ((e && e.message) || "原因不明"));
   });
 }
+// ---- 自分のPC（Stable Diffusion WebUI）のGPUで、隠れた部分を描き足す ----
+var SD_NEG = "face, eyes, mouth, 1girl, 1boy, text, watermark, signature, lowres, blurry, jpeg artifacts, realistic, 3d";
+var sdCnModel = "", sdCkpt = "", sdBusy = false, sdStop = false;
+function sdOn(){ return $("sdOn").checked; }
+function sdBase(){ return ($("sdUrl").value.trim() || "http://127.0.0.1:7860").replace(/\/+$/, ""); }
+function sdLocalOnly(){                       // 絵をこのPCの外へ出さないため、送り先はこのPC自身に限る
+  try{ var h = new URL(sdBase()).hostname; return h === "127.0.0.1" || h === "localhost" || h === "[::1]"; }catch(e){ return false; }
+}
+function sdCall(path, body, signal){
+  if(!sdLocalOnly()) return Promise.reject(new Error("SD_REMOTE"));
+  var o = body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body), signal:signal} : {signal:signal};
+  return fetch(sdBase() + path, o).catch(function(e){
+    if(e && e.name === "AbortError") throw e;
+    return fetch(sdBase() + "/", {mode:"no-cors"}).then(function(){ throw new Error("SD_CORS"); }, function(){ throw new Error("SD_DOWN"); });
+  }).then(function(r){
+    return r.json().catch(function(){ return null; }).then(function(j){
+      if(r.status === 404) throw new Error("SD_NOAPI");
+      if(!r.ok){ var d = j && (j.detail || j.error || j.errors || j.message); throw new Error(d ? String(typeof d === "string" ? d : JSON.stringify(d)).slice(0, 300) : "HTTP " + r.status); }
+      return j;
+    });
+  });
+}
+function sdWhy(e){
+  var m = e && e.message;
+  if(m === "SD_REMOTE") return "WebUIのアドレスは、このPC自身（http://127.0.0.1:7860 など）にしてください。";
+  if(m === "SD_DOWN") return "このPCのStable Diffusion WebUIにつながりません。「webui-user-layer-studio.bat」で起動して、黒い画面に Running on local URL と出るまで待ってください。ブラウザに「ローカルネットワーク上のデバイスへの接続」を聞かれたら「許可」を押してください。";
+  if(m === "SD_CORS") return "WebUIは動いていますが、このページからの利用が許可されていません。いまのWebUIを閉じて、「webui-user-layer-studio.bat」から起動し直してください。";
+  if(m === "SD_NOAPI") return "WebUIは動いていますが、APIが切れています。いまのWebUIを閉じて、「webui-user-layer-studio.bat」から起動し直してください。";
+  return "PCで描けませんでした：" + (m || "原因不明");
+}
+function sdCheck(){
+  var st = $("sdState"); st.textContent = "確かめています…";
+  return sdCall("/sdapi/v1/options").then(function(o){
+    sdCkpt = (o && o.sd_model_checkpoint) || "";
+    return Promise.all([
+      sdCall("/sdapi/v1/sd-models").catch(function(){ return []; }),
+      sdCall("/controlnet/model_list").catch(function(){ return null; })
+    ]);
+  }).then(function(rs){
+    var sel = $("sdModel"), want = store.get("ls.sd.model") || "";
+    while(sel.options.length > 1) sel.remove(1);
+    (Array.isArray(rs[0]) ? rs[0] : []).forEach(function(m){ if(!m || !m.title) return; var op = document.createElement("option"); op.value = m.title; op.textContent = m.model_name || m.title; sel.append(op); });
+    sel.value = want; if(sel.value !== want) sel.value = "";
+    var list = (rs[1] && Array.isArray(rs[1].model_list)) ? rs[1].model_list : [];
+    sdCnModel = list.filter(function(x){ return /inpaint/i.test(x); })[0] || "";
+    $("sdCn").disabled = !sdCnModel; if(!sdCnModel) $("sdCn").checked = false;
+    st.textContent = "つながりました（いまのモデル：" + (sdCkpt.replace(/\.(safetensors|ckpt).*$/, "") || "不明") + (sdCnModel ? "・ControlNet inpaintあり" : "") + "）";
+    return true;
+  }).catch(function(e){ st.textContent = ""; fail(sdWhy(e)); return false; });
+}
+function sdPrompt(role){
+  var r = ROLE[role] || {}, base = r.hair ? "hair, hair strands, hair texture" : role === "face" ? "skin, smooth skin" : (role === "armfar" || role === "armnear") ? "arm, sleeve" : r.g === 1 ? "clothes, fabric, cloth" : "";
+  return [base, $("sdExtra").value.trim(), "anime coloring, flat color, simple background, grey background, no humans"].filter(Boolean).join(", ");
+}
+function sdPixels(img, W, H){ var c = document.createElement("canvas"); c.width = W; c.height = H; var g = c.getContext("2d", {willReadFrequently:true}); g.drawImage(img, 0, 0, W, H); return g.getImageData(0, 0, W, H); }
+// どこを描き足すかを決める。同じ動きをするパーツ（頭どうし・体どうし）の下は、輪郭の内側ぜんぶ。別の動きをするパーツの下は、ふちから少しだけ
+function sdPlan(L){
+  var at = layers.indexOf(L), W = L.w, H = L.h, n = W*H, D = Math.max(10, Math.round(H*0.07)), grp = (ROLE[L.role] || {}).g;
+  var front = layers.slice(at+1).filter(function(M){ var r = ROLE[M.role] || {}; return !M.auto && !r.closed && !r.closedMouth && r.g !== 0; });
+  var coreBlob = L.coreBlob || L.blob;
+  return Promise.all([loadImage(coreBlob)].concat(front.map(function(M){ return loadImage(M.coreBlob || M.blob); }))).then(function(os){
+    var cur = sdPixels(L.img, W, H), cd = cur.data, core = sdPixels(os[0].img, W, H).data, i, x, y, p, h;
+    var inC = new Uint8Array(n), same = new Uint8Array(n), any = new Uint8Array(n);
+    for(i=0;i<n;i++) if(core[i*4+3] > 127) inC[i] = 1;
+    front.forEach(function(M, k){ var d = sdPixels(os[k+1].img, W, H).data, sg = (ROLE[M.role] || {}).g === grp; for(var j=0;j<n;j++) if(d[j*4+3] > 127){ any[j] = 1; if(sg) same[j] = 1; } });
+    for(i=1;i<os.length;i++) URL.revokeObjectURL(os[i].url);
+    // パーツどうしの境目には1〜2画素のすき間があるので、そこも「隠れている所」に含める（外側の輪郭は広げない）
+    function closeGaps(a){
+      var u = new Uint8Array(n), t = new Uint8Array(n), j, r, xx;
+      for(j=0;j<n;j++) u[j] = a[j] | inC[j];
+      for(r=0;r<2;r++){ t.set(u); for(j=0;j<n;j++){ if(u[j]) continue; xx = j % W; if((xx>0 && u[j-1]) || (xx<W-1 && u[j+1]) || (j>=W && u[j-W]) || (j<n-W && u[j+W])) t[j] = 1; } u.set(t); }
+      for(r=0;r<2;r++){ t.set(u); for(j=0;j<n;j++){ if(!u[j]) continue; xx = j % W; if(xx===0 || xx===W-1 || j<W || j>=n-W || !u[j-1] || !u[j+1] || !u[j-W] || !u[j+W]) t[j] = 0; } u.set(t); }
+      for(j=0;j<n;j++) if(u[j] && !inC[j]) a[j] = 1;
+    }
+    closeGaps(any); closeGaps(same);
+    // 輪郭を包む形（凸包）
+    var pts = [], lo, hi;
+    for(y=0;y<H;y++){ lo = -1; hi = -1; for(x=0;x<W;x++) if(inC[y*W+x]){ if(lo < 0) lo = x; hi = x; } if(lo >= 0){ pts.push([lo, y]); if(hi !== lo) pts.push([hi, y]); } }
+    if(pts.length < 3){ URL.revokeObjectURL(os[0].url); return null; }
+    pts.sort(function(a, b){ return a[0] - b[0] || a[1] - b[1]; });
+    function cross(o, a, b){ return (a[0]-o[0])*(b[1]-o[1]) - (a[1]-o[1])*(b[0]-o[0]); }
+    var lower = [], upper = [];
+    pts.forEach(function(q){ while(lower.length >= 2 && cross(lower[lower.length-2], lower[lower.length-1], q) <= 0) lower.pop(); lower.push(q); });
+    for(i=pts.length-1;i>=0;i--){ var q2 = pts[i]; while(upper.length >= 2 && cross(upper[upper.length-2], upper[upper.length-1], q2) <= 0) upper.pop(); upper.push(q2); }
+    var hullPts = lower.slice(0, -1).concat(upper.slice(0, -1));
+    var hc = document.createElement("canvas"); hc.width = W; hc.height = H; var hg = hc.getContext("2d", {willReadFrequently:true});
+    hg.fillStyle = "#fff"; hg.beginPath(); hullPts.forEach(function(q, k){ if(k) hg.lineTo(q[0]+0.5, q[1]+0.5); else hg.moveTo(q[0]+0.5, q[1]+0.5); }); hg.closePath(); hg.fill();
+    var hull = hg.getImageData(0, 0, W, H).data;
+    // 見えている部分からの距離（別の動きをするパーツの下は D 歩まで）
+    var dist = new Int32Array(n).fill(-1), q = [];
+    for(i=0;i<n;i++) if(inC[i]){ dist[i] = 0; q.push(i); }
+    for(h=0;h<q.length;h++){ p = q[h]; if(dist[p] >= D) continue; x = p % W; y = (p-x)/W;
+      if(x>0 && dist[p-1]<0 && any[p-1]){ dist[p-1]=dist[p]+1; q.push(p-1); } if(x<W-1 && dist[p+1]<0 && any[p+1]){ dist[p+1]=dist[p]+1; q.push(p+1); }
+      if(y>0 && dist[p-W]<0 && any[p-W]){ dist[p-W]=dist[p]+1; q.push(p-W); } if(y<H-1 && dist[p+W]<0 && any[p+W]){ dist[p+W]=dist[p]+1; q.push(p+W); } }
+    var mask = new Uint8Array(n), cnt = 0, x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for(i=0;i<n;i++){ if(inC[i]) continue; if((same[i] && hull[i*4+3] > 127) || (any[i] && dist[i] > 0)){ mask[i] = 1; cnt++; x = i % W; y = (i-x)/W; if(x<x0) x0=x; if(x>x1) x1=x; if(y<y0) y0=y; if(y>y1) y1=y; } }
+    if(cnt < Math.max(40, n*0.0004)){ URL.revokeObjectURL(os[0].url); return null; }
+    // 下絵：いまの絵の色を、描き足す範囲（と、そのまわり少し）へ伸ばしてならす。AIはこれを手がかりに描く
+    var want = new Uint8Array(n), has = new Uint8Array(n), col = new Float32Array(n*3), ring = Math.max(6, Math.round(H*0.008)), rd = new Int32Array(n).fill(-1);
+    q = []; for(i=0;i<n;i++) if(mask[i]){ want[i] = 1; rd[i] = 0; q.push(i); }
+    for(h=0;h<q.length;h++){ p = q[h]; if(rd[p] >= ring) continue; x = p % W; y = (p-x)/W;
+      [x>0 ? p-1 : -1, x<W-1 ? p+1 : -1, y>0 ? p-W : -1, y<H-1 ? p+W : -1].forEach(function(t){ if(t >= 0 && rd[t] < 0){ rd[t] = rd[p]+1; if(cd[t*4+3] < 200){ want[t] = 1; } q.push(t); } }); }
+    // 色の出どころは、ふちから3画素以上内側にする（ふちの画素は隣のパーツの色が混ざっていて、そこから伸ばすと筋になる）
+    var solid = new Uint8Array(n), seed = new Uint8Array(n), tt3 = new Uint8Array(n), r3;
+    for(i=0;i<n;i++) if(cd[i*4+3] >= 200 && !mask[i]){ solid[i] = 1; col[i*3] = cd[i*4]; col[i*3+1] = cd[i*4+1]; col[i*3+2] = cd[i*4+2]; }
+    seed.set(solid);
+    for(r3=0;r3<3;r3++){ tt3.set(seed); for(i=0;i<n;i++){ if(!seed[i]) continue; x = i % W; if(x===0 || x===W-1 || i<W || i>=n-W || !seed[i-1] || !seed[i+1] || !seed[i-W] || !seed[i+W]) tt3[i] = 0; } seed.set(tt3); }
+    var from = new Int32Array(n), any3 = false; q = [];
+    for(i=0;i<n;i++) if(seed[i]){ has[i] = 1; from[i] = i; q.push(i); any3 = true; }
+    if(!any3) for(i=0;i<n;i++) if(solid[i]){ has[i] = 1; from[i] = i; q.push(i); }
+    var filled = [];
+    for(h=0;h<q.length;h++){ p = q[h]; x = p % W; y = (p-x)/W;
+      [x>0 ? p-1 : -1, x<W-1 ? p+1 : -1, y>0 ? p-W : -1, y<H-1 ? p+W : -1].forEach(function(t){
+        if(t < 0 || has[t] || !(want[t] || solid[t])) return;
+        has[t] = 1; from[t] = from[p]; q.push(t);          // ふちの画素は自分の色のまま通り抜け、奥へは内側の色を運ぶ
+        if(!solid[t]){ var f = from[p]; col[t*3] = col[f*3]; col[t*3+1] = col[f*3+1]; col[t*3+2] = col[f*3+2]; filled.push(t); } }); }
+    var tmp = new Float32Array(filled.length*3), pass, k2, c3;
+    for(pass=0; pass<20; pass++){
+      for(k2=0;k2<filled.length;k2++){ p = filled[k2]; x = p % W; y = (p-x)/W; var s0 = 0, s1 = 0, s2 = 0, w = 0, t2;
+        if(x>0 && has[t2 = p-1]){ s0 += col[t2*3]; s1 += col[t2*3+1]; s2 += col[t2*3+2]; w++; } if(x<W-1 && has[t2 = p+1]){ s0 += col[t2*3]; s1 += col[t2*3+1]; s2 += col[t2*3+2]; w++; }
+        if(y>0 && has[t2 = p-W]){ s0 += col[t2*3]; s1 += col[t2*3+1]; s2 += col[t2*3+2]; w++; } if(y<H-1 && has[t2 = p+W]){ s0 += col[t2*3]; s1 += col[t2*3+1]; s2 += col[t2*3+2]; w++; }
+        if(w){ tmp[k2*3] = s0/w; tmp[k2*3+1] = s1/w; tmp[k2*3+2] = s2/w; } else { tmp[k2*3] = col[p*3]; tmp[k2*3+1] = col[p*3+1]; tmp[k2*3+2] = col[p*3+2]; } }
+      for(k2=0;k2<filled.length;k2++){ p = filled[k2]; for(c3=0;c3<3;c3++) col[p*3+c3] = tmp[k2*3+c3]; }
+    }
+    var ic = document.createElement("canvas"); ic.width = W; ic.height = H; var ig = ic.getContext("2d", {willReadFrequently:true});
+    ig.fillStyle = "#bdbdbd"; ig.fillRect(0, 0, W, H); ig.drawImage(L.img, 0, 0, W, H);
+    var id = ig.getImageData(0, 0, W, H), dd = id.data;
+    for(k2=0;k2<filled.length;k2++){ p = filled[k2]; dd[p*4] = col[p*3]; dd[p*4+1] = col[p*3+1]; dd[p*4+2] = col[p*3+2]; dd[p*4+3] = 255; }
+    ig.putImageData(id, 0, 0);
+    var mc = document.createElement("canvas"); mc.width = W; mc.height = H; var mg = mc.getContext("2d"), md = mg.createImageData(W, H);
+    for(i=0;i<n;i++){ var v = mask[i] ? 255 : 0; md.data[i*4] = v; md.data[i*4+1] = v; md.data[i*4+2] = v; md.data[i*4+3] = 255; }
+    mg.putImageData(md, 0, 0);
+    return {W:W, H:H, mask:mask, init:ic, maskCanvas:mc, core:os[0], coreBlob:coreBlob, box:[x0, y0, x1-x0+1, y1-y0+1]};
+  });
+}
+function sdSize(box){
+  var a = box[2] / box[3], w = a > 1.25 ? 768 : a < 0.8 ? 512 : 640, h = a > 1.25 ? 512 : a < 0.8 ? 768 : 640;
+  var name = $("sdModel").value || sdCkpt;
+  if(/xl|pony|illustrious|noob|animagine/i.test(name)){ w = Math.round(w*1.5/64)*64; h = Math.round(h*1.5/64)*64; }
+  return [w, h];
+}
+function sdFill(L, signal){                    // 1枚ぶん描き足して、新しいレイヤーを返す（描き足す所が無ければ null）
+  return sdPlan(L).then(function(pl){
+    if(!pl) return null;
+    var wh = sdSize(pl.box), role = L.role, den = +$("sdDenoise").value / 100 * (role === "face" ? 0.75 : 1);
+    var body = {
+      init_images:[pl.init.toDataURL("image/png").split(",")[1]], mask:pl.maskCanvas.toDataURL("image/png").split(",")[1],
+      prompt:sdPrompt(role), negative_prompt:SD_NEG, steps:24, cfg_scale:6.5, sampler_name:"Euler a", denoising_strength:Math.round(den*100)/100,
+      width:wh[0], height:wh[1], mask_blur:6, inpainting_fill:1, inpaint_full_res:true, inpaint_full_res_padding:48, inpainting_mask_invert:0,
+      resize_mode:0, n_iter:1, batch_size:1, seed:-1, save_images:false, send_images:true, include_init_images:false
+    };
+    if($("sdModel").value){ body.override_settings = {sd_model_checkpoint:$("sdModel").value}; body.override_settings_restore_afterwards = false; }
+    var withCn = $("sdCn").checked && sdCnModel, plain = JSON.parse(JSON.stringify(body));
+    if(withCn) body.alwayson_scripts = {controlnet:{args:[{enabled:true, module:"inpaint_only", model:sdCnModel, weight:1, pixel_perfect:true, control_mode:0}]}};
+    return sdCall("/sdapi/v1/img2img", body, signal).catch(function(e){
+      if(!withCn || (e && (e.name === "AbortError" || /^SD_/.test(e.message)))) throw e;
+      $("sdCn").checked = false; store.set("ls.sd.cn", "0");               // ControlNetつきで断られたら、なしでやり直す
+      return sdCall("/sdapi/v1/img2img", plain, signal);
+    }).then(function(j){
+      if(!j || !j.images || !j.images[0]) throw new Error("WebUIから絵が返ってきませんでした");
+      return fetch("data:image/png;base64," + j.images[0]).then(function(r){ return r.blob(); }).then(loadImage);
+    }).then(function(ai){
+      var W = pl.W, H = pl.H, n = W*H, a = sdPixels(ai.img, W, H), ad = a.data, m = pl.mask, i, x, y;
+      URL.revokeObjectURL(ai.url);
+      for(i=0;i<n;i++){ if(!m[i]){ x = i % W; y = (i-x)/W;                   // ふちは1画素ぶんだけぼかす
+          var near = (x>0 && m[i-1]) + (x<W-1 && m[i+1]) + (y>0 && m[i-W]) + (y<H-1 && m[i+W]); ad[i*4+3] = near ? 64*near > 255 ? 255 : 64*near : 0; }
+        else ad[i*4+3] = 255; }
+      var t = document.createElement("canvas"); t.width = W; t.height = H; t.getContext("2d").putImageData(a, 0, 0);
+      var c = document.createElement("canvas"); c.width = W; c.height = H; var g = c.getContext("2d");
+      g.drawImage(L.img, 0, 0, W, H); g.drawImage(t, 0, 0); g.drawImage(pl.core.img, 0, 0, W, H);   // いまの絵 → PCが描いた所 → 元の絵の見えている部分
+      URL.revokeObjectURL(pl.core.url);
+      return canvasToBlob(c, "image/png");
+    }).then(function(blob){ return addLayer(blob, L.name, L.role, L.visible); }).then(function(N2){
+      N2.coreBlob = pl.coreBlob; N2.completed = true;
+      var at = layers.indexOf(L); if(at < 0){ freeLayer(N2); return null; }
+      freeLayer(L); layers[at] = N2; return N2;
+    }, function(e){ URL.revokeObjectURL(pl.core.url); throw e; });
+  });
+}
+function sdShort(L){ return L.name.split(/[（(]/)[0]; }
+function completeLocal(L, btn){
+  if(sdBusy) return;
+  clearFail(); sdBusy = true;
+  var label = btn.textContent; btn.disabled = true; btn.textContent = "PCが描いています…";
+  $("status").textContent = "PCが「" + sdShort(L) + "」を描いています…（最初の1回は、モデルの読み込みで1分ほどかかることがあります）";
+  sdFill(L).then(function(N2){
+    sdBusy = false;
+    if(!N2){ btn.disabled = false; btn.textContent = label; $("status").textContent = "「" + sdShort(L) + "」には、ほかのパーツに隠れている所が見つかりませんでした。"; return; }
+    refresh(); $("status").textContent = "「" + sdShort(L) + "」の隠れた部分を、PCで描き足しました。";
+    return autoPatches(false);
+  }).catch(function(e){ sdBusy = false; btn.disabled = false; btn.textContent = label; $("status").textContent = ""; fail(sdWhy(e)); });
+}
+function sdTargets(){ return layers.filter(function(L){ var r = ROLE[L.role] || ROLE["static"]; return (r.g === 1 || r.g === 2) && !L.auto && !r.closed && !r.closedMouth && !r.blink && !r.mouth; }); }
+function completeAllLocal(){
+  var btn = $("sdAll"), prog = $("sdProg");
+  if(sdBusy){ sdStop = true; btn.disabled = true; return; }
+  clearFail();
+  var list = sdTargets(), done = 0, made = 0, ac = new AbortController();
+  if(!list.length){ fail("描き足せるレイヤーがありません。先に絵をレイヤーに分けてください。"); return; }
+  sdBusy = true; sdStop = false; btn.textContent = "止める";
+  function next(){
+    if(sdStop || done >= list.length) return Promise.resolve();
+    var L = list[done]; prog.textContent = (done+1) + "/" + list.length + "「" + sdShort(L) + "」";
+    if(layers.indexOf(L) < 0){ done++; return next(); }
+    return sdFill(L, ac.signal).then(function(N2){ done++; if(N2){ made++; refresh(); } return next(); });
+  }
+  next().then(function(){
+    $("status").textContent = made ? made + "枚のレイヤーの隠れた部分を、PCで描き足しました。" + (sdStop ? "（途中で止めました）" : "") : "ほかのパーツに隠れている所が見つかりませんでした。";
+    return made ? autoPatches(false) : null;
+  }).catch(function(e){ if(made) refresh(); fail(sdWhy(e)); }).then(function(){ sdBusy = false; sdStop = false; btn.disabled = false; btn.textContent = "隠れた所を全部PCで描く"; prog.textContent = ""; });
+}
+(function(){
+  function show(){ $("sdBox").hidden = !sdOn(); $("sdBox").style.display = sdOn() ? "flex" : "none"; }
+  $("sdOn").checked = store.get("ls.sd.on") === "1";
+  var u = store.get("ls.sd.url"); if(u) $("sdUrl").value = u;
+  var d = +store.get("ls.sd.denoise"); if(d >= 30 && d <= 90) $("sdDenoise").value = d;
+  $("sdCn").checked = store.get("ls.sd.cn") === "1"; $("sdExtra").value = store.get("ls.sd.extra") || "";
+  show();
+  $("sdOn").addEventListener("change", function(){ store.set("ls.sd.on", sdOn() ? "1" : "0"); show(); renderList(); if(sdOn()) sdCheck(); });
+  $("sdUrl").addEventListener("change", function(){ store.set("ls.sd.url", $("sdUrl").value.trim()); });
+  $("sdDenoise").addEventListener("change", function(){ store.set("ls.sd.denoise", $("sdDenoise").value); });
+  $("sdCn").addEventListener("change", function(){ store.set("ls.sd.cn", $("sdCn").checked ? "1" : "0"); });
+  $("sdExtra").addEventListener("change", function(){ store.set("ls.sd.extra", $("sdExtra").value.trim()); });
+  $("sdModel").addEventListener("change", function(){ store.set("ls.sd.model", $("sdModel").value); });
+  $("sdTest").addEventListener("click", function(){ clearFail(); sdCheck(); });
+  $("sdAll").addEventListener("click", completeAllLocal);
+})();
 var ctrl = null, timer = null, wasHidden = false, doneCalls = 0, allCalls = 0;
 function busy(on){
   $("go").disabled = on; $("cancel").hidden = !on; clearInterval(timer);
