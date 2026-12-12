@@ -1440,7 +1440,7 @@ function sdPlan(L){
     var cur = sdPixels(L.img, W, H), cd = cur.data, core = sdPixels(os[0].img, W, H).data, i, x, y, p, h;
     var inC = new Uint8Array(n), same = new Uint8Array(n), any = new Uint8Array(n), faceOcc = new Uint8Array(n);
     for(i=0;i<n;i++) if(core[i*4+3] > 127) inC[i] = 1;
-    front.forEach(function(M, k){ var d = sdPixels(os[k+1].img, W, H).data, sg = (ROLE[M.role] || {}).g === grp, rr2 = ROLE[M.role] || {}, fc = rr2.g === 2 && !rr2.hair && M.role !== "headacc";     // 顔と、顔の上にのっている目・口など for(var j=0;j<n;j++) if(d[j*4+3] > 127){ any[j] = 1; if(sg) same[j] = 1; if(fc) faceOcc[j] = 1; } });
+    front.forEach(function(M, k){ var d = sdPixels(os[k+1].img, W, H).data, sg = (ROLE[M.role] || {}).g === grp, rr2 = ROLE[M.role] || {}, fc = rr2.g === 2 && !rr2.hair && M.role !== "headacc"; for(var j=0;j<n;j++) if(d[j*4+3] > 127){ any[j] = 1; if(sg) same[j] = 1; if(fc) faceOcc[j] = 1; } });
     for(i=1;i<os.length;i++) URL.revokeObjectURL(os[i].url);
     // パーツどうしの境目には1〜2画素のすき間があるので、そこも「隠れている所」に含める（外側の輪郭は広げない）
     function closeGaps(a){
