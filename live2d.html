@@ -184,6 +184,13 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
         <label for="sdModel">使うモデル</label>
         <select id="sdModel"><option value="">いまWebUIで選ばれているもの</option></select>
       </div>
+      <div class="field">
+        <label for="sdQuality">ていねいさ</label>
+        <select id="sdQuality">
+          <option value="high" selected>高品質（元の絵と同じ細かさで、手順も多め。1枚あたり数十秒）</option>
+          <option value="fast">ふつう（速い）</option>
+        </select>
+      </div>
       <div class="slider"><label for="sdDenoise">描き変える強さ</label><input id="sdDenoise" type="range" min="30" max="90" value="60"></div>
       <p class="hint">弱いと、まわりの色を伸ばしただけに近くなります。強いと、しっかり描き込みますが、関係ない物が出やすくなります。</p>
       <label class="check"><input id="sdCn" type="checkbox">ControlNetのinpaintも使う（試験的。まわりとのつながりが良くなります）</label>
@@ -1367,8 +1374,8 @@ function completeLayer(L, btn){
   });
 }
 // ---- 自分のPC（Stable Diffusion WebUI）のGPUで、隠れた部分を描き足す ----
-var SD_NEG = "face, eyes, mouth, 1girl, 1boy, text, watermark, signature, lowres, blurry, jpeg artifacts, realistic, 3d";
-var sdCnModel = "", sdCkpt = "", sdBusy = false, sdStop = false;
+var SD_NEG = "face, eyes, mouth, 1girl, 1boy, nsfw, nude, text, watermark, signature, lowres, blurry, jpeg artifacts, realistic, 3d";
+var sdCnModel = "", sdCkpt = "", sdBusy = false, sdStop = false, sdSampler = "Euler a";
 function sdOn(){ return $("sdOn").checked; }
 function sdBase(){ return ($("sdUrl").value.trim() || "http://127.0.0.1:7860").replace(/\/+$/, ""); }
 function sdLocalOnly(){                       // 絵をこのPCの外へ出さないため、送り先はこのPC自身に限る
@@ -1402,7 +1409,8 @@ function sdCheck(){
     sdCkpt = (o && o.sd_model_checkpoint) || "";
     return Promise.all([
       sdCall("/sdapi/v1/sd-models").catch(function(){ return []; }),
-      sdCall("/controlnet/model_list").catch(function(){ return null; })
+      sdCall("/controlnet/model_list").catch(function(){ return null; }),
+      sdCall("/sdapi/v1/samplers").catch(function(){ return []; })
     ]);
   }).then(function(rs){
     var sel = $("sdModel"), want = store.get("ls.sd.model") || "";
@@ -1412,6 +1420,8 @@ function sdCheck(){
     var list = (rs[1] && Array.isArray(rs[1].model_list)) ? rs[1].model_list : [];
     sdCnModel = list.filter(function(x){ return /inpaint/i.test(x); })[0] || "";
     $("sdCn").disabled = !sdCnModel; if(!sdCnModel) $("sdCn").checked = false;
+    var have = (Array.isArray(rs[2]) ? rs[2] : []).map(function(x){ return x && x.name; });
+    sdSampler = ["DPM++ 2M Karras", "DPM++ 2M", "Euler a"].filter(function(x){ return have.indexOf(x) >= 0; })[0] || "Euler a";
     st.textContent = "つながりました（いまのモデル：" + (sdCkpt.replace(/\.(safetensors|ckpt).*$/, "") || "不明") + (sdCnModel ? "・ControlNet inpaintあり" : "") + "）";
     return true;
   }).catch(function(e){ st.textContent = ""; fail(sdWhy(e)); return false; });
@@ -1501,19 +1511,22 @@ function sdPlan(L){
     return {W:W, H:H, mask:mask, init:ic, maskCanvas:mc, core:os[0], coreBlob:coreBlob, box:[x0, y0, x1-x0+1, y1-y0+1]};
   });
 }
-function sdSize(box){
-  var a = box[2] / box[3], w = a > 1.25 ? 768 : a < 0.8 ? 512 : 640, h = a > 1.25 ? 512 : a < 0.8 ? 768 : 640;
-  var name = $("sdModel").value || sdCkpt;
-  if(/xl|pony|illustrious|noob|animagine/i.test(name)){ w = Math.round(w*1.5/64)*64; h = Math.round(h*1.5/64)*64; }
-  return [w, h];
+function sdSize(box){                         // 描く範囲を、なるべく元の絵と同じ細かさ（1画素＝1画素）で描かせる
+  var name = $("sdModel").value || sdCkpt, xl = /xl|pony|illustrious|noob|animagine/i.test(name), hi = $("sdQuality").value === "high";
+  var lo = xl ? 768 : 512, cap = hi ? (xl ? 1536 : 1024) : (xl ? 1024 : 768);
+  var w = box[2] + 96, h = box[3] + 96, k = Math.min(1, cap / Math.max(w, h));
+  w = Math.max(lo, Math.round(w*k/64)*64); h = Math.max(lo, Math.round(h*k/64)*64);
+  return [Math.min(cap, w), Math.min(cap, h)];
 }
+var sdReady = null;
 function sdFill(L, signal){                    // 1枚ぶん描き足して、新しいレイヤーを返す（描き足す所が無ければ null）
-  return sdPlan(L).then(function(pl){
+  if(!sdReady) sdReady = sdCall("/sdapi/v1/options").then(function(){ return sdCheck(); });
+  return sdReady.then(function(){ return sdPlan(L); }, function(e){ sdReady = null; throw e; }).then(function(pl){
     if(!pl) return null;
-    var wh = sdSize(pl.box), role = L.role, den = +$("sdDenoise").value / 100 * (role === "face" ? 0.75 : 1);
+    var wh = sdSize(pl.box), role = L.role, den = +$("sdDenoise").value / 100 * (role === "face" ? 0.75 : 1), hi = $("sdQuality").value === "high";
     var body = {
       init_images:[pl.init.toDataURL("image/png").split(",")[1]], mask:pl.maskCanvas.toDataURL("image/png").split(",")[1],
-      prompt:sdPrompt(role), negative_prompt:SD_NEG, steps:24, cfg_scale:6.5, sampler_name:"Euler a", denoising_strength:Math.round(den*100)/100,
+      prompt:sdPrompt(role), negative_prompt:SD_NEG, steps:hi ? 40 : 24, cfg_scale:6.5, sampler_name:sdSampler, denoising_strength:Math.round(den*100)/100,
       width:wh[0], height:wh[1], mask_blur:6, inpainting_fill:1, inpaint_full_res:true, inpaint_full_res_padding:48, inpainting_mask_invert:0,
       resize_mode:0, n_iter:1, batch_size:1, seed:-1, save_images:false, send_images:true, include_init_images:false
     };
@@ -1583,6 +1596,8 @@ function completeAllLocal(){
   var u = store.get("ls.sd.url"); if(u) $("sdUrl").value = u;
   var d = +store.get("ls.sd.denoise"); if(d >= 30 && d <= 90) $("sdDenoise").value = d;
   $("sdCn").checked = store.get("ls.sd.cn") === "1"; $("sdExtra").value = store.get("ls.sd.extra") || "";
+  if(store.get("ls.sd.q") === "fast") $("sdQuality").value = "fast";
+  $("sdQuality").addEventListener("change", function(){ store.set("ls.sd.q", $("sdQuality").value); });
   show();
   $("sdOn").addEventListener("change", function(){ store.set("ls.sd.on", sdOn() ? "1" : "0"); show(); renderList(); if(sdOn()) sdCheck(); });
   $("sdUrl").addEventListener("change", function(){ store.set("ls.sd.url", $("sdUrl").value.trim()); });
