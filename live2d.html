@@ -173,7 +173,7 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
         </select>
       </div>
     </div>
-    <label class="check"><input id="wantDepth" type="checkbox" checked>深度マップも作る（1枚ぶん追加。顔や体の向きを立体的に動かせます）</label>
+    <label class="check"><input id="wantDepth" type="checkbox" checked>奥行き（深度マップ）も作る（1枚ぶん追加。メッシュに奥行きが付いて、顔や体の向きを変えられます）</label>
     <label class="check"><input id="wantClosed" type="checkbox">閉じ目をAIに描かせる（1枚ぶん追加。オフなら、いまある目から無料で合成します）</label>
     <div class="field">
       <label for="plan">パーツの一覧（1行＝1パーツ）</label>
@@ -273,6 +273,8 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
     <div id="meshBox" hidden style="display:flex;flex-direction:column;gap:10px">
       <div class="slider"><label for="meshDense">網の細かさ</label><input id="meshDense" type="range" min="0" max="100" value="50"></div>
       <div class="slider"><label for="meshAmp">関節の動きの大きさ</label><input id="meshAmp" type="range" min="0" max="300" value="100"></div>
+      <div class="slider"><label for="meshDepth">奥行きの強さ</label><input id="meshDepth" type="range" min="0" max="250" value="100"></div>
+      <details id="depthBox" hidden><summary>深度マップを見る（白いほど手前）</summary><img id="depthImg" alt="深度マップ" style="max-width:100%;border-radius:8px;margin-top:8px"></details>
       <div class="row" style="flex-wrap:wrap">
         <label class="check"><input id="meshShow" type="checkbox" checked>メッシュで動かす</label>
         <label class="check"><input id="meshWire" type="checkbox">網の線</label>
@@ -284,6 +286,7 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
       <div class="slider"><label for="meshBoneAng">曲げる角度</label><input id="meshBoneAng" type="range" min="-80" max="80" value="0"></div>
       <div class="row"><button type="button" class="pill" id="meshBoneReset">曲げたのを全部戻す</button></div>
       <p class="hint">「さわって動かす」を入れておくと、上の絵を指でつまんで引っ張れます。離すと、ぷるんと戻ります。軽くタップすると、ぷにっとへこみます。頭・胸まわりの骨格・腕・ひざから下は硬いので動かず、胸・ほお・おなかと腰まわり・髪の先・骨から離れた服（すそや袖）がよく動きます。動くのは、さわった所でいちばん手前にあるレイヤーの1枚だけです（ほかのレイヤーは動きません）。やわらかい所の上ではページが動かないので、送るときは背景か絵の外をなぞってください。網の線と骨は、絵の右上の「網を表示」でも出し入れできます。</p>
+      <p class="hint">深度マップ（絵の奥行き）があると、メッシュの頂点ひとつずつに奥行きが付きます。絵の上で指やマウスを動かすと、その奥行きを使って顔と体の向きが変わります（手前の所ほど大きく動きます）。奥行きは、そのレイヤーが絵の中で見えている所は深度マップから読み、ほかのレイヤーに隠れている所は、見えている所からなめらかにつないで、隠している物より奥に置きます。見えている面だけの半立体なので、大きく回すと端が伸びます。手前と奥が逆に見えるときは、レイヤー一覧の「深度マップの白黒を逆にする」を使ってください。</p>
       <p class="hint">服（ズボンやスカート・シャツや上着・袖）は、つまんで離すと、ばねではなく重力で動きます。持ち上げた所は落ちて、振り子のように揺れてから、たれ下がった位置に落ち着きます（長くたれている所ほど、ゆっくり揺れます）。体を傾けたり骨を曲げたりしても、服のたれた部分は重力の向きに下がります。重力の向きは、関節の点と一緒に打たせる2つの点（重力の始点・終点）から読み取り、点が無いときは真下とします。服かどうかは、レイヤーの名前と役割（服・上着）で見分けます。</p>
       <p class="hint">骨を選んで角度を動かすと、ひじ・ひざ・首・腰が曲がったときに絵がどうつながるかを確かめられます（体の「右・左」はキャラクター自身から見た向き）。網の線の色はレイヤーごとに変えてあります。下の一覧でレイヤーの名前を押すと、その1枚の網だけを表示します（もう一度押すと全部に戻ります）。</p>
       <ul id="meshList" style="list-style:none;margin:0;padding:0;font-size:.8rem;display:grid;grid-template-columns:1fr 1fr;gap:2px 10px"></ul>
@@ -981,8 +984,9 @@ function addLayer(blob, name, role, visible){
 }
 function setDepth(blob){
   if(depth) URL.revokeObjectURL(depth.url);
-  if(!blob){ depth = null; return Promise.resolve(); }
-  return loadImage(blob).then(function(o){ depth = {blob:blob, url:o.url, img:o.img, lum:null}; });
+  var box = document.getElementById("depthBox");
+  if(!blob){ depth = null; if(box) box.hidden = true; return Promise.resolve(); }
+  return loadImage(blob).then(function(o){ depth = {blob:blob, url:o.url, img:o.img, lum:null}; if(box){ box.hidden = false; document.getElementById("depthImg").src = o.url; } });
 }
 function setLayers(list, newCrop){
   layers.forEach(freeLayer); layers = list; crop = newCrop || [0,0,1,1];
@@ -1078,8 +1082,8 @@ function showPrice(){
   el.textContent = "";
   if(typeof splitMode === "function" && splitMode() === "prompt"){
     var one = PRICE[$("size").value];
-    el.append("1回の目安 "); b = document.createElement("b"); var tw = !!$("cprompt2").value.trim(), nl = tw ? 10 : 6; b.textContent = "約" + Math.round(one * nl * 150) + "円"; el.append(b);
-    el.append("（レイヤー1枚ごとに約" + (one * 150).toFixed(1) + "円で、" + (tw ? "1回目6枚＋2回目4枚" : "6枚") + "返ってきた場合）＋考える分。終わったあとに、今回かかった額の目安を出します。1ドル150円で換算。");
+    el.append("1回の目安 "); b = document.createElement("b"); var tw = !!$("cprompt2").value.trim(), dp = $("wantDepth").checked ? 1 : 0, nl = (tw ? 10 : 6) + dp; b.textContent = "約" + Math.round(one * nl * 150) + "円"; el.append(b);
+    el.append("（レイヤー1枚ごとに約" + (one * 150).toFixed(1) + "円で、" + (tw ? "1回目6枚＋2回目4枚" : "6枚") + (dp ? "＋深度マップ1枚" : "") + "が返ってきた場合）＋考える分。終わったあとに、今回かかった額の目安を出します。1ドル150円で換算。");
     return;
   }
   if(isSeg()){
@@ -1939,16 +1943,18 @@ function runPrompt(){
   if(!file){ fail("分けたい絵を選んでください。"); $("file").focus(); return; }
   if(!text){ fail("1回目のプロンプトを入力してください。"); $("cprompt").focus(); return; }
   if($("remember").checked) store.set("ls.key", key);
-  var sizeKey = $("size").value, t0 = Date.now(), prep, notes = [], order = "";
+  var sizeKey = $("size").value, t0 = Date.now(), prep, notes = [], order = "", wantD = $("wantDepth").checked, dblob = null;
   usageLog = []; $("cost").hidden = true;
-  ctrl = new AbortController(); doneCalls = 0; allCalls = two ? 2 : 1; busy(true);
+  ctrl = new AbortController(); doneCalls = 0; allCalls = (two ? 2 : 1) + (wantD ? 1 : 0); busy(true);
   prepare(file, sizeKey).then(function(p){
     prep = p;
     var one = function(tx){ return callImages(key, p, tx, sizeKey, ctrl.signal, {levels:[$("think").value, null]}).then(function(v){ doneCalls++; return v; }); };
-    return Promise.all([one(text), two ? one(text2) : null]);                    // 2回ぶんは同時に送る
+    // 深度マップ（元の絵の奥行き）も同時に頼む。これだけ失敗しても、レイヤー分けは続ける
+    var dep = !wantD ? null : callImages(key, p, DEPTH_PROMPT, "1K", ctrl.signal, {think:"MINIMAL"}).then(function(v){ doneCalls++; return v[0] || null; }, function(e){ doneCalls++; if(e && e.name === "AbortError") throw e; notes.push("深度マップは作れませんでした。奥行きなしで続けます。"); return null; });
+    return Promise.all([one(text), two ? one(text2) : null, dep]);               // 同時に送る
   }).then(function(res){
     if(ctrl.signal.aborted){ var ab = new Error("aborted"); ab.name = "AbortError"; throw ab; }
-    var A = res[0], B = res[1] || [], k = A.length;
+    var A = res[0], B = res[1] || [], k = A.length; dblob = res[2] || null;
     if(!two && k < 2) throw new Error("レイヤーが1枚しか返ってきませんでした。もう一度試すか、プロンプトで枚数をはっきり指定してください。");
     return Promise.all([
       Promise.all(A.map(function(blob, i){ var nm = promptName(A.texts[i], i); return addLayer(blob, nm, promptRole(nm, i, k), true); })),
@@ -1974,7 +1980,7 @@ function runPrompt(){
     var solid = list.filter(function(L, i){ return i > 0 && opaqueAll(L.img); });
     if(solid.length) notes.push("透明になっていないレイヤーが" + solid.length + "枚あります（" + solid.map(function(L){ return L.name; }).join("、") + "）。重ねると下が隠れるので、「表示」を切り替えて確かめてください。");
     bonesUser = null; $("sHead").value = 100; source = {blob:prep.blob, ratio:prep.ratio};
-    return setDepth(null).then(function(){ setLayers(list, prep.crop); showSeg(null); });
+    return setDepth(dblob).then(function(){ setLayers(list, prep.crop); showSeg(null); });
   }).then(function(){ return ensurePatches(); }).then(function(){
     busy(false); showCost();
     $("status").textContent = "分けました（" + layers.length + "枚・" + Math.round((Date.now()-t0)/1000) + "秒）。" + (order || "重ねる順番は、Nano Bananaが返した順のままです（並べ替えていません）。") + "役割は動き方を決めるだけで、順番には影響しません。";
@@ -2595,12 +2601,14 @@ function buildMeshes(){
     }
     var es = new Set(), ed = [];
     for(i=0;i<shape.tri.length;i+=3) for(k=0;k<3;k++){ var a = shape.tri[i+k], b = shape.tri[i+(k+1)%3], key = a < b ? a*65536 + b : b*65536 + a; if(!es.has(key)){ es.add(key); ed.push(a, b); } }
+    var hd = new Float32Array(n);                 // 頭の骨にどれだけ付いているか（顔の向きを変えるときに使う）
+    if(sk.idx.head != null) for(i=0;i<n;i++) for(k=0;k<3;k++) if(bi[i*3+k] === sk.idx.head) hd[i] += bw[i*3+k];
     // 服：たれ下がっている長さと、どこまで重力の計算に任せるか（cb：0＝体について動く、1＝重力で揺れる）。つまめる度合いも、たれ具合から決め直す
     var ck = (r.g !== 0 && L.visible && n > 3) ? clothKind(L) : "", hang = null, cb = null;
     if(ck){ hang = clothHang(ck, pos, ed, n, sk); cb = new Float32Array(n); var any = false;
       for(i=0;i<n;i++){ cb[i] = sstep(0, 0.15 * sk.Rh, hang[i]); if(hang[i] > 0) any = true; sf[i] = 0.3 + 0.7 * sstep(0, 1.2 * sk.Rh, hang[i]); }
       if(!any){ hang = null; cb = null; } }
-    var m = {L:L, n:n, pos:pos, cur:new Float32Array(n*2), uv:new Float32Array(shape.u), tri:new Uint16Array(shape.tri), edge:new Uint16Array(ed), bi:bi, bw:bw, hw:hw, bu:bu, sf:sf, miss:shape.miss, cloth:ck, hang:hang, cb:cb, cx:hang ? new Float32Array(n*2) : null, cv:hang ? new Float32Array(n*2) : null, cInit:false, color:MESH_COLORS[ci++ % MESH_COLORS.length], side:side,
+    var m = {L:L, n:n, pos:pos, cur:new Float32Array(n*2), uv:new Float32Array(shape.u), tri:new Uint16Array(shape.tri), edge:new Uint16Array(ed), bi:bi, bw:bw, hw:hw, bu:bu, sf:sf, miss:shape.miss, cloth:ck, hang:hang, cb:cb, cx:hang ? new Float32Array(n*2) : null, cv:hang ? new Float32Array(n*2) : null, cInit:false, z:null, hd:hd, color:MESH_COLORS[ci++ % MESH_COLORS.length], side:side,
       vb:gl.createBuffer(), tb:gl.createBuffer(), ib:gl.createBuffer(), eb:gl.createBuffer()};
     gl.bindBuffer(gl.ARRAY_BUFFER, m.vb); gl.bufferData(gl.ARRAY_BUFFER, m.cur, gl.DYNAMIC_DRAW);
     gl.bindBuffer(gl.ARRAY_BUFFER, m.tb); gl.bufferData(gl.ARRAY_BUFFER, m.uv, gl.STATIC_DRAW);
@@ -2611,7 +2619,53 @@ function buildMeshes(){
     return m;
   });
   meshes = result; skel = sk; pulls = []; meshGrab = null;
+  try{ meshDepths(result, sk); }catch(e){ sk.depthOK = false; result.forEach(function(m){ m.z = null; }); }
   return {verts:tv, tris:tt, worst:worst};
+}
+// 頂点ごとの奥行き（手前が正）。深度マップは「見えている面」の奥行きなので、
+// そのレイヤーが絵の中で見えている頂点は深度マップから読み、隠れている頂点は、見えている所からなめらかにつないで、隠している物より奥に置く
+function meshDepths(ms, sk){
+  sk.depthOK = false; sk.zHead = 0; ms.forEach(function(m){ m.z = null; });
+  if(!depth || !depth.img) return false;
+  var A = sk.A, W = A >= 1 ? 320 : Math.max(8, Math.round(320 * A)), H = A >= 1 ? Math.max(8, Math.round(320 / A)) : 320, N = W*H, i, k;
+  var dd = sdPixels(depth.img, W, H).data, lum = new Float32Array(N);
+  for(i=0;i<N;i++){ var v = (dd[i*4]*0.299 + dd[i*4+1]*0.587 + dd[i*4+2]*0.114) / 255; lum[i] = depthFlip ? 1 - v : v; }
+  var owner = new Int16Array(N).fill(-1);
+  layers.forEach(function(L, li){ if(!L.visible || !L.img) return; var a = sdPixels(L.img, W, H).data; for(var q=0;q<N;q++) if(a[q*4+3] >= 128) owner[q] = li; });
+  // 1回目：レイヤーごとに、見えている頂点の奥行きを読む。輪郭のきわは隣（背景など）の色が混ざるので、まわり3×3が同じレイヤーで、明るさがそろっている所だけを使う
+  var all = [], work = [];
+  ms.forEach(function(m){
+    var r = ROLE[m.L.role] || ROLE["static"], li = layers.indexOf(m.L), n = m.n; if(r.g === 0 || !m.L.visible || li < 0 || n < 3) return;
+    if(!m.nbS) meshNeighbors(m);
+    var z = new Float32Array(n), known = new Uint8Array(n), under = new Uint8Array(n), occ = new Float32Array(n), cnt = 0;
+    for(i=0;i<n;i++){ var px = Math.min(W-1, Math.max(0, Math.floor(m.uv[i*2] * W))), py = Math.min(H-1, Math.max(0, Math.floor(m.uv[i*2+1] * H))), ok = true, acc = 0, an = 0, mn = 2, mx = -1;
+      for(var dy=-1;dy<=1;dy++) for(var dx=-1;dx<=1;dx++){ var xx = px+dx, yy = py+dy; if(xx < 0 || yy < 0 || xx >= W || yy >= H){ ok = false; continue; } if(owner[yy*W+xx] !== li) ok = false; else { var lv = lum[yy*W+xx]; acc += lv; an++; if(lv < mn) mn = lv; if(lv > mx) mx = lv; } }
+      occ[i] = lum[py*W+px]; under[i] = owner[py*W+px] > li ? 1 : 0;
+      if(ok && mx - mn < 0.1){ known[i] = 1; z[i] = acc / an; cnt++; } }
+    if(cnt < Math.max(3, n * 0.02)){ known.fill(0); cnt = 0; }
+    for(i=0;i<n;i++) if(known[i]) all.push(z[i]);
+    work.push({m:m, z:z, known:known, under:under, occ:occ, cnt:cnt});
+  });
+  if(all.length < 12) return false;
+  all.sort(function(a, b){ return a - b; });
+  var lo = all[Math.floor(all.length * 0.05)], hi = all[Math.floor(all.length * 0.95)], med = all[all.length >> 1], span = hi - lo;
+  if(span < 0.02) return false;                                                    // 奥行きの差がほとんど無い絵（一色の深度マップなど）は使わない
+  // 2回目：隠れている頂点を埋める。隠している物のすぐ奥（幅の4%〜35%奥）に収め、見えている所からはなめらかにつなぐ
+  var T = 1.3 * sk.Rh, hs = 0, hn = 0;
+  work.forEach(function(o){
+    var m = o.m, n = m.n, z = o.z, known = o.known, under = o.under, occ = o.occ, NS = m.nbS, NB = m.nb, z2 = new Float32Array(n), it, tmp, r = ROLE[m.L.role] || ROLE["static"];
+    if(!o.cnt){ var anyU = false; for(i=0;i<n;i++) if(under[i]){ known[i] = 1; z[i] = occ[i] - 0.08 * span; anyU = true; } if(!anyU){ for(i=0;i<n;i++){ known[i] = 1; z[i] = med; } } }
+    var sum = 0, kc = 0; for(i=0;i<n;i++) if(known[i]){ sum += z[i]; kc++; } var mean = kc ? sum / kc : med;
+    for(i=0;i<n;i++) if(!known[i]) z[i] = mean;
+    for(it=0;it<120;it++){ for(i=0;i<n;i++){ if(known[i]){ z2[i] = z[i]; continue; } var s0 = NS[i], s1 = NS[i+1], sm = 0; for(k=s0;k<s1;k++) sm += z[NB[k]]; z2[i] = s1 > s0 ? sm / (s1-s0) : z[i]; } tmp = z; z = z2; z2 = tmp; }
+    for(i=0;i<n;i++) if(under[i] && o.cnt){ var up = occ[i] - 0.04 * span, dn = occ[i] - 0.35 * span; if(z[i] > up) z[i] = up; else if(z[i] < dn) z[i] = dn; }
+    for(var ps=0;ps<2;ps++){ for(i=0;i<n;i++){ var a0 = NS[i], a1 = NS[i+1], sm2 = 0; for(k=a0;k<a1;k++) sm2 += z[NB[k]]; z2[i] = a1 > a0 ? 0.5*z[i] + 0.5*sm2/(a1-a0) : z[i]; } tmp = z; z = z2; z2 = tmp; }
+    // 絵の中の奥行きの幅（手前〜奥のおよそ9割）を、頭ひとつぶんの厚みに当てはめる。飛びぬけた値は、なだらかに頭打ち
+    var out = new Float32Array(n); for(i=0;i<n;i++){ out[i] = T * Math.tanh((z[i] - med) / span * 2 * sk.Rh / T); if(!r.hair && m.hd && m.hd[i] > 0.5){ hs += out[i]; hn++; } }
+    m.z = out;
+  });
+  sk.zHead = hn ? hs / hn : 0; sk.depthOK = true;
+  return true;
 }
 function freeMesh(m){ if(!gl || !m) return; [m.vb, m.tb, m.ib, m.eb].forEach(function(b){ if(b) gl.deleteBuffer(b); }); }
 function initMeshGL(){
@@ -2729,6 +2783,11 @@ function drawMesh(){
   var now = performance.now(), pdt = Math.min(0.05, pullLast ? (now - pullLast) / 1000 : 0.016); pullLast = now; if(pulls.length) pullStep(pdt);
   // 服の重力：向きは関節の点の絵から。強さは頭の大きさを物差しにした実寸（頭の半分をおよそ11cmとして 9.8m/s²）。たれている長さが長いほど、ゆっくり揺れる
   var gdx = sk.grav.d[0], gdy = sk.grav.d[1], gk = sk.grav.k, gAcc = 89 * sk.Rh * gk, lMin = 0.15 * sk.Rh;
+  // 向き：指やマウスの位置（S.ax, S.ay）に合わせて、体を少し、頭をもう少し回す。奥行きのある頂点ほど大きくずれる
+  var zk = +$("meshDepth").value / 100, Z3 = !!sk.depthOK && zk > 0, yB = S.ax * 0.14, pB = S.ay * 0.09, yH = S.ax * 0.24, pH = S.ay * 0.17;
+  var cyB = Math.cos(yB), syB = Math.sin(yB), cpB = Math.cos(pB), spB = Math.sin(pB), cyH = Math.cos(yH), syH = Math.sin(yH), cpH = Math.cos(pH), spH = Math.sin(pH);
+  var bcx = (sk.J.neck[0] + sk.J.pelvis[0]) / 2, bcy = (sk.J.neck[1] + sk.J.pelvis[1]) / 2, hT = sk.idx.head != null ? mats[sk.idx.head] : null;
+  var hcx = hT ? hT[0]*sk.hc[0] + hT[2]*sk.hc[1] + hT[4] : sk.hc[0], hcy = hT ? hT[1]*sk.hc[0] + hT[3]*sk.hc[1] + hT[5] : sk.hc[1];
   meshes.forEach(function(m){
     var L = m.L, r = ROLE[L.role] || ROLE["static"], alpha = 1; m.drawn = false;
     if(!L.visible || !L.tex || layers.indexOf(L) < 0) return;
@@ -2737,7 +2796,8 @@ function drawMesh(){
     if(r.blink && rig.hasClosed){ var bt2 = Math.max(0, Math.min(1, (S.blink - 0.1) / 0.55)); alpha = 1 - bt2*bt2*(3 - 2*bt2); if(alpha < 0.004) return; }
     var n = m.n, P = m.pos, C = m.cur, i, k, swing = r.hair ? S.sw[r.hair-1] * hairK : 0, act = null, HG = m.hang;
     if(pulls.length){ var pk = pullKey(m); act = pulls.filter(function(q){ return q.key === pk; }); if(!act.length) act = null; }
-    var px = r.g === 2 ? S.ax * sk.Rh * (r.z || 0) * 0.16 : 0, py = r.g === 2 ? S.ay * sk.Rh * (r.z || 0) * 0.16 : 0;   // 顔の向き：手前のパーツほど大きくずらす
+    var ZV = Z3 ? m.z : null, HD = m.hd;
+    var px = (r.g === 2 && !ZV) ? S.ax * sk.Rh * (r.z || 0) * 0.16 : 0, py = (r.g === 2 && !ZV) ? S.ay * sk.Rh * (r.z || 0) * 0.16 : 0;   // 奥行きが無いとき：顔のパーツを、役割ごとの決まった量だけずらす
     for(i=0;i<n;i++){
       var x = P[i*2], y = P[i*2+1];
       if(r.hair && m.hw[i] > 0){ var w = m.hw[i]; x += (swing*w + Math.sin(S.t*1.9 + y*11.0) * S.wave * w) * sk.Rh; y -= Math.abs(swing) * w * 0.07 * sk.Rh; }
@@ -2758,6 +2818,10 @@ function drawMesh(){
       }
       if(act) for(k=0;k<act.length;k++){ var pl = act[k], ddx = P[i*2]-pl.g[0], ddy = P[i*2+1]-pl.g[1], pf = (pl.poke || !pl.w || pl.w.length !== n) ? Math.exp(-(ddx*ddx + ddy*ddy) / pl.R2) * m.sf[i] * pl.gain : pl.w[i]; if(pl.baked && m.cb) pf *= 1 - m.cb[i]; if(pf < 0.004) continue;
         if(pl.poke){ ox += ddx * pl.D[0] * pf; oy += ddy * pl.D[0] * pf; } else { ox += pl.D[0] * pl.k * pf; oy += pl.D[1] * pl.k * pf; } }
+      if(ZV){                                        // 奥行きつきの回転：体の軸のまわりに体ぜんたいを、頭の中心のまわりに頭を回す
+        var zz = ZV[i] * zk; ox = bcx + (ox - bcx) * cyB + zz * syB; oy = bcy + (oy - bcy) * cpB + zz * spB;
+        var hwt = HD[i]; if(hwt > 0){ var zh = sk.Rh * Math.tanh((ZV[i] - sk.zHead) / sk.Rh) * zk; ox += ((ox - hcx) * (cyH - 1) + zh * syH) * hwt; oy += ((oy - hcy) * (cpH - 1) + zh * spH) * hwt; }
+      }
       C[i*2] = ox; C[i*2+1] = oy;
     }
     if(HG) m.cInit = true;
@@ -2799,15 +2863,16 @@ function meshReport(res){
   if(keepSel && skel.idx[keepSel] != null) sel.value = keepSel; else if(skel.idx.armL1 != null) sel.value = "armL1";
   $("meshBoneAng").value = Math.round((meshTest[sel.value] || 0) * 180 / Math.PI);
   if(meshUrl) URL.revokeObjectURL(meshUrl);
-  var data = {note:"座標は絵の左上を0、右下を1とした割合。weights は [骨の番号, 重み] の並び。bust は頂点ごとの胸のゆれの重み（トップバストで1、アンダーバストの線で0。無いレイヤーには付かない）。soft は頂点ごとのやわらかさ（0＝硬くて動かない、1＝よく動く）。gravity は絵の中での重力の向き（x,y。yは下が正）と、絵の面に沿った強さ（inPlane：0.3〜1）。hang は服の頂点ごとの、体に留まっている所からたれ下がっている長さ（絵の高さを1とした長さ。0＝体に留まっている）。", gravity:{x:+skel.grav.d[0].toFixed(4), y:+skel.grav.d[1].toFixed(4), inPlane:+skel.grav.k.toFixed(3), fromPoints:skel.grav.known}, bones:skel.bones.map(function(b, i){ return {index:i, name:b.name, parent:b.par, from:[+(b.a[0]/skel.A).toFixed(5), +b.a[1].toFixed(5)], to:[+(b.b[0]/skel.A).toFixed(5), +b.b[1].toFixed(5)]}; }),
+  var data = {note:"座標は絵の左上を0、右下を1とした割合。weights は [骨の番号, 重み] の並び。bust は頂点ごとの胸のゆれの重み（トップバストで1、アンダーバストの線で0。無いレイヤーには付かない）。soft は頂点ごとのやわらかさ（0＝硬くて動かない、1＝よく動く）。gravity は絵の中での重力の向き（x,y。yは下が正）と、絵の面に沿った強さ（inPlane：0.3〜1）。depth は頂点ごとの奥行き（手前が正。絵の高さを1とした長さ。深度マップがあるときだけ）。hang は服の頂点ごとの、体に留まっている所からたれ下がっている長さ（絵の高さを1とした長さ。0＝体に留まっている）。", gravity:{x:+skel.grav.d[0].toFixed(4), y:+skel.grav.d[1].toFixed(4), inPlane:+skel.grav.k.toFixed(3), fromPoints:skel.grav.known}, bones:skel.bones.map(function(b, i){ return {index:i, name:b.name, parent:b.par, from:[+(b.a[0]/skel.A).toFixed(5), +b.a[1].toFixed(5)], to:[+(b.b[0]/skel.A).toFixed(5), +b.b[1].toFixed(5)]}; }),
     layers:meshes.filter(function(m){ return layers.indexOf(m.L) >= 0; }).map(function(m){ var w = []; for(var i=0;i<m.n;i++){ var o = []; for(var k=0;k<3;k++) if(m.bw[i*3+k] > 0) o.push([m.bi[i*3+k], +m.bw[i*3+k].toFixed(4)]); w.push(o); }
       var o2 = {name:m.L.name, role:m.L.role, vertices:Array.from(m.uv).map(function(v){ return +v.toFixed(5); }), triangles:Array.from(m.tri), weights:w};
       if(Array.prototype.some.call(m.bu, function(v){ return v > 0; })) o2.bust = Array.from(m.bu).map(function(v){ return +v.toFixed(3); });
       o2.soft = Array.from(m.sf).map(function(v){ return +v.toFixed(3); });
       if(m.hang) o2.hang = Array.from(m.hang).map(function(v){ return +v.toFixed(4); });
+      if(m.z) o2.depth = Array.from(m.z).map(function(v){ return +v.toFixed(4); });
       return o2; })};
   meshUrl = URL.createObjectURL(new Blob([JSON.stringify(data)], {type:"application/json"})); $("meshJson").href = meshUrl;
-  $("meshStatus").textContent = "合計 頂点" + res.verts + "・三角形" + res.tris + "・骨" + (skel.bones.length - 1) + "本・重力は" + (skel.grav.known ? "点から読み取り（" + (Math.abs(skel.grav.d[0]) < 0.09 && skel.grav.d[1] > 0 ? "ほぼ真下" : "真下から" + Math.round(Math.atan2(-skel.grav.d[0], skel.grav.d[1]) * 180 / Math.PI) + "°") + "・面に沿った強さ" + Math.round(skel.grav.k * 100) + "%）" : "真下（点なし）") + (res.worst > 0.012 ? "（覆い残しが最大" + (res.worst*100).toFixed(1) + "%あります。網を細かくすると減ります）" : "");
+  $("meshStatus").textContent = "合計 頂点" + res.verts + "・三角形" + res.tris + "・骨" + (skel.bones.length - 1) + "本・重力は" + (skel.grav.known ? "点から読み取り（" + (Math.abs(skel.grav.d[0]) < 0.09 && skel.grav.d[1] > 0 ? "ほぼ真下" : "真下から" + Math.round(Math.atan2(-skel.grav.d[0], skel.grav.d[1]) * 180 / Math.PI) + "°") + "・面に沿った強さ" + Math.round(skel.grav.k * 100) + "%）" : "真下（点なし）") + "・奥行きは" + (skel.depthOK ? "深度マップから" : depth ? "使えませんでした（深度マップに奥行きの差がほとんどありません）" : "なし（深度マップなし）") + (res.worst > 0.012 ? "（覆い残しが最大" + (res.worst*100).toFixed(1) + "%あります。網を細かくすると減ります）" : "");
 }
 function meshBuildNow(){
   clearTimeout(meshTimer);
@@ -3055,7 +3120,7 @@ $("plan").addEventListener("input", function(){
 (function(){ var el = $("size"), v = store.get("ls.size"); if(v){ el.value = v; if(el.value !== v) el.value = "1K"; }
   el.addEventListener("change", function(){ store.set("ls.size", el.value); showPrice(); }); })();
 $("wantDepth").checked = store.get("ls.depth") !== "0";
-if(LAYER_ONLY){ ["wantDepth", "wantClosed"].forEach(function(id){ $(id).checked = false; $(id).closest("label").style.display = "none"; }); document.querySelector('label[for="depthFile"]').style.display = "none"; }
+if(LAYER_ONLY){ ["wantClosed"].forEach(function(id){ $(id).checked = false; $(id).closest("label").style.display = "none"; }); }
 $("wantDepth").addEventListener("change", function(){ store.set("ls.depth", $("wantDepth").checked ? "1" : "0"); showPrice(); });
 ["sMove","sDepth","sHair","sBreath","sWind","sBust"].forEach(function(id){
   var v = store.get("ls." + id); if(v != null && v !== "" && !isNaN(+v)) $(id).value = v;
