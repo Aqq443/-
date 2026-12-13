@@ -235,15 +235,17 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
 
   <section class="card" aria-label="関節の点">
     <h2>関節の点（骨格のもと）</h2>
-    <p class="hint">Nano Bananaに、元の絵をそのまま残して、その上に「関節ごとに決まった色の丸（白い輪つき）」を打たせ、丸の中心を読み取ります。元の絵が下にあるので位置がずれにくく、白い輪と元の絵との違いで丸を見分けます。上で選んだ絵（選んでいなければ、いま分けてある絵）を使います。1回およそ5円＋考える分。</p>
+    <p class="hint">Nano Bananaに、元の絵をそのまま残して、その上に「関節ごとに決まった色の丸（白い輪つき）」を打たせ、丸の中心を読み取ります。元の絵が下にあるので位置がずれにくく、白い輪と元の絵との違いで丸を見分けます。上で選んだ絵（選んでいなければ、いま分けてある絵）を使います。1回およそ5円＋考える分（回数を増やすと、そのぶん増えます）。</p>
     <div class="row"><button type="button" id="kpGo">関節の点を打たせる</button><button type="button" id="kpCancel" hidden>中止</button><span class="name" id="kpStatus" role="status" aria-live="polite"></span></div>
+    <div class="slider"><label for="kpRuns">打たせる回数</label><select id="kpRuns"><option value="1" selected>1回</option><option value="3">3回（まん中の値を採用・API代3倍）</option><option value="5">5回（まん中の値を採用・API代5倍）</option></select></div>
+    <p class="hint">3回以上にすると、同じ絵に何回か点を打たせて、点ごとにまん中の位置を採用します。回ごとの食い違い（絵の高さに対する割合）が3%を超えた点には「⚠ばらつき」と出るので、どの関節があいまいかが分かります。</p>
+    <div class="slider"><label for="kpThink">考える深さ</label><select id="kpThink"><option value="MINIMAL">浅い（安い）</option><option value="MEDIUM" selected>ふつう</option><option value="HIGH">深い（高い・遅い）</option></select></div>
     <details>
       <summary>点を打たせるプロンプトを見る／直す</summary>
       <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
         <textarea id="kpPrompt" spellcheck="false" style="min-height:240px" aria-label="関節の点を打たせるプロンプト"></textarea>
         <p class="hint">色と関節の対応（#RRGGBB = …の行）は、読み取りに使うので変えないでください。それ以外の言い回しは自由に直せます。</p>
         <div class="row"><button type="button" class="pill" id="kpPromptReset">最初のプロンプトに戻す</button></div>
-        <div class="slider"><label for="kpThink">考える深さ</label><select id="kpThink"><option value="MINIMAL">浅い（安い）</option><option value="MEDIUM" selected>ふつう</option><option value="HIGH">深い（高い・遅い）</option></select></div>
       </div>
     </details>
     <p class="hint" id="kpCost" hidden></p>
@@ -2031,6 +2033,13 @@ function kpDefaultPrompt(){
     + "- Out-of-Frame Landmarks: If a landmark lies outside the canvas (for example knees or ankles of a cropped figure, or an elbow cut off by the border), do NOT draw it. Never move it onto the border.\n"
     + "- Respect the actual pose, tilt, perspective and foreshortening of the illustration; do not snap the points to a symmetric or upright template.\n"
     + "- Non-human parts (tails, wings, horns, animal ears, extra arms) get no markers.\n\n"
+    + "[Procedure — Work in This Order Before Drawing]\n"
+    + "1. Read the pose: which way the character faces, how the head, chest and pelvis are tilted or twisted, and which body parts are foreshortened, cropped or hidden.\n"
+    + "2. Trace the body midline first: Head Top → Chin → Neck Base → Under Bust → Waist → Pelvis Center. It follows the curve and lean of the actual spine, not a straight vertical line.\n"
+    + "3. Place the two shoulders and the two hips across that midline, perpendicular to the local direction of the torso and at anatomically plausible widths, inside the body.\n"
+    + "4. Follow each arm outward from its shoulder along the visible limb to the elbow (the bend) and the wrist; follow each leg from its hip to the knee and the ankle.\n"
+    + "5. Place the face landmarks and the two bust tops last, relative to the points already fixed.\n"
+    + "6. Only then draw the markers, and re-check each one against its definition below.\n\n"
     + "[Landmark Specifications — Color = Landmark]\n\n"
     + KP_GROUPS.map(function(g){ return "Group: [" + g[0] + "]\n" + g[1].map(function(id){ return "- " + kpHex(by[id][3]) + " = " + by[id][2]; }).join("\n"); }).join("\n\n") + "\n\n"
     + "[Final Verification]\n"
@@ -2043,7 +2052,18 @@ function kpDefaultPrompt(){
 }
 function kpPrompt(){ var el = document.getElementById("kpPrompt"), v = el ? el.value.trim() : ""; return v || kpDefaultPrompt(); }
 var joints = null, kpSrc = null, kpSel = "", kpCtrl = null, kpRawUrl = "", kpUrls = [];
-var kpNote = "";
+var kpNote = "", kpSpread = null;
+function kpMerge(runs){                              // 何回かの結果を点ごとにまとめる：まん中の位置と、回ごとの食い違い（絵の高さに対する割合）
+  var out = {}, spread = {};
+  KP.forEach(function(k){
+    var pts = runs.map(function(r){ return r[k[0]]; }).filter(Boolean); if(!pts.length || pts.length * 2 < runs.length) return;
+    var med = function(ix){ var a = pts.map(function(q){ return q[ix]; }).sort(function(x, y){ return x - y; }), m = a.length >> 1; return a.length % 2 ? a[m] : (a[m-1] + a[m]) / 2; };
+    var c = [med(0), med(1)], ds = pts.map(function(q){ return Math.hypot((q[0]-c[0]) * (kpAspect || 1), q[1]-c[1]); }).sort(function(x, y){ return x - y; });
+    out[k[0]] = c; spread[k[0]] = {d:ds[ds.length >> 1], max:ds[ds.length-1], n:pts.length};
+  });
+  return {joints:out, spread:spread};
+}
+var kpAspect = 1;
 function kpDecode(img, srcImg){
   var W = img.naturalWidth, H = img.naturalHeight, n = W*H, c = document.createElement("canvas"); c.width = W; c.height = H;
   var g = c.getContext("2d", {willReadFrequently:true}); g.drawImage(img, 0, 0);
@@ -2115,7 +2135,8 @@ function kpDraw(){
     var li = document.createElement("li"), b = document.createElement("button"); b.type = "button"; b.className = "mini";
     b.style.cssText = "width:100%;text-align:left;display:flex;gap:6px;align-items:center;" + (k[0] === kpSel ? "outline:2px solid #2440d8;" : "");
     var chip = document.createElement("span"); chip.style.cssText = "flex:none;width:12px;height:12px;border-radius:50%;border:1px solid #111;background:rgb(" + k[3].join(",") + ")";
-    b.append(chip, (idx+1) + " " + k[1] + (j[k[0]] ? "" : "（なし）"));
+    var sp = kpSpread && kpSpread[k[0]];
+    b.append(chip, (idx+1) + " " + k[1] + (j[k[0]] ? "" : "（なし）") + (j[k[0]] && sp ? (sp.max > 0.03 ? " ⚠ばらつき" + (sp.max * 100).toFixed(1) + "%" : " ±" + (sp.max * 100).toFixed(1) + "%") : ""));
     b.setAttribute("aria-pressed", k[0] === kpSel ? "true" : "false");
     b.addEventListener("click", function(){ kpSel = kpSel === k[0] ? "" : k[0]; kpDraw(); });
     li.append(b); ul.append(li);
@@ -2146,17 +2167,27 @@ function kpRun(auto){
   kpCtrl = new AbortController(); $("kpGo").disabled = true; $("kpCancel").hidden = false;
   var tick = function(){ st.textContent = "点を打たせています… " + Math.round((Date.now()-t0)/1000) + "秒（この画面を開いたままにしてください）"; if(auto) $("status").textContent = "2/3 関節の点を打たせています… " + Math.round((Date.now()-t0)/1000) + "秒（レイヤー分けは終わりました。この画面を開いたままにしてください）"; }; tick(); tm = setInterval(tick, 1000);
   var getPrep = file ? prepare(file, "1K") : blobToB64(source.blob).then(function(b64){ return {b64:b64, blob:source.blob, ratio:source.ratio}; });
-  getPrep.then(function(p){ prep = p; return callImages(key, p, kpPrompt(), "1K", kpCtrl.signal, {levels:[$("kpThink").value || "MEDIUM", null]}); })
-  .then(function(imgs){
-    if(kpRawUrl) URL.revokeObjectURL(kpRawUrl); kpRawUrl = URL.createObjectURL(imgs[0]); $("kpRaw").src = kpRawUrl; $("kpRawBox").hidden = false;
-    return Promise.all([loadImage(imgs[0]), loadImage(prep.blob)]).then(function(o){ var out = kpDecode(o[0].img, o[1].img); URL.revokeObjectURL(o[0].url); URL.revokeObjectURL(o[1].url); return out; });
+  var nRuns = Math.max(1, Math.min(5, +$("kpRuns").value || 1)), okRuns = 0;
+  getPrep.then(function(p){ prep = p;
+    var one = function(){ return callImages(key, p, kpPrompt(), "1K", kpCtrl.signal, {levels:[$("kpThink").value || "MEDIUM", null]}).then(function(imgs){ return imgs[0]; }, function(e){ if(nRuns === 1 || (e && e.name === "AbortError")) throw e; return null; }); };
+    var jobs = []; for(var q=0;q<nRuns;q++) jobs.push(one()); return Promise.all(jobs); })
+  .then(function(blobs){
+    blobs = blobs.filter(Boolean); if(!blobs.length) throw new Error("点の絵が1枚も返ってきませんでした。もう一度試してください。");
+    if(kpRawUrl) URL.revokeObjectURL(kpRawUrl); kpRawUrl = URL.createObjectURL(blobs[0]); $("kpRaw").src = kpRawUrl; $("kpRawBox").hidden = false;
+    return loadImage(prep.blob).then(function(so){
+      kpAspect = so.img.naturalWidth / so.img.naturalHeight;
+      return Promise.all(blobs.map(function(bl){ return loadImage(bl).then(function(o){ var out = kpDecode(o.img, so.img); URL.revokeObjectURL(o.url); return out; }); }))
+        .then(function(runs){ URL.revokeObjectURL(so.url); runs = runs.filter(function(r){ return Object.keys(r).length > 0; }); okRuns = runs.length;
+          if(runs.length <= 1){ kpSpread = null; return runs[0] || {}; }
+          var mg = kpMerge(runs); kpSpread = mg.spread; return mg.joints; });
+    });
   }).then(function(out){
     var nfound = Object.keys(out).length;
     if(!nfound) throw new Error("返ってきた絵から点を読み取れませんでした。「Nano Bananaが返した点の絵を見る」で、元の絵の上に白い輪つきの色の丸が打たれているか確かめてください。");
     joints = out; kpSel = "";
     return kpSetSource(prep.blob).then(function(){
       kpDraw(); saveProject();
-      st.textContent = KP.length + "点のうち" + nfound + "点を読み取りました（" + Math.round((Date.now()-t0)/1000) + "秒）。" + (nfound < KP.length ? "「（なし）」の点は、絵の外にあるか、読み取れなかったものです。" : "") + (kpNote ? " " + kpNote : ""); kpOk = true;
+      st.textContent = KP.length + "点のうち" + nfound + "点を読み取りました（" + Math.round((Date.now()-t0)/1000) + "秒）。" + (nfound < KP.length ? "「（なし）」の点は、絵の外にあるか、読み取れなかったものです。" : "") + (okRuns > 1 ? " " + okRuns + "回ぶんのまん中の位置です。" + (function(){ var w = KP.filter(function(k){ return kpSpread && kpSpread[k[0]] && kpSpread[k[0]].max > 0.03; }).map(function(k){ return k[1]; }); return w.length ? "回ごとの食い違いが大きい点：" + w.join("、") + "。" : "どの点も、回ごとの食い違いは小さめでした。"; })() : "") + (kpNote ? " " + kpNote : ""); kpOk = true;
     });
   }).catch(function(e){
     st.textContent = "";
@@ -2180,10 +2211,12 @@ function kpRun(auto){
   $("kpPrompt").addEventListener("change", function(){ var v = $("kpPrompt").value; store.set("ls.kpPrompt2", v.trim() && v.trim() !== kpDefaultPrompt() ? v : ""); });
   $("kpPromptReset").addEventListener("click", function(){ $("kpPrompt").value = kpDefaultPrompt(); store.set("ls.kpPrompt2", ""); });
   if(/^(MINIMAL|MEDIUM|HIGH)$/.test(store.get("ls.kpThink") || "")) $("kpThink").value = store.get("ls.kpThink");
+  if(/^[135]$/.test(store.get("ls.kpRuns") || "")) $("kpRuns").value = store.get("ls.kpRuns");
+  $("kpRuns").addEventListener("change", function(){ store.set("ls.kpRuns", $("kpRuns").value); });
   $("kpThink").addEventListener("change", function(){ store.set("ls.kpThink", $("kpThink").value); });
   $("kpGo").addEventListener("click", kpRun);
   $("kpCancel").addEventListener("click", function(){ if(kpCtrl) kpCtrl.abort(); });
-  $("kpClear").addEventListener("click", function(){ joints = null; kpSel = ""; kpSetSource(null).then(function(){ kpDraw(); $("kpRawBox").hidden = true; $("kpStatus").textContent = ""; $("kpCost").hidden = true; saveProject(); }); });
+  $("kpClear").addEventListener("click", function(){ joints = null; kpSel = ""; kpSpread = null; kpSetSource(null).then(function(){ kpDraw(); $("kpRawBox").hidden = true; $("kpStatus").textContent = ""; $("kpCost").hidden = true; saveProject(); }); });
   window.__kp = {decode:function(a, b){ var o = kpDecode(a, b); return [o, kpNote]; }, get:function(){ return joints; }, prompt:kpPrompt};
 })();
 // ───────── メッシュ：レイヤーの輪郭に沿った三角形の網 ＋ 関節の点から作った骨 ＋ 頂点ごとの重み
