@@ -281,7 +281,7 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
       <div class="slider"><label for="meshBoneSel">骨を手で曲げる</label><select id="meshBoneSel"></select></div>
       <div class="slider"><label for="meshBoneAng">曲げる角度</label><input id="meshBoneAng" type="range" min="-80" max="80" value="0"></div>
       <div class="row"><button type="button" class="pill" id="meshBoneReset">曲げたのを全部戻す</button></div>
-      <p class="hint">「さわって動かす」を入れておくと、上の絵を指でつまんで引っ張れます。離すと、ぷるんと戻ります。軽くタップすると、ぷにっとへこみます。頭・胸まわりの骨格・腕や脚の骨に近い所は硬いので動かず、胸・ほお・おなか・髪の先・骨から離れた服（すそや袖）がよく動きます。髪と腕はその1枚だけ、顔のパーツどうし・体と服どうしは一緒に動きます。やわらかい所の上ではページが動かないので、送るときは背景か絵の外をなぞってください。網の線と骨は、絵の右上の「網を表示」でも出し入れできます。</p>
+      <p class="hint">「さわって動かす」を入れておくと、上の絵を指でつまんで引っ張れます。離すと、ぷるんと戻ります。軽くタップすると、ぷにっとへこみます。頭・胸まわりの骨格・腕・ひざから下は硬いので動かず、胸・ほお・おなかと腰まわり・髪の先・骨から離れた服（すそや袖）がよく動きます。髪と腕はその1枚だけ、顔のパーツどうし・体と服どうしは一緒に動きます。やわらかい所の上ではページが動かないので、送るときは背景か絵の外をなぞってください。網の線と骨は、絵の右上の「網を表示」でも出し入れできます。</p>
       <p class="hint">骨を選んで角度を動かすと、ひじ・ひざ・首・腰が曲がったときに絵がどうつながるかを確かめられます（体の「右・左」はキャラクター自身から見た向き）。網の線の色はレイヤーごとに変えてあります。下の一覧でレイヤーの名前を押すと、その1枚の網だけを表示します（もう一度押すと全部に戻ります）。</p>
       <ul id="meshList" style="list-style:none;margin:0;padding:0;font-size:.8rem;display:grid;grid-template-columns:1fr 1fr;gap:2px 10px"></ul>
       <div class="row"><a class="pill" id="meshJson" download="メッシュ.json" style="border:1px solid var(--line);color:var(--ink);text-decoration:none">メッシュをJSONで保存</a></div>
@@ -2403,10 +2403,14 @@ function softAt(p, sk, r){
   for(c=0;c<sk.cheek.length;c++){ var w = 0.8 * (1 - sstep(0.35, 1, Math.hypot(p[0]-sk.cheek[c][0], p[1]-sk.cheek[c][1]) / sk.cheekR)); if(w > ck) ck = w; }
   if(r.g === 2) return ck;                                                          // 顔のパーツ：ほおだけ
   var s = sstep(0.95, 1.5, Math.hypot(p[0]-sk.hc[0], p[1]-sk.hc[1]) / sk.Rh);          // 頭の中は硬い
-  function hard(name, rad, lo){ var i = sk.idx[name]; if(i == null) return; var v = lo + (1 - lo) * sstep(0.6, 1.5, segInfo(p, sk.bones[i].a, sk.bones[i].b)[0] / rad); if(v < s) s = v; }
-  hard("chest", sk.sw * 0.42, 0.08); hard("spine2", sk.sw * 0.36, 0.55); hard("spine1", sk.sw * 0.36, 0.55);
+  // kind 1＝胸郭：アンダーバストより下へは硬さを広げない / kind 2＝もも：股関節のそばはやわらかく、ひざへ向かって硬くなる
+  function hard(name, rad, lo, kind){ var i = sk.idx[name]; if(i == null) return; var si = segInfo(p, sk.bones[i].a, sk.bones[i].b), d = si[0] / rad;
+    if(kind === 1) d *= 1 + 2.2 * sstep(0, 0.12, -si[1]);
+    if(kind === 2) lo += (0.9 - lo) * (1 - sstep(0.05, 0.6, si[1]));
+    var v = lo + (1 - lo) * sstep(0.6, 1.5, d); if(v < s) s = v; }
+  hard("chest", sk.sw * 0.42, 0.08, 1); hard("spine2", sk.sw * 0.3, 0.8); hard("spine1", sk.sw * 0.3, 0.9);      // 腰まわり（おなか・腰・おしり）はやわらかい
   ["armR1","armR2","armL1","armL2"].forEach(function(nm){ hard(nm, sk.sw * 0.11, 0.15); });
-  ["legR1","legR2","legL1","legL2"].forEach(function(nm){ hard(nm, sk.sw * 0.17, 0.2); });
+  ["legR1","legL1"].forEach(function(nm){ hard(nm, sk.sw * 0.17, 0.4, 2); }); ["legR2","legL2"].forEach(function(nm){ hard(nm, sk.sw * 0.15, 0.2); });
   return Math.max(s, ck, sk.bust.length ? bustWeight(p, sk) : 0);
 }
 function segInfo(p, a, b){                     // 点と線分：[いちばん近い距離, 線分上の位置（はみ出しも含む、0〜1が線分の中）]
