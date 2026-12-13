@@ -81,7 +81,7 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
 <main>
   <header>
     <h1>レイヤー分解スタジオ</h1>
-    <p class="lead">1枚の絵をパーツごとのレイヤーと深度マップに分け、呼吸・首や体の向き・髪の揺れ・まばたきを付けて動かします。<a href="./">画像生成パネルはこちら</a></p>
+    <p class="lead">レイヤー分けのお試し版です。1枚の絵をパーツごとのレイヤーに切り分けて、そのまま動かして確かめられます。<a href="./">画像生成パネルはこちら</a></p>
   </header>
 
   <div class="stage" id="stage">
@@ -210,6 +210,12 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
   <section class="card" aria-label="レイヤー">
     <div class="row"><h2>レイヤー（下が手前）</h2><span class="name" id="layerCount" style="margin-left:auto"></span></div>
     <p class="hint">役割を変えると動き方が変わります。重なりがおかしいときは「奥へ」「手前へ」で並べ替えてください。</p>
+    <details id="segBox" hidden>
+      <summary>Nano Bananaが返した色分けの絵を見る</summary>
+      <p class="hint">この色のかたまりどおりに、元の絵を切り抜いています。分かれ方がおかしいときは、まずここを見てください。</p>
+      <img id="segImg" alt="パーツごとに色分けされた絵" style="display:block;max-width:100%;border-radius:10px;border:1px solid var(--line)">
+      <div class="row"><a class="pill" id="segSave" download="色分け.png" style="border:1px solid var(--line);color:var(--ink);text-decoration:none">色分けの絵を保存</a></div>
+    </details>
     <ul class="layers" id="layers"></ul>
     <div class="row">
       <label class="pill" style="border:1px solid var(--line);cursor:pointer;color:var(--ink)" for="addFile">レイヤー画像を足す</label>
@@ -899,7 +905,7 @@ function refresh(keepList){ buildRig(); if(!keepList) renderList(); updateTag();
 function updateTag(){
   var has = !!rig;
   cv.hidden = !has; $("stageEmpty").hidden = has; $("stageTag").hidden = !has; if(!has) setBoneMode(false);
-  $("boneBtn").disabled = !has; $("mkAuto").hidden = !has; $("mkClosed").hidden = !has; $("clearAll").hidden = !has;
+  $("boneBtn").disabled = !has; $("mkAuto").hidden = !has; $("mkClosed").hidden = !has || LAYER_ONLY; $("clearAll").hidden = !has;
   $("stageTag").textContent = "あなたの絵" + (rig && rig.depth ? "・深度マップ使用中" : "");
 }
 function renderList(){
@@ -930,7 +936,7 @@ function renderList(){
     if((rr.g === 1 || rr.g === 2) && !L.auto && !rr.closed && !rr.closedMouth){
       var fx = sdOn()
         ? mini(L.completed ? "もう一度PCで補う（無料）" : "隠れた所をPCで補う（無料）", function(){ completeLocal(L, fx); })
-        : fillMode() === "st" ? null
+        : (fillMode() === "st" || LAYER_ONLY) ? null
         : mini(L.completed ? "もう一度AIで補う（1枚ぶん）" : "隠れた所をAIで補う（1枚ぶん）", function(){ completeLayer(L, fx); });
       if(fx) row.append(fx);
     }
@@ -1382,7 +1388,15 @@ function completeLayer(L, btn){
 // ---- 自分のPC（Stable Diffusion WebUI）のGPUで、隠れた部分を描き足す ----
 var SD_NEG = "face, eyes, mouth, 1girl, 1boy, nsfw, nude, background, scenery, text, watermark, signature, lowres, blurry, jpeg artifacts, realistic, 3d";
 var sdCnModel = "", sdCkpt = "", sdBusy = false, sdStop = false, sdSampler = "Euler a";
-function fillMode(){ return $("fill").value; }
+var LAYER_ONLY = true;                        // お試し版：レイヤー分けだけ。深度・閉じ目のAI・隠れた所の描き足しは出さない
+var segUrl = "";
+function showSeg(blob){
+  if(segUrl) URL.revokeObjectURL(segUrl);
+  segUrl = blob ? URL.createObjectURL(blob) : "";
+  $("segBox").hidden = !blob; if(!blob){ $("segBox").open = false; $("segImg").removeAttribute("src"); return; }
+  $("segImg").src = segUrl; $("segSave").href = segUrl;
+}
+function fillMode(){ return LAYER_ONLY ? "none" : $("fill").value; }
 function sdOn(){ return fillMode() === "sd"; }
 function sdBase(){ return ($("sdUrl").value.trim() || "http://127.0.0.1:7860").replace(/\/+$/, ""); }
 function sdLocalOnly(){                       // 絵をこのPCの外へ出さないため、送り先はこのPC自身に限る
@@ -1633,6 +1647,7 @@ function completeAllLocal(){
   $("fill").addEventListener("change", function(){ store.set("ls.fill", fillMode()); show(); renderList(); if(sdOn()){ clearFail(); sdCheck(); } });
   (function(){
     var saved = store.get("ls.fill"), local = /^https?:$/.test(location.protocol) && /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
+    if(LAYER_ONLY){ $("fill").value = "none"; show(); document.querySelector('section[aria-label="隠れた所の描き方"]').style.display = "none"; return; }
     function pick(){ $("fill").value = saved && (saved !== "st" || stOk) ? saved : stOk ? "st" : "none"; if(!$("fill").value) $("fill").value = "none"; show(); renderList(); }
     if(!local){ pick(); return; }
     fetch("/api/health").then(function(r){ return r.ok ? r.json() : null; }).then(function(j){ stOk = !!(j && j.seethrough); pick(); }, function(){ pick(); });
@@ -1776,7 +1791,7 @@ function runSeg(){
   if(!file){ fail("分けたい絵を選んでください。"); $("file").focus(); return; }
   if(bad){ fail(bad); $("plan").focus(); return; }
   if($("remember").checked) store.set("ls.key", key);
-  var sizeKey = $("size").value, wantDepth = $("wantDepth").checked, wantClosed = $("wantClosed").checked, t0 = Date.now(), prep, notes = [], dres, cres, filled = 0;
+  var sizeKey = $("size").value, wantDepth = $("wantDepth").checked, wantClosed = $("wantClosed").checked, t0 = Date.now(), prep, notes = [], dres, cres, filled = 0, segShown = null;
   var fm = fillMode(), stRun = null, stNote = "";
   ctrl = new AbortController(); doneCalls = 0; allCalls = 1 + (wantDepth ? 1 : 0) + (wantClosed ? 1 : 0); busy(true);
   function settle(p){ return p.then(function(v){ doneCalls++; return {ok:true, v:v}; }, function(e){ doneCalls++; return {ok:false, e:e}; }); }
@@ -1794,6 +1809,7 @@ function runSeg(){
     if(!res[0].ok) throw res[0].e;
     dres = res[1]; cres = res[2];
     if(dres && !dres.ok) notes.push("深度マップは作れませんでした：" + dres.e.message);
+    segShown = res[0].v[0];
     return buildFromSeg(res[0].v[0], prep.blob, parts);
   }).then(function(items){
     if(items.length < 2) throw new Error("色分けの絵からパーツを読み取れませんでした。もう一度試してください。");
@@ -1801,7 +1817,7 @@ function runSeg(){
   }).then(function(list){
     bonesUser = null; $("sHead").value = 100; source = {blob:prep.blob, ratio:prep.ratio};
     return setDepth(dres && dres.ok ? dres.v[0] : null).then(function(){
-      setLayers(list, prep.crop);
+      setLayers(list, prep.crop); showSeg(segShown);
       if(cres && !cres.ok) notes.push("AIの閉じ目は作れなかったので、自動で合成しました：" + cres.e.message);
       if(!cres || !cres.ok) return;
       return makeClosedPatch(cres.v[0], prep.blob).then(insertClosed).catch(function(e){ notes.push("AIの閉じ目は使えなかったので、自動で合成しました：" + e.message); });
@@ -1915,7 +1931,7 @@ function loadPlan(){
   var p = $("preset").value, custom = store.get(customKey());
   if(p === "custom" && !custom){ p = "fine"; $("preset").value = p; }
   $("plan").value = p === "custom" ? custom : planSet()[p];
-  $("modeHint").textContent = HINTS[$("mode").value].mode; $("planHint").textContent = HINTS[$("mode").value].plan;
+  $("modeHint").textContent = LAYER_ONLY ? "Nano Bananaにパーツごとの色分けの絵を1枚だけ作らせて、その形どおりに元の絵を切り抜きます。見えている部分は元の絵そのままです。ほかのパーツに隠れている部分は、まわりの色を少し伸ばしてあるだけです。" : HINTS[$("mode").value].mode; $("planHint").textContent = HINTS[$("mode").value].plan;
   showPrice();
 }
 (function(){
@@ -1937,6 +1953,7 @@ $("plan").addEventListener("input", function(){
 (function(){ var el = $("size"), v = store.get("ls.size"); if(v){ el.value = v; if(el.value !== v) el.value = "1K"; }
   el.addEventListener("change", function(){ store.set("ls.size", el.value); showPrice(); }); })();
 $("wantDepth").checked = store.get("ls.depth") !== "0";
+if(LAYER_ONLY){ ["wantDepth", "wantClosed"].forEach(function(id){ $(id).checked = false; $(id).closest("label").style.display = "none"; }); document.querySelector('label[for="depthFile"]').style.display = "none"; }
 $("wantDepth").addEventListener("change", function(){ store.set("ls.depth", $("wantDepth").checked ? "1" : "0"); showPrice(); });
 ["sMove","sDepth","sHair","sBreath","sWind","sBust"].forEach(function(id){
   var v = store.get("ls." + id); if(v != null && v !== "" && !isNaN(+v)) $(id).value = v;
@@ -1968,7 +1985,7 @@ $("mkClosed").addEventListener("click", function(){
   }).then(function(){ btn.disabled = false; btn.textContent = "閉じ目をAIに描かせる（1枚ぶん）"; });
 });
 $("cancel").addEventListener("click", function(){ if(ctrl) ctrl.abort(); });
-$("clearAll").addEventListener("click", function(){ clearProject(); clearAll(); $("status").textContent = ""; clearFail(); });
+$("clearAll").addEventListener("click", function(){ clearProject(); clearAll(); showSeg(null); $("status").textContent = ""; clearFail(); });
 $("addFile").addEventListener("change", function(){
   var files = Array.from($("addFile").files); $("addFile").value = "";
   if(!files.length) return;
