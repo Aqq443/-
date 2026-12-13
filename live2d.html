@@ -139,11 +139,11 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
     </div>
     <div id="promptBox" style="display:flex;flex-direction:column;gap:10px">
       <div class="field">
-        <label for="cprompt">1回目のプロンプト（素体を3枚に：脚・頭と胴・腕）</label>
+        <label for="cprompt">1回目のプロンプト（後ろ髪・脚・胴・頭・腕・前髪）</label>
         <textarea id="cprompt" spellcheck="false" style="min-height:200px"></textarea>
-        <label for="cprompt2">2回目のプロンプト（背景・後ろ髪・ズボンやスカート・シャツや上着・袖・前髪）</label>
+        <label for="cprompt2">2回目のプロンプト（背景・ズボンやスカート・シャツや上着・袖）</label>
         <textarea id="cprompt2" spellcheck="false" style="min-height:200px"></textarea>
-        <p class="hint">Nano Bananaが1回で返せるレイヤーは3〜6枚なので、2回に分けて頼みます（同時に送るので、待ち時間はほぼ1回ぶんです）。素体・腕・脚は、つなぎ目と肌の色がそろうように同じ1回で頼みます（服の下の、はだかの体です）。服は中身のない服だけで、袖はシャツや上着とは別のレイヤー、靴下や靴はズボンやスカートと同じレイヤーです。重ねる順番は奥から、背景 → 後ろ髪 → 脚 → 素体 → ズボンやスカート → シャツや上着 → 腕 → 袖 → 前髪。2回目を空にすると、1回目だけを送って、返ってきた順のまま重ねます。書き換えた内容は、この端末のブラウザに保存されます。</p>
+        <p class="hint">Nano Bananaが1回で返せるレイヤーは3〜6枚なので、2回に分けて頼みます（同時に送るので、待ち時間はほぼ1回ぶんです）。1回目は髪と素体です。素体は服の下のはだかの体で、頭（顔）・胴・腕・脚に分けます。つなぎ目と肌の色がそろうように、同じ1回で頼みます。2回目は背景と服です。服は中身のない服だけで、袖はシャツや上着とは別のレイヤー、靴下や靴はズボンやスカートと同じレイヤーです。重ねる順番は奥から、背景 → 後ろ髪 → 脚 → 胴 → ズボンやスカート → シャツや上着 → 頭 → 腕 → 袖 → 前髪。2回目を空にすると、1回目だけを送って、返ってきた順のまま重ねます。書き換えた内容は、この端末のブラウザに保存されます。</p>
         <div class="row"><button type="button" class="pill" id="cpReset">2つとも最初のプロンプトに戻す</button></div>
       </div>
       <div class="field">
@@ -1077,8 +1077,8 @@ function showPrice(){
   el.textContent = "";
   if(typeof splitMode === "function" && splitMode() === "prompt"){
     var one = PRICE[$("size").value];
-    el.append("1回の目安 "); b = document.createElement("b"); var tw = !!$("cprompt2").value.trim(), nl = tw ? 9 : 3; b.textContent = "約" + Math.round(one * nl * 150) + "円"; el.append(b);
-    el.append("（レイヤー1枚ごとに約" + (one * 150).toFixed(1) + "円で、" + (tw ? "1回目3枚＋2回目6枚" : "3枚") + "返ってきた場合）＋考える分。終わったあとに、今回かかった額の目安を出します。1ドル150円で換算。");
+    el.append("1回の目安 "); b = document.createElement("b"); var tw = !!$("cprompt2").value.trim(), nl = tw ? 10 : 6; b.textContent = "約" + Math.round(one * nl * 150) + "円"; el.append(b);
+    el.append("（レイヤー1枚ごとに約" + (one * 150).toFixed(1) + "円で、" + (tw ? "1回目6枚＋2回目4枚" : "6枚") + "返ってきた場合）＋考える分。終わったあとに、今回かかった額の目安を出します。1ドル150円で換算。");
     return;
   }
   if(isSeg()){
@@ -1872,16 +1872,17 @@ function stAllClick(){
 }
 // ---- 今回かかった額の目安（Googleが返したトークン数 × 公表単価） ----
 var RATE = {input:1.5, text:7.5, image:30};   // USD / 100万トークン（Nano Banana 3・Standard）
-var IMG_TOK = {"1K":1120, "2K":1680};
+var IMG_TOK = {"1K":1120, "2K":1680, "4K":3780, "8K":11340};
 var usageLog = [];
 function showCost(id){
   var el = $(id || "cost"), tin = 0, ttext = 0, tthink = 0, timg = 0, nimg = 0, known = 0;
   usageLog.forEach(function(e){
     nimg += e.n; if(!e.u) return; known++;
-    var u = e.u, cand = u.candidatesTokenCount || 0, img = 0;
-    (u.candidatesTokensDetails || []).forEach(function(d){ if(d && d.modality === "IMAGE") img += d.tokenCount || 0; });
-    if(!img) img = Math.min(cand, e.n * (IMG_TOK[e.size] || 1120));
-    tin += u.promptTokenCount || 0; tthink += u.thoughtsTokenCount || 0; timg += img; ttext += Math.max(0, cand - img);
+    // 画像は、返ってきた枚数 × 1枚あたりの決まったトークン数が必ずかかる。Googleの内訳に画像のぶんが載っていない・少ないときは、枚数から数える
+    var u = e.u, cand = u.candidatesTokenCount || 0, said = 0, expect = e.n * (IMG_TOK[e.size] || 1120);
+    (u.candidatesTokensDetails || u.responseTokensDetails || []).forEach(function(d){ if(d && d.modality === "IMAGE") said += d.tokenCount || 0; });
+    var img = Math.max(said, expect);
+    tin += u.promptTokenCount || 0; tthink += u.thoughtsTokenCount || 0; timg += img; ttext += said ? Math.max(0, cand - said) : (cand >= expect ? cand - expect : cand);
   });
   if(!usageLog.length){ el.hidden = true; return; }
   el.hidden = false; el.textContent = "";
@@ -1891,9 +1892,9 @@ function showCost(id){
   el.append("（$" + usd.toFixed(3) + "）。内訳：画像" + nimg + "枚 $" + ci.toFixed(3) + "／考える分と文章 $" + ct.toFixed(3) + "／入力 $" + cn.toFixed(3) + "。Googleが返したトークン数に公表単価を掛けた計算で、1ドル150円換算です。正確な請求額はGoogleの画面で確かめてください。");
 }
 // ---- プロンプトで描き分ける（Nano Bananaのレイヤー分解に、書いたプロンプトをそのまま送る） ----
-// 2回に分けて頼む（Nano Banana 3が1回で返せるレイヤーは3〜6枚）。1回目：素体を3つに（脚・頭と胴・腕）／2回目：背景・後ろ髪・下の服・上の服・袖・前髪
-var DEFAULT_CPROMPT = "[Task: High-Fidelity Character Layer Decomposition & Complete Occlusion Reconstruction — Part 1 of 2: Base Body, Arms & Legs]\nTarget: From the reference character illustration, reconstruct the character's bare base body and output it as exactly three aligned, independently editable RGBA PNG layers on the exact original canvas: Legs, Base Body, Arms. (The background, the hair and all clothing are produced by a separate request — do NOT output layers for them here, and do NOT output a background layer.)\n\n[Global Architecture & Registration Rules]\n- Canvas & Registration: Maintain 100% identical canvas dimensions, resolution, scale, position, orientation, and perspective as the reference image. Zero shifting, cropping, or distortion.\n- Alpha Transparency: Export every layer as an independent full-canvas RGBA PNG with genuine alpha transparency everywhere outside its own element, clean anti-aliased edges, and zero residual fragments or baked backgrounds.\n- Complete Occlusion Reconstruction: Fully repaint every part of the body that was hidden behind hair, clothing, props or another body part. NEVER leave silhouette-shaped cutouts or blank holes.\n- Visual Fidelity: Keep the original character identity, anatomy, facial expression, pose, perspective, colors, linework, shading, lighting, and illustration style completely unchanged.\n\n[CRITICAL BASE BODY RULES — THE BARE BODY UNDER THE CLOTHES, COMPLETELY BALD]\n- Remove 100% of the hair and all outer clothing, legwear, footwear, gloves and accessories. The body wears only intact base undergarments/innerwear.\n- Reconstruct the skin and anatomy that were hidden, with anatomically accurate shading and clean linework in the original style.\n\n[CRITICAL SEPARATION RULES — THE TORSO, THE ARMS AND THE LEGS ARE THREE SEPARATE LAYERS]\n- The torso with the head, the two arms, and the two legs must be separate, independently movable layers. NEVER output an arm or a leg fused to the torso layer.\n- Cut at the shoulder joints and at the hip joints. Keep skin tone, shading and line weight identical across the three layers so that they join seamlessly when stacked.\n- Joint Overlap: Extend the root of each arm and each leg slightly past its joint as a rounded cap (shoulder ball, top of the thigh), so no gap opens when the limb rotates.\n- The Base Body layer ends in clean, closed, rounded shoulder and hip shapes: no arm or leg stumps, and no arm-shaped or leg-shaped holes. Fully reconstruct the sides of the chest, the waist and the hips where the arms or hands used to cover them.\n- \"Right\" and \"Left\" always mean the character's own right and left.\n- If a limb is completely outside the canvas, leave it out. If the canvas edge crops it, output only the part inside the canvas.\n\n[Ordered Layer Stack Specifications (Bottom to Top)]\n\nLayer 0: [Legs — Both Complete Bare Legs]\n- Both legs, each complete from the hip joint to the toes, as bare skin: no stockings, socks, shoes, skirt or trousers.\n- The two legs stay separate from each other wherever they are separate in the illustration.\n\nLayer 1: [Base Body — Torso & Completely Bald Head, NO Arms, NO Legs (Hairless Base Asset)]\n- Head, neck and torso only (down to the hips), appropriately clothed in intact base undergarments/innerwear.\n- STRICTLY BALD HEAD (SKINHEAD): Remove 100% of scalp hair (bangs, crown, sides, nape, hairline). Fully reconstruct the bare skull, forehead, temples, crown, ears, and nape with smooth, anatomically accurate skin shading and clean linework.\n- Preserve eyebrows, eyelashes, eyes, facial expression, and ears unchanged.\n\nLayer 2: [Arms — Both Complete Bare Arms]\n- Both arms, each complete from the shoulder joint to the fingertips, as bare skin: no sleeves, gloves or bracelets, and nothing held in the hands (reconstruct the fingers).\n- The two arms stay separate from each other and from the torso.\n\n[Layer Labels]\n- Output the three layers in the order above. Immediately before each layer image, write one short line with exactly its name: \"Legs\", \"Base Body\", \"Arms\".\n\n[Final Verification]\n- Inspect the Legs layer: Confirm two complete bare legs, fully painted up to the hip caps.\n- Inspect the Base Body layer: Confirm the head is completely bald with zero leftover hair pixels, and that the layer has no arms, no legs and no outer clothing, with closed shoulder and hip shapes.\n- Inspect the Arms layer: Confirm two complete bare arms with complete hands, and nothing of the torso.\n- Confirm the three layers join seamlessly at the shoulders and hips when stacked.\n- Verify that every layer is pixel-aligned with the reference: nothing shifted, scaled or cropped.";
-var DEFAULT_CPROMPT2 = "[Task: High-Fidelity Character Layer Decomposition & Complete Occlusion Reconstruction — Part 2 of 2: Background, Hair & Clothing]\nTarget: Decompose the reference character illustration into exactly six aligned, independently editable RGBA PNG layers on the exact original canvas: Background, Back Hair, Bottom Garment, Top Garment, Sleeves, Front Hair. (The character's bare body, arms and legs are produced by a separate request — do NOT output layers for them here.)\n\n[Global Architecture & Registration Rules]\n- Canvas & Registration: Maintain 100% identical canvas dimensions, resolution, scale, position, orientation, and perspective as the reference image. Zero shifting, cropping, or distortion.\n- Alpha Transparency: Export every component as an independent RGBA PNG with genuine alpha transparency, clean anti-aliased edges, and zero residual fragments or baked backgrounds.\n- Strict Solid Occlusion Filling: Fill 100% of all areas previously blocked by the face, head, ears, neck, body, and clothing. NEVER leave silhouette-shaped cutouts or blank holes where the face, ears, or body used to be. Only preserve tiny natural gaps between loose hair tips or outer garment contours.\n- Visual Fidelity: Keep the original character identity, anatomy, facial expression, pose, perspective, colors, linework, shading, lighting, and illustration style completely unchanged.\n\n[CRITICAL HAIR DECOMPOSITION RULES — NO FACE-SHAPED CUTOUTS]\n- NEVER merge front hair and back hair into a single \"hollow wig\" layer with a blank face-shaped hole in the center.\n- Strictly split hair along the depth axis (behind the head vs. in front of the face) into completely separate, mutually exclusive layers:\n  1. The Back Hair layer MUST be a solid, completely filled, unbroken mass of hair covering the entire area behind the head, face, ears, neck, and shoulders—with ZERO blank cutout in the shape of the face or ears.\n  2. The Front/Side Hair layer MUST contain ONLY the bangs, top parting, and face-framing side strands in front of the head—with ZERO back hair extending behind the neck or body.\n  3. Neither hair layer contains any skin, face or scalp.\n\n[CRITICAL CLOTHING RULES — EMPTY GARMENTS, SLEEVES SEPARATE FROM THE TORSO GARMENT]\n- The clothing layers contain ONLY the garments: no skin, no body, no hair. Where bare skin was visible (neckline, hands, the gap between a hem and a sock), leave it transparent.\n- Fully reconstruct every garment part that was hidden behind arms, hands, hair, props or another garment. No arm-shaped or hand-shaped holes.\n- Sleeves are a separate layer: cut the top garment at the armholes / shoulder seams. The Top Garment layer has NO sleeves.\n- Extend the top of each sleeve slightly past the shoulder seam as a rounded cap, so no gap opens when the arm rotates.\n\n[Ordered Layer Stack Specifications (Bottom to Top)]\n\nLayer 0: [Clean Background]\n- Remove the character, shadows, and accessories completely; seamlessly inpaint 100% of the revealed background.\n\nLayer 1: [Back Hair ONLY — Solid, Hole-Free Rear Hair Mass]\n- Include ONLY the hair situated behind the head, ears, neck, shoulders, and torso.\n- CRITICAL INPAINTING: Completely paint over and fill in the entire central area where the face, head, ears, and neck used to be. Render this hidden interior region as continuous, naturally shaded inner back hair (darker interior hair strands flowing smoothly down from the crown behind the head into the lower back hair).\n- ZERO face-shaped cutout, ZERO ear-shaped notch, ZERO hollow silhouette hole in the center.\n- Exclude all front bangs, front parting highlights, and front face-framing strands from this layer.\n\nLayer 2: [Bottom Garment & Footwear — Skirt, Shorts or Trousers, with Legwear and Shoes]\n- The complete lower garment, together with the legwear and footwear (stockings, socks, boots, shoes).\n- If the character wears a one-piece dress, the dress belongs to the Top Garment layer and this layer holds only the legwear and footwear.\n\nLayer 3: [Top Garment — Shirt, Jacket or Dress Body, WITHOUT Sleeves]\n- All clothing worn on the torso (shirt, blouse, jacket body, vest, dress, cape, collar, tie, scarf), cut at the armholes: NO sleeves.\n\nLayer 4: [Sleeves & Armwear]\n- Both sleeves, each complete from the shoulder seam to the cuff, together with gloves, bracelets, arm covers and anything held in the hands.\n- The two sleeves stay separate from each other and from the torso garment.\n- If the outfit is sleeveless and there is no armwear and nothing held, skip this layer.\n\nLayer 5: [Front, Top, & Side Hair ONLY — No Back Hair]\n- Isolate ONLY the hair overlapping the front and top of the skull/face: bangs, top crown parting, side locks, face-framing strands, and ahoge.\n- Strictly EXCLUDE all long back hair falling behind the neck, shoulders, and back (those belong exclusively to Layer 1).\n- Ensure clean outer and inner edges so it overlays seamlessly onto the bald head and Layer 1 (solid back hair).\n- Headwear and hair accessories stay with the hair layer they are attached to.\n\n[Layer Labels]\n- Output the layers in the order above (if the top garment is tucked under the bottom garment, output Top Garment before Bottom Garment). Immediately before each layer image, write one short line with exactly its name: \"Background\", \"Back Hair\", \"Bottom Garment\", \"Top Garment\", \"Sleeves\", \"Front Hair\".\n\n[Final Verification]\n- Inspect Layer 1 (Back Hair): Confirm it forms a single, continuous, hole-free backdrop of hair with NO white/transparent face silhouette in the middle.\n- Inspect the Bottom Garment and Top Garment layers: Confirm complete, empty garments with no skin, no sleeves on the Top Garment, and no arm-shaped holes.\n- Inspect the Sleeves layer: Confirm two complete sleeves with the armwear, and nothing of the torso garment.\n- Inspect the Front Hair layer: Confirm only front/top/side hair is present with no rear hair attached.\n- Verify that every layer is pixel-aligned with the reference: nothing shifted, scaled or cropped.";
+// 2回に分けて頼む（Nano Banana 3が1回で返せるレイヤーは3〜6枚）。1回目：後ろ髪・脚・胴・頭（顔）・腕・前髪／2回目：背景・下の服・上の服・袖
+var DEFAULT_CPROMPT = "[Task: High-Fidelity Character Layer Decomposition & Complete Occlusion Reconstruction — Part 1 of 2: Hair & Base Body Parts]\nTarget: From the reference character illustration, output exactly six aligned, independently editable RGBA PNG layers on the exact original canvas: Back Hair, Legs, Torso, Head, Arms, Front Hair — the two hair layers, and the character's bare base body split into four parts. (The background and all clothing are produced by a separate request — do NOT output layers for them here, and do NOT output a background layer.)\n\n[Global Architecture & Registration Rules]\n- Canvas & Registration: Maintain 100% identical canvas dimensions, resolution, scale, position, orientation, and perspective as the reference image. Zero shifting, cropping, or distortion.\n- Alpha Transparency: Export every layer as an independent full-canvas RGBA PNG with genuine alpha transparency everywhere outside its own element, clean anti-aliased edges, and zero residual fragments or baked backgrounds.\n- Strict Solid Occlusion Filling: Fill 100% of all areas previously blocked by the face, head, ears, neck, body, and clothing. NEVER leave silhouette-shaped cutouts or blank holes where the face, ears, or body used to be. Only preserve tiny natural gaps between loose hair tips or outer garment contours.\n- Visual Fidelity: Keep the original character identity, anatomy, facial expression, pose, perspective, colors, linework, shading, lighting, and illustration style completely unchanged.\n\n[CRITICAL HAIR DECOMPOSITION RULES — NO FACE-SHAPED CUTOUTS]\n- NEVER merge front hair and back hair into a single \"hollow wig\" layer with a blank face-shaped hole in the center.\n- Strictly split hair along the depth axis (behind the head vs. in front of the face) into completely separate, mutually exclusive layers:\n  1. The Back Hair layer MUST be a solid, completely filled, unbroken mass of hair covering the entire area behind the head, face, ears, neck, and shoulders—with ZERO blank cutout in the shape of the face or ears.\n  2. The Front/Side Hair layer MUST contain ONLY the bangs, top parting, and face-framing side strands in front of the head—with ZERO back hair extending behind the neck or body.\n  3. The Head layer MUST have a completely bald head (skinhead) with zero scalp hair remaining.\n\n[CRITICAL BASE BODY RULES — THE BARE BODY UNDER THE CLOTHES, COMPLETELY BALD]\n- For the Legs, Torso, Head and Arms layers, remove 100% of the hair and all outer clothing, legwear, footwear, gloves and accessories. The body wears only intact base undergarments/innerwear.\n- Reconstruct the skin and anatomy that were hidden behind hair, clothing, props or another body part, with anatomically accurate shading and clean linework in the original style.\n\n[CRITICAL SEPARATION RULES — HEAD, TORSO, ARMS AND LEGS ARE FOUR SEPARATE LAYERS]\n- The head, the torso, the two arms, and the two legs must be separate, independently movable layers. NEVER output the head, an arm or a leg fused to the torso layer.\n- Head vs. Torso: The Head layer is the complete bald head with the face and the ears, down to the chin and jawline, with NO neck. The neck belongs to the Torso layer: paint the neck completely, continuing upward behind the jaw into the head area, so no gap opens when the head tilts or turns.\n- Arms and legs: Cut at the shoulder joints and at the hip joints. Extend the root of each arm and each leg slightly past its joint as a rounded cap (shoulder ball, top of the thigh), so no gap opens when the limb rotates.\n- The Torso layer ends in clean, closed, rounded shoulder and hip shapes: no arm or leg stumps, and no arm-shaped or leg-shaped holes. Fully reconstruct the sides of the chest, the waist and the hips where the arms or hands used to cover them.\n- Keep skin tone, shading and line weight identical across the four body layers so that they join seamlessly when stacked.\n- \"Right\" and \"Left\" always mean the character's own right and left.\n- If a limb is completely outside the canvas, leave it out. If the canvas edge crops it, output only the part inside the canvas.\n\n[Ordered Layer Stack Specifications (Bottom to Top)]\n\nLayer 0: [Back Hair ONLY — Solid, Hole-Free Rear Hair Mass]\n- Include ONLY the hair situated behind the head, ears, neck, shoulders, and torso.\n- CRITICAL INPAINTING: Completely paint over and fill in the entire central area where the face, head, ears, and neck used to be. Render this hidden interior region as continuous, naturally shaded inner back hair (darker interior hair strands flowing smoothly down from the crown behind the head into the lower back hair).\n- ZERO face-shaped cutout, ZERO ear-shaped notch, ZERO hollow silhouette hole in the center.\n- Exclude all front bangs, front parting highlights, and front face-framing strands from this layer.\n\nLayer 1: [Legs — Both Complete Bare Legs]\n- Both legs, each complete from the hip joint to the toes, as bare skin: no stockings, socks, shoes, skirt or trousers.\n- The two legs stay separate from each other wherever they are separate in the illustration.\n\nLayer 2: [Torso — Neck & Torso, NO Head, NO Arms, NO Legs]\n- The neck and the torso only (down to the hips), appropriately clothed in intact base undergarments/innerwear.\n\nLayer 3: [Head — Completely Bald Head with the Face (Hairless Base Asset)]\n- The head only: face, ears and bare skull, down to the chin and jawline.\n- STRICTLY BALD HEAD (SKINHEAD): Remove 100% of scalp hair (bangs, crown, sides, nape, hairline). Fully reconstruct the bare skull, forehead, temples, crown, ears, and nape with smooth, anatomically accurate skin shading and clean linework.\n- Preserve eyebrows, eyelashes, eyes, facial expression, and ears unchanged.\n\nLayer 4: [Arms — Both Complete Bare Arms]\n- Both arms, each complete from the shoulder joint to the fingertips, as bare skin: no sleeves, gloves or bracelets, and nothing held in the hands (reconstruct the fingers).\n- The two arms stay separate from each other and from the torso.\n\nLayer 5: [Front, Top, & Side Hair ONLY — No Back Hair]\n- Isolate ONLY the hair overlapping the front and top of the skull/face: bangs, top crown parting, side locks, face-framing strands, and ahoge.\n- Strictly EXCLUDE all long back hair falling behind the neck, shoulders, and back (those belong exclusively to the Back Hair layer).\n- Ensure clean outer and inner edges so it overlays seamlessly onto the bald Head layer and the solid Back Hair layer.\n- Headwear and hair accessories stay with the hair layer they are attached to.\n\n[Layer Labels]\n- Output the six layers in the order above. Immediately before each layer image, write one short line with exactly its name: \"Back Hair\", \"Legs\", \"Torso\", \"Head\", \"Arms\", \"Front Hair\".\n\n[Final Verification]\n- Inspect the Back Hair layer: Confirm it forms a single, continuous, hole-free backdrop of hair with NO white/transparent face silhouette in the middle.\n- Inspect the Legs layer: Confirm two complete bare legs, fully painted up to the hip caps.\n- Inspect the Torso layer: Confirm it has a complete neck but no head, no arms, no legs and no outer clothing, with closed shoulder and hip shapes.\n- Inspect the Head layer: Confirm the head is completely bald with zero leftover hair pixels, with the face unchanged and no neck.\n- Inspect the Arms layer: Confirm two complete bare arms with complete hands, and nothing of the torso.\n- Inspect the Front Hair layer: Confirm only front/top/side hair is present with no rear hair attached.\n- Confirm the four body layers join seamlessly at the neck, the shoulders and the hips when stacked.\n- Verify that every layer is pixel-aligned with the reference: nothing shifted, scaled or cropped.";
+var DEFAULT_CPROMPT2 = "[Task: High-Fidelity Character Layer Decomposition & Complete Occlusion Reconstruction — Part 2 of 2: Background & Clothing]\nTarget: Decompose the reference character illustration into exactly four aligned, independently editable RGBA PNG layers on the exact original canvas: Background, Bottom Garment, Top Garment, Sleeves. (The character's hair, head, bare torso, arms and legs are produced by a separate request — do NOT output layers for them here.)\n\n[Global Architecture & Registration Rules]\n- Canvas & Registration: Maintain 100% identical canvas dimensions, resolution, scale, position, orientation, and perspective as the reference image. Zero shifting, cropping, or distortion.\n- Alpha Transparency: Export every component as an independent RGBA PNG with genuine alpha transparency, clean anti-aliased edges, and zero residual fragments or baked backgrounds.\n- Visual Fidelity: Keep the original character identity, anatomy, facial expression, pose, perspective, colors, linework, shading, lighting, and illustration style completely unchanged.\n\n[CRITICAL CLOTHING RULES — EMPTY GARMENTS, SLEEVES SEPARATE FROM THE TORSO GARMENT]\n- The clothing layers contain ONLY the garments: no skin, no body, no hair. Where bare skin was visible (neckline, hands, the gap between a hem and a sock), leave it transparent.\n- Fully reconstruct every garment part that was hidden behind arms, hands, hair, props or another garment. No arm-shaped, hand-shaped or hair-shaped holes.\n- Sleeves are a separate layer: cut the top garment at the armholes / shoulder seams. The Top Garment layer has NO sleeves.\n- Extend the top of each sleeve slightly past the shoulder seam as a rounded cap, so no gap opens when the arm rotates.\n\n[Ordered Layer Stack Specifications (Bottom to Top)]\n\nLayer 0: [Clean Background]\n- Remove the character, shadows, and accessories completely; seamlessly inpaint 100% of the revealed background.\n\nLayer 1: [Bottom Garment & Footwear — Skirt, Shorts or Trousers, with Legwear and Shoes]\n- The complete lower garment, together with the legwear and footwear (stockings, socks, boots, shoes).\n- If the character wears a one-piece dress, the dress belongs to the Top Garment layer and this layer holds only the legwear and footwear.\n\nLayer 2: [Top Garment — Shirt, Jacket or Dress Body, WITHOUT Sleeves]\n- All clothing worn on the torso (shirt, blouse, jacket body, vest, dress, cape, collar, tie, scarf), cut at the armholes: NO sleeves.\n\nLayer 3: [Sleeves & Armwear]\n- Both sleeves, each complete from the shoulder seam to the cuff, together with gloves, bracelets, arm covers and anything held in the hands.\n- The two sleeves stay separate from each other and from the torso garment.\n- If the outfit is sleeveless and there is no armwear and nothing held, skip this layer.\n\n[Layer Labels]\n- Output the layers in the order above (if the top garment is tucked under the bottom garment, output Top Garment before Bottom Garment). Immediately before each layer image, write one short line with exactly its name: \"Background\", \"Bottom Garment\", \"Top Garment\", \"Sleeves\".\n\n[Final Verification]\n- Inspect the Background layer: Confirm the character is completely removed and the revealed background is fully inpainted.\n- Inspect the Bottom Garment and Top Garment layers: Confirm complete, empty garments with no skin, no sleeves on the Top Garment, and no arm-shaped holes.\n- Inspect the Sleeves layer: Confirm two complete sleeves with the armwear, and nothing of the torso garment.\n- Verify that every layer is pixel-aligned with the reference: nothing shifted, scaled or cropped.";
 function splitMode(){ return LAYER_ONLY ? $("split").value : "seg"; }
 function promptName(text, i){
   var lines = String(text || "").split("\n").map(function(x){ return x.replace(/[*#`_>\[\]]/g, "").trim(); }).filter(Boolean);
@@ -1915,16 +1916,17 @@ function promptRole(name, i, k){
   return "jacket";
 }
 // 返ってきたレイヤーが何なのかを、名前から決める。いちばん先に出てくる言葉を採用。名前が無ければ、頼んだ順番から
-var PART_RE = [["bg", /background|背景/], ["backhair", /back\s*hair|rear hair|後ろ髪/], ["fronthair", /front|bang|side\s*hair|前髪|横髪/], ["sleeves", /sleeve|armwear|袖/], ["body", /base|body|torso|素体/],
+var PART_RE = [["bg", /background|背景/], ["backhair", /back\s*hair|rear hair|後ろ髪/], ["fronthair", /front|bang|side\s*hair|前髪|横髪/], ["sleeves", /sleeve|armwear|袖/], ["body", /base|body|torso|素体|胴/], ["head", /\bhead\b|face|顔|頭/],
   ["legs", /\blegs?\b|脚|足/], ["arms", /\barms?\b|腕/], ["bottom", /bottom|skirt|trouser|pants|shorts|スカート|ズボン/], ["top", /\btop\b|shirt|jacket|blouse|dress|上着|シャツ/]];
-var PART_ORDER = {a:{3:["legs","body","arms"]}, b:{6:["bg","backhair","bottom","top","sleeves","fronthair"], 5:["bg","backhair","bottom","top","fronthair"], 4:["bg","backhair","top","fronthair"]}};
+var PART_ORDER = {a:{6:["backhair","legs","body","head","arms","fronthair"]}, b:{4:["bg","bottom","top","sleeves"], 3:["bg","bottom","top"]}};
 function partKind(name, i, k, which){
   var t = String(name || "").toLowerCase(), best = "", bi = 1e9;
   PART_RE.forEach(function(e){ var m = e[1].exec(t); if(m && m.index < bi){ bi = m.index; best = e[0]; } });
   return best || ((PART_ORDER[which] || {})[k] || [])[i] || (which === "a" ? "body" : "top");
 }
-var PART_ROLE = {bg:"bg", backhair:"backhair", fronthair:"fronthair", body:"body", legs:"lower", bottom:"lower", top:"jacket", arms:"armnear", sleeves:"armnear"};
-var PART_JA = {bg:"背景", backhair:"後ろ髪", fronthair:"前髪", body:"素体", legs:"脚", bottom:"ズボン・スカート", top:"シャツ・上着", arms:"腕", sleeves:"袖"};
+var PART_ROLE = {bg:"bg", backhair:"backhair", fronthair:"fronthair", body:"body", head:"face", legs:"lower", bottom:"lower", top:"jacket", arms:"armnear", sleeves:"armnear"};
+var PART_JA = {bg:"背景", backhair:"後ろ髪", fronthair:"前髪", body:"胴", head:"頭（顔）", legs:"脚", bottom:"ズボン・スカート", top:"シャツ・上着", arms:"腕", sleeves:"袖"};
+var PART_RANK = {bg:0, backhair:1, legs:2, body:3, bottom:4, top:5, head:6, arms:7, sleeves:8, fronthair:9};      // 奥から手前へ。2回ぶんを1つにまとめるときの目安
 function opaqueAll(img){                       // 透明な所がまったく無い絵か（重ねると下が全部隠れてしまう）
   var c = document.createElement("canvas"); c.width = 64; c.height = 64; var g = c.getContext("2d", {willReadFrequently:true}); g.drawImage(img, 0, 0, 64, 64);
   var d = g.getImageData(0, 0, 64, 64).data; for(var i=3;i<d.length;i+=4) if(d[i] < 250) return false; return true;
@@ -1954,21 +1956,16 @@ function runPrompt(){
   }).then(function(both){
     var la = both[0], lb = both[1], list = la;
     if(two){
-      // 1回目（素体）に背景まで返ってきたら捨てる（透明な所がまったく無い絵）
+      // 1回目（髪と素体）に背景まで返ってきたら捨てる（透明な所がまったく無い絵）
       la = la.filter(function(L){ if(opaqueAll(L.img)){ freeLayer(L); notes.push("1回目に、透明になっていない絵が1枚返ってきたので使いませんでした（背景と見なしました）。"); return false; } return true; });
       var tag = function(arr, which){ arr.forEach(function(L, i){ L.kind = partKind(L.name, i, arr.length, which); L.role = PART_ROLE[L.kind]; if(/^レイヤー\d+$/.test(L.name)) L.name = PART_JA[L.kind]; }); };
       tag(la, "a"); tag(lb, "b");
-      // 重ねる順番：1回目・2回目とも、返ってきた順はそのまま。素体の脚と胴は後ろ髪のすぐ上に、腕は袖のすぐ下（袖が無ければ前髪のすぐ下）に入れる
-      var low = la.filter(function(L){ return L.kind !== "arms"; }), arms = la.filter(function(L){ return L.kind === "arms"; }), putLow = false, putArms = false;
-      list = [];
-      lb.forEach(function(L){
-        if(!putLow && L.kind !== "bg" && L.kind !== "backhair"){ list = list.concat(low); putLow = true; }
-        if(!putArms && (L.kind === "sleeves" || L.kind === "fronthair")){ list = list.concat(arms); putArms = true; }
-        list.push(L); });
-      if(!putLow) list = list.concat(low); if(!putArms) list = list.concat(arms);
-      order = "重ねる順番は奥から、" + list.map(function(L){ return L.name.split(/[（(：:&]/)[0].trim().slice(0, 14); }).join(" → ") + " です（1回目・2回目とも、返ってきた順は入れ替えていません。素体の脚と胴を後ろ髪の上に、腕を袖の下に入れました）。";
-      if(la.length < 3) notes.push("1回目のレイヤーが" + la.length + "枚しか返ってきませんでした（脚・素体・腕の3枚を頼んでいます）。");
-      if(lb.length < 5) notes.push("2回目のレイヤーが" + lb.length + "枚しか返ってきませんでした（背景・後ろ髪・下の服・上の服・袖・前髪の6枚を頼んでいます）。");
+      // 重ねる順番：1回目・2回目とも、返ってきた順はそのまま。2つの並びを、奥行きの目安（PART_RANK）で1つにまとめる
+      var ia = 0, ib = 0; list = [];
+      while(ia < la.length || ib < lb.length){ if(ib >= lb.length || (ia < la.length && PART_RANK[la[ia].kind] <= PART_RANK[lb[ib].kind])) list.push(la[ia++]); else list.push(lb[ib++]); }
+      order = "重ねる順番は奥から、" + list.map(function(L){ return L.name.split(/[（(：:&]/)[0].trim().slice(0, 14); }).join(" → ") + " です（1回目・2回目とも、返ってきた順は入れ替えていません。2つの並びを、奥行きの順に1つにまとめました）。";
+      if(la.length < 5) notes.push("1回目のレイヤーが" + la.length + "枚しか返ってきませんでした（後ろ髪・脚・胴・頭・腕・前髪の6枚を頼んでいます）。");
+      if(lb.length < 3) notes.push("2回目のレイヤーが" + lb.length + "枚しか返ってきませんでした（背景・下の服・上の服・袖の4枚を頼んでいます）。");
       if(!list.length) throw new Error("使えるレイヤーが返ってきませんでした。もう一度試してください。");
     }
     var r0 = list[0].w / list[0].h, odd = list.filter(function(L){ return Math.abs(L.w / L.h / r0 - 1) > 0.02; });
@@ -1998,19 +1995,19 @@ function runPrompt(){
     $("promptBox").style.display = pm ? "flex" : "none";
     $("preset").closest(".field").style.display = pm ? "none" : ""; $("plan").closest(".field").style.display = pm ? "none" : "";
     if(LAYER_ONLY) $("modeHint").textContent = pm
-      ? "下のプロンプトを絵と一緒にNano Bananaへ送り、返ってきたレイヤー（背景・後ろ髪・脚・素体・服・腕・袖・前髪）を重ねます。隠れた所もAIが描きますが、絵柄や位置が元の絵から少し変わることがあります。"
+      ? "下のプロンプトを絵と一緒にNano Bananaへ送り、返ってきたレイヤー（背景・後ろ髪・脚・胴・服・頭・腕・袖・前髪）を重ねます。隠れた所もAIが描きますが、絵柄や位置が元の絵から少し変わることがあります。"
       : "Nano Bananaにパーツごとの色分けの絵を1枚だけ作らせて、その形どおりに元の絵を切り抜きます。見えている部分は元の絵そのままです。ほかのパーツに隠れている部分は、まわりの色を少し伸ばしてあるだけです。";
     showPrice();
   }
   var sp = store.get("ls.split"); if(sp === "seg" || sp === "prompt") $("split").value = sp;
   var th = store.get("ls.think"); if(th === "MINIMAL" || th === "MEDIUM" || th === "HIGH") $("think").value = th;
-  $("cprompt").value = store.get("ls.cpr1b") || DEFAULT_CPROMPT;
-  var s2 = store.get("ls.cpr2b"); $("cprompt2").value = s2 == null || s2 === "" ? DEFAULT_CPROMPT2 : s2.trim() ? s2 : "";       // 空にしてある（1回だけ送る）のも覚えておく
-  $("cprompt2").addEventListener("change", function(){ var v = $("cprompt2").value; store.set("ls.cpr2b", v.trim() === DEFAULT_CPROMPT2 ? "" : v.trim() ? v : " "); showPrice(); });
+  $("cprompt").value = store.get("ls.cpr1c") || DEFAULT_CPROMPT;
+  var s2 = store.get("ls.cpr2c"); $("cprompt2").value = s2 == null || s2 === "" ? DEFAULT_CPROMPT2 : s2.trim() ? s2 : "";       // 空にしてある（1回だけ送る）のも覚えておく
+  $("cprompt2").addEventListener("change", function(){ var v = $("cprompt2").value; store.set("ls.cpr2c", v.trim() === DEFAULT_CPROMPT2 ? "" : v.trim() ? v : " "); showPrice(); });
   $("split").addEventListener("change", function(){ store.set("ls.split", $("split").value); show(); });
   $("think").addEventListener("change", function(){ store.set("ls.think", $("think").value); });
-  $("cprompt").addEventListener("change", function(){ var v = $("cprompt").value; store.set("ls.cpr1b", v.trim() && v.trim() !== DEFAULT_CPROMPT ? v : ""); });
-  $("cpReset").addEventListener("click", function(){ $("cprompt").value = DEFAULT_CPROMPT; store.set("ls.cpr1b", ""); $("cprompt2").value = DEFAULT_CPROMPT2; store.set("ls.cpr2b", ""); showPrice(); });
+  $("cprompt").addEventListener("change", function(){ var v = $("cprompt").value; store.set("ls.cpr1c", v.trim() && v.trim() !== DEFAULT_CPROMPT ? v : ""); });
+  $("cpReset").addEventListener("click", function(){ $("cprompt").value = DEFAULT_CPROMPT; store.set("ls.cpr1c", ""); $("cprompt2").value = DEFAULT_CPROMPT2; store.set("ls.cpr2c", ""); showPrice(); });
   showPrice();
   window.__splitShow = show;
 })();
@@ -2599,6 +2596,14 @@ function meshHit(q){                             // 指の下の、いちばん�
   return null;
 }
 function pullHit(q){ var h = meshHit(q); return h && h.s >= 0.04 ? h : null; }      // 硬い所はつまめない（そこではページもふつうに送れる）
+function meshNeighbors(m){                       // 頂点ごとの、辺でつながった隣の頂点の一覧
+  var n = m.n, E = m.edge, cnt = new Uint32Array(n + 1), i;
+  for(i=0;i<E.length;i++) cnt[E[i] + 1]++;
+  for(i=0;i<n;i++) cnt[i+1] += cnt[i];
+  var nb = new Uint16Array(E.length), fill = cnt.slice(0, n);
+  for(i=0;i<E.length;i+=2){ nb[fill[E[i]]++] = E[i+1]; nb[fill[E[i+1]]++] = E[i]; }
+  m.nbS = cnt; m.nb = nb;
+}
 function pullStep(dt){
   for(var i=pulls.length-1;i>=0;i--){ var pl = pulls[i], D = pl.D, V = pl.V;
     if(pl.held){                                   // つまんでいる間：指についていく。伸びすぎて網が裏返らないように、遠くでは頭打ち
@@ -2611,6 +2616,26 @@ function pullStep(dt){
       var u = pl.poke ? 1 : pl.R0; if(Math.hypot(D[0], D[1]) < u * 0.004 && Math.hypot(V[0], V[1]) < u * 0.05){ pulls.splice(i, 1); continue; }
     }
     var Re = pl.poke ? pl.R0 * 1.3 : pl.R0 + 0.6 * Math.hypot(D[0], D[1]); pl.R2 = Re*Re;      // 強く引くほど、広い範囲がついてくる
+    // 頂点ごとの動く割合（指に近いほど大きい × やわらかさ）。そのままだと、硬い所とやわらかい所の境目でがたがたに折れるので、
+    // 隣の頂点とならして、なだらかにする。ならすときは下げるだけ（硬い所が動き出さないように）
+    pl.k = 1; var dl = Math.hypot(D[0], D[1]);
+    if(!pl.poke && pl.m){ var mm = pl.m, nv = mm.n, P = mm.pos, T = mm.tri, SF = mm.sf, gx = pl.g[0], gy = pl.g[1], R2 = pl.R2, gn = pl.gain, kmin = 1, aff = 0, lims = [];
+      if(!mm.nbS) meshNeighbors(mm);
+      var W = pl.w && pl.w.length === nv ? pl.w : new Float32Array(nv), W2 = pl.w2 && pl.w2.length === nv ? pl.w2 : new Float32Array(nv), NS = mm.nbS, NB = mm.nb, v, it, tmp;
+      for(v=0;v<nv;v++){ var vx = P[v*2]-gx, vy = P[v*2+1]-gy; W[v] = Math.exp(-(vx*vx + vy*vy) / R2) * SF[v] * gn; }
+      for(it=0;it<4;it++){ for(v=0;v<nv;v++){ var s0 = NS[v], s1 = NS[v+1], sum = 0; for(var j=s0;j<s1;j++) sum += W[NB[j]]; var hv = s1 > s0 ? 0.5*W[v] + 0.5*sum/(s1-s0) : W[v]; W2[v] = hv < W[v] ? hv : W[v]; } tmp = W; W = W2; W2 = tmp; }
+      pl.w = W; pl.w2 = W2;
+      // 折り重なり止め：引く向きは全部の頂点で同じなので、三角形の面積は引く量に対してまっすぐ（1次式）に変わる。
+      // 三角形が元の面積の30%より小さくならない（＝裏返らない）所で、引く量を頭打ちにする
+      if(dl > 1e-5) for(var t=0;t<T.length;t+=3){ var a = T[t], b = T[t+1], c = T[t+2], ax = P[a*2], ay = P[a*2+1], bx = P[b*2]-ax, by = P[b*2+1]-ay, cx = P[c*2]-ax, cy = P[c*2+1]-ay;
+        var A0 = bx*cy - by*cx, A1 = (W[b]-W[a]) * (D[0]*cy - D[1]*cx) + (W[c]-W[a]) * (bx*D[1] - by*D[0]);      // 面積（の2倍）＝ A0 + A1 × 引く量の割合
+        if(A0 < 0){ A0 = -A0; A1 = -A1; }
+        if(W[a] > 0.02 || W[b] > 0.02 || W[c] > 0.02) aff += A0;
+        if(A1 < 0 && A0 > 1e-12){ var lim = 0.7 * A0 / -A1; if(lim < 1) lims.push([lim, A0]); } }
+      // 細くて小さい三角形ひとつのために全体が止まらないように、つぶれてよい面積を、動く範囲の1%まで見逃す
+      lims.sort(function(x, y){ return x[0] - y[0]; });
+      for(var q=0, acc=0; q<lims.length; q++){ acc += lims[q][1]; if(acc > aff * 0.01){ kmin = lims[q][0]; break; } }
+      pl.k = kmin; }
   }
 }
 function pullEnd(e){
@@ -2647,8 +2672,8 @@ function drawMesh(){
       x += px; y += py;
       var ox = 0, oy = 0;
       for(k=0;k<3;k++){ var wgt = m.bw[i*3+k]; if(wgt <= 0) continue; var T = mats[m.bi[i*3+k]]; ox += (T[0]*x + T[2]*y + T[4]) * wgt; oy += (T[1]*x + T[3]*y + T[5]) * wgt; }
-      if(act) for(k=0;k<act.length;k++){ var pl = act[k], ddx = P[i*2]-pl.g[0], ddy = P[i*2+1]-pl.g[1], pf = Math.exp(-(ddx*ddx + ddy*ddy) / pl.R2) * m.sf[i] * pl.gain; if(pf < 0.004) continue;
-        if(pl.poke){ ox += ddx * pl.D[0] * pf; oy += ddy * pl.D[0] * pf; } else { ox += pl.D[0] * pf; oy += pl.D[1] * pf; } }
+      if(act) for(k=0;k<act.length;k++){ var pl = act[k], ddx = P[i*2]-pl.g[0], ddy = P[i*2+1]-pl.g[1], pf = (pl.poke || !pl.w || pl.w.length !== n) ? Math.exp(-(ddx*ddx + ddy*ddy) / pl.R2) * m.sf[i] * pl.gain : pl.w[i]; if(pf < 0.004) continue;
+        if(pl.poke){ ox += ddx * pl.D[0] * pf; oy += ddy * pl.D[0] * pf; } else { ox += pl.D[0] * pl.k * pf; oy += pl.D[1] * pl.k * pf; } }
       C[i*2] = ox; C[i*2+1] = oy;
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, m.vb); gl.bufferSubData(gl.ARRAY_BUFFER, 0, C); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
@@ -2726,7 +2751,7 @@ function meshStale(){ if(!meshOn) return; clearTimeout(meshTimer); if(!layers.le
     if(meshGrab || !pullOn() || (e.pointerType === "mouse" && e.button !== 0)) return;
     var q = stageToQ(e), h = pullHit(q); if(!h) return;
     var rr = ROLE[h.m.L.role] || ROLE["static"], R0 = skel.Rh * (rr.hair ? 0.7 : 0.5);
-    var pl = {m:h.m, key:pullKey(h.m), g:h.g, q0:q, D:[0,0], V:[0,0], T:[0,0], held:true, poke:false, gain:sstep(0.02, 0.45, h.s), t0:performance.now(), moved:0, R0:R0, R2:R0*R0};
+    var pl = {m:h.m, key:pullKey(h.m), g:h.g, q0:q, D:[0,0], V:[0,0], T:[0,0], held:true, poke:false, k:1, gain:sstep(0.02, 0.45, h.s), t0:performance.now(), moved:0, R0:R0, R2:R0*R0};
     pulls.push(pl); if(pulls.length > 5) pulls.shift();
     meshGrab = {id:e.pointerId, pl:pl}; try{ cv.setPointerCapture(e.pointerId); }catch(err){}
   });
