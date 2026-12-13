@@ -178,7 +178,9 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
       <p class="hint" id="planHint"></p>
     </div>
     <p class="price" id="price"></p>
-    <button class="primary" id="go" type="button">レイヤーに分ける</button>
+    <button class="primary" id="goAll" type="button">ぜんぶ一度に作る（分ける→関節の点→メッシュ）</button>
+    <p class="hint">ボタン1つで、上で選んだ分け方でレイヤーに分け、続けて関節の点を打たせて、メッシュまで作ります（API代は「分ける」＋「関節の点」の2回ぶん）。</p>
+    <button id="go" type="button">レイヤーに分けるだけ</button>
     <p class="hint" id="cost" hidden></p>
     <div class="row">
       <p class="status" id="status" role="status" aria-live="polite"></p>
@@ -233,7 +235,7 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
 
   <section class="card" aria-label="関節の点">
     <h2>関節の点（骨格のもと）</h2>
-    <p class="hint">Nano Bananaに、元の絵と同じ構図で「関節ごとに決まった色の丸を打った絵」を1枚作らせて、丸の中心を読み取ります。上で選んだ絵（選んでいなければ、いま分けてある絵）を使います。1回およそ5円＋考える分。</p>
+    <p class="hint">Nano Bananaに、元の絵をそのまま残して、その上に「関節ごとに決まった色の丸（白い輪つき）」を打たせ、丸の中心を読み取ります。元の絵が下にあるので位置がずれにくく、白い輪と元の絵との違いで丸を見分けます。上で選んだ絵（選んでいなければ、いま分けてある絵）を使います。1回およそ5円＋考える分。</p>
     <div class="row"><button type="button" id="kpGo">関節の点を打たせる</button><button type="button" id="kpCancel" hidden>中止</button><span class="name" id="kpStatus" role="status" aria-live="polite"></span></div>
     <details>
       <summary>点を打たせるプロンプトを見る／直す</summary>
@@ -1972,7 +1974,7 @@ function runPrompt(){
 // 背景は中間の灰色。丸のふちが背景と混ざっても、ほかの点の色と同じにならないようにするため
 var KP_BG = [128,128,128];
 var KP = [
-  ["headTop",    "頭のてっぺん",          "Head Top — the crown of the skull itself (top of the cranium, underneath the hair). NOT the top of the hair volume, ahoge, hat, horns, animal ears or accessories.", [255,255,255]],
+  ["headTop",    "頭のてっぺん",          "Head Top — the crown of the skull itself (top of the cranium, underneath the hair). NOT the top of the hair volume, ahoge, hat, horns, animal ears or accessories.", [128,128,0]],
   ["eyeR",       "右目",              "Right Eye — center of the character's right eye (center of the iris; if the eye is closed, the middle of the eyelid line).", [255,0,0]],
   ["eyeL",       "左目",              "Left Eye — center of the character's left eye (center of the iris; if the eye is closed, the middle of the eyelid line).", [0,255,0]],
   ["nose",       "鼻",               "Nose — tip of the nose.", [0,0,255]],
@@ -1988,7 +1990,7 @@ var KP = [
   ["bustR",      "トップバスト右",         "Right Bust Top — apex of the right side of the chest on the top-bust line (for a flat chest: the nipple-level point on the right pectoral).", [255,128,128]],
   ["bustL",      "トップバスト左",         "Left Bust Top — apex of the left side of the chest on the top-bust line (for a flat chest: the nipple-level point on the left pectoral).", [128,128,255]],
   ["underbust",  "アンダーバスト",         "Under Bust — point on the body midline at the under-bust line (bottom edge of the ribcage / lower end of the sternum).", [128,255,128]],
-  ["waist",      "ウエスト",            "Waist — point on the body midline at the narrowest part of the torso (about navel height).", [0,0,0]],
+  ["waist",      "ウエスト",            "Waist — point on the body midline at the narrowest part of the torso (about navel height).", [0,128,128]],
   ["pelvis",     "腰の中心",            "Pelvis Center — point on the body midline midway between the two hip joints (crotch-height center of the pelvis, under any skirt or coat).", [255,255,128]],
   ["hipR",       "右の股関節",           "Right Hip — rotation center of the right hip joint, where the right thigh bone meets the pelvis, inside the body silhouette. NOT the side of the waist or the skirt outline.", [128,0,0]],
   ["hipL",       "左の股関節",           "Left Hip — rotation center of the left hip joint, where the left thigh bone meets the pelvis, inside the body silhouette. NOT the side of the waist or the skirt outline.", [0,0,128]],
@@ -2002,18 +2004,21 @@ var KP_GROUPS = [["Head & Face", ["headTop","eyeR","eyeL","nose","mouth","chin"]
   ["Arms", ["shoulderR","elbowR","wristR","shoulderL","elbowL","wristL"]], ["Hips & Legs", ["hipR","kneeR","ankleR","hipL","kneeL","ankleL"]]];
 function kpDefaultPrompt(){
   var by = {}; KP.forEach(function(k){ by[k[0]] = k; });
-  return "[Task: High-Precision Anatomical Landmark Map (Joint Keypoints) for Character Rigging]\n"
-    + "Target: Analyze the main character in the reference illustration and output ONE landmark map image: a flat gray canvas containing only small colored dots, one dot per anatomical landmark, each placed at the exact pixel position of that landmark in the reference image. The dots will be read by software to build a skeleton, so position accuracy and exact colors matter more than anything else.\n\n"
+  return "[Task: High-Precision Anatomical Landmark Map (Joint Keypoints) Drawn Directly on the Reference Image]\n"
+    + "Target: Output ONE image: the reference illustration itself, reproduced exactly as it is, with small ringed marker dots drawn on top of it — one marker per anatomical landmark of the main character, each centered on the exact pixel position of that landmark. The markers will be read by software to build a skeleton, so position accuracy and exact colors matter more than anything else.\n\n"
     + "[Global Canvas & Registration Rules]\n"
-    + "- Canvas & Registration: Keep 100% identical canvas dimensions, aspect ratio, framing, scale and position as the reference image. Zero shifting, re-centering, zooming, cropping or mirroring. A dot at pixel (x, y) of the output must correspond to pixel (x, y) of the reference.\n"
-    + "- Background: Fill the entire canvas with one flat mid-gray, exactly #808080. No gradient, no texture, no vignette.\n"
-    + "- Nothing Else: Do NOT draw the character, a silhouette, outlines, skeleton lines connecting the dots, labels, numbers, text, legends, shadows or any trace of the original illustration.\n"
-    + "- Subject: Use only the main character (the largest / most central figure). Ignore any other figures, mascots, props and background elements.\n\n"
-    + "[Dot (Marker) Specification]\n"
-    + "- Shape: A solid filled circle, diameter about 1.2% of the image height. One single flat color per circle, hard clean edge, no outline, no glow, no gradient, no anti-aliasing halo of another color.\n"
-    + "- Position: The CENTER of the circle is the landmark position.\n"
-    + "- Color: Use exactly the hex color assigned to each landmark below. Use each color at most once. Do not use any color that is not in the list.\n"
-    + "- No Overlap: Circles must not cover each other. If two landmarks fall almost on the same spot, keep both at their true positions and draw those two circles at about half size so both stay fully visible.\n\n"
+    + "- Keep the Reference Untouched: The output must be the same picture, pixel-aligned with the reference: identical canvas dimensions, aspect ratio, framing, scale and position. Do NOT redraw, restyle, recolor, relight, blur, sharpen, crop, shift, zoom, rotate or mirror the illustration. Leaving the artwork in place is what guarantees that every marker sits exactly on its landmark.\n"
+    + "- The Only Change: The added markers. Nothing else may be added, removed or altered.\n"
+    + "- Nothing Else: No skeleton lines connecting the markers, no labels, numbers, text, legends, arrows, shadows or highlights.\n"
+    + "- Subject: Mark only the main character (the largest / most central figure). Ignore any other figures, mascots, props and background elements.\n\n"
+    + "[Marker Specification — Ringed Dot]\n"
+    + "- Core: A solid filled circle in the landmark's assigned color, diameter about 1.2% of the image height. One single flat color, no gradient, no shading.\n"
+    + "- White Ring: Around the core, a pure white (#FFFFFF) ring about one quarter of the core's diameter thick. The ring must completely enclose the core, so the colored core never touches the artwork.\n"
+    + "- Black Outline: A thin pure black (#000000) outline around the white ring.\n"
+    + "- Edges: Hard, clean edges. No glow, no blur, no transparency.\n"
+    + "- Position: The CENTER of the core is the landmark position.\n"
+    + "- Color: Use exactly the hex color assigned to each landmark below for the core. Use each color at most once. Do not use any other core color.\n"
+    + "- No Overlap: Markers must not cover each other. If two landmarks fall almost on the same spot, keep both at their true positions and draw those two markers at about half size so both stay fully visible.\n\n"
     + "[CRITICAL LEFT / RIGHT RULE — CHARACTER'S OWN SIDES]\n"
     + "- \"Right\" and \"Left\" ALWAYS mean the character's own anatomical right and left, NEVER the viewer's.\n"
     + "- For a character facing the viewer, the character's RIGHT side appears on the viewer's LEFT side of the image. For a character seen from behind, it is the opposite.\n"
@@ -2025,40 +2030,65 @@ function kpDefaultPrompt(){
     + "- Occluded Landmarks: If a landmark is hidden behind hair, clothing, a prop or another body part, still draw it at its estimated true position.\n"
     + "- Out-of-Frame Landmarks: If a landmark lies outside the canvas (for example knees or ankles of a cropped figure, or an elbow cut off by the border), do NOT draw it. Never move it onto the border.\n"
     + "- Respect the actual pose, tilt, perspective and foreshortening of the illustration; do not snap the points to a symmetric or upright template.\n"
-    + "- Non-human parts (tails, wings, horns, animal ears, extra arms) get no dots.\n\n"
+    + "- Non-human parts (tails, wings, horns, animal ears, extra arms) get no markers.\n\n"
     + "[Landmark Specifications — Color = Landmark]\n\n"
     + KP_GROUPS.map(function(g){ return "Group: [" + g[0] + "]\n" + g[1].map(function(id){ return "- " + kpHex(by[id][3]) + " = " + by[id][2]; }).join("\n"); }).join("\n\n") + "\n\n"
     + "[Final Verification]\n"
-    + "- Confirm the canvas has the same aspect ratio and framing as the reference, and the background is flat #808080 everywhere except the dots.\n"
-    + "- Confirm there are at most " + KP.length + " dots, every color is used at most once, and no unlisted color appears.\n"
+    + "- Confirm the illustration under the markers is unchanged and perfectly aligned with the reference (same framing, nothing shifted or redrawn).\n"
+    + "- Confirm every marker is a colored core + white ring + thin black outline, and there are at most " + KP.length + " markers, every core color used at most once, no unlisted core color.\n"
     + "- Confirm the torso midline dots appear in anatomical order along the body axis: Head Top → Chin → Neck Base → Under Bust → Waist → Pelvis Center.\n"
     + "- Confirm each arm reads Shoulder → Elbow → Wrist and each leg reads Hip → Knee → Ankle along the actual limb, with plausible bone lengths (left and right limbs of similar length unless foreshortened).\n"
     + "- Confirm every right-side landmark is on the character's own right side and every left-side landmark on the character's own left side.\n"
-    + "- Confirm that overlaying the dots on the reference image would put every dot exactly on its landmark.";
+    + "- Confirm the center of every marker sits exactly on its landmark in the illustration.";
 }
 function kpPrompt(){ var el = document.getElementById("kpPrompt"), v = el ? el.value.trim() : ""; return v || kpDefaultPrompt(); }
 var joints = null, kpSrc = null, kpSel = "", kpCtrl = null, kpRawUrl = "", kpUrls = [];
-function kpDecode(img){
+var kpNote = "";
+function kpDecode(img, srcImg){
   var W = img.naturalWidth, H = img.naturalHeight, n = W*H, c = document.createElement("canvas"); c.width = W; c.height = H;
   var g = c.getContext("2d", {willReadFrequently:true}); g.drawImage(img, 0, 0);
-  var d = g.getImageData(0, 0, W, H).data, lab = new Int8Array(n).fill(-1), i, k, x, y, p;
+  var d = g.getImageData(0, 0, W, H).data, sd = null, lab = new Int8Array(n).fill(-1), i, k, x, y, p, gray = 0;
+  if(srcImg){ var c2 = document.createElement("canvas"); c2.width = W; c2.height = H; var g2 = c2.getContext("2d", {willReadFrequently:true}); g2.drawImage(srcImg, 0, 0, W, H); sd = g2.getImageData(0, 0, W, H).data; }
   for(i=0;i<n;i++){
     var r = d[i*4], gg = d[i*4+1], b = d[i*4+2], bd = (r-128)*(r-128) + (gg-128)*(gg-128) + (b-128)*(b-128);
-    if(bd <= 45*45) continue;
+    if(bd <= 45*45){ gray++; continue; }
     var best = -1, bv = 62*62;
     for(k=0;k<KP.length;k++){ var q = KP[k][3], dv = (r-q[0])*(r-q[0]) + (gg-q[1])*(gg-q[1]) + (b-q[2])*(b-q[2]); if(dv < bv){ bv = dv; best = k; } }
     lab[i] = best;
   }
-  var seen = new Uint8Array(n), found = {}, minArea = Math.max(6, Math.round(n * 0.000006));
+  var flat = gray > n * 0.6;                           // 灰色一色の地に点だけ、という絵（前の方式）にも対応
+  kpNote = "";
+  if(sd && !flat){                                     // 返ってきた絵が元の絵と大きく違っていないか（構図ずれの目安）
+    var T = 40, sum = 0, cnt0 = 0, tx, ty;
+    for(ty=0;ty<T;ty++) for(tx=0;tx<T;tx++){ i = (Math.floor((ty+0.5)*H/T)*W + Math.floor((tx+0.5)*W/T))*4; if(lab[i/4] >= 0) continue;
+      sum += Math.abs(d[i]-sd[i]) + Math.abs(d[i+1]-sd[i+1]) + Math.abs(d[i+2]-sd[i+2]); cnt0++; }
+    if(cnt0 && sum / cnt0 / 3 > 38) kpNote = "返ってきた絵が、元の絵とかなり違って見えます（描き直されたり、構図がずれたりしている可能性）。点の位置を目で確かめてください。";
+  }
+  function nd(p0){                                    // 元の絵との色の差（数ピクセルのずれは許して、近くでいちばん近い色と比べる）
+    var px0 = p0 % W, py0 = (p0 - px0) / W, o1 = p0*4, m = 765, dx, dy;
+    for(dy=-4;dy<=4;dy+=2){ var yy = py0 + dy; if(yy < 0 || yy >= H) continue; for(dx=-4;dx<=4;dx+=2){ var xx = px0 + dx; if(xx < 0 || xx >= W) continue; var o3 = (yy*W+xx)*4, v = Math.abs(d[o1]-sd[o3]) + Math.abs(d[o1+1]-sd[o3+1]) + Math.abs(d[o1+2]-sd[o3+2]); if(v < m) m = v; } }
+    return m;
+  }
+  var seen = new Uint8Array(n), found = {}, minArea = Math.max(6, Math.round(n * 0.000006)), maxD = Math.max(16, H * 0.05);
   for(i=0;i<n;i++){
     if(lab[i] < 0 || seen[i]) continue;
-    var L = lab[i], st = [i], cnt = 0, sx = 0, sy = 0, inner = 0; seen[i] = 1;
-    while(st.length){ p = st.pop(); x = p % W; y = (p-x)/W; cnt++; sx += x; sy += y;
+    var L = lab[i], st = [i], pix = [], cnt = 0, sx = 0, sy = 0, inner = 0, x0 = W, x1 = 0, y0 = H, y1 = 0; seen[i] = 1;
+    while(st.length){ p = st.pop(); x = p % W; y = (p-x)/W; cnt++; sx += x; sy += y; if(x < x0) x0 = x; if(x > x1) x1 = x; if(y < y0) y0 = y; if(y > y1) y1 = y; if(pix.length < 4000) pix.push(p);
       if(x>0 && x<W-1 && y>0 && y<H-1 && lab[p-1]===L && lab[p+1]===L && lab[p-W]===L && lab[p+W]===L && lab[p-W-1]===L && lab[p-W+1]===L && lab[p+W-1]===L && lab[p+W+1]===L) inner++;
       if(x>0 && !seen[p-1] && lab[p-1]===L){ seen[p-1]=1; st.push(p-1); } if(x<W-1 && !seen[p+1] && lab[p+1]===L){ seen[p+1]=1; st.push(p+1); }
       if(y>0 && !seen[p-W] && lab[p-W]===L){ seen[p-W]=1; st.push(p-W); } if(y<H-1 && !seen[p+W] && lab[p+W]===L){ seen[p+W]=1; st.push(p+W); } }
     if(cnt < minArea || inner < 3) continue;            // 細い線や、丸どうしのふちの混ざり色は点として数えない
-    var id = KP[L][0]; if(!found[id] || found[id].n < cnt) found[id] = {n:cnt, x:(sx/cnt + 0.5)/W, y:(sy/cnt + 0.5)/H};
+    var bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+    if(!flat && (bw > maxD || bh > maxD || Math.min(bw, bh) / Math.max(bw, bh) < 0.6 || cnt / (bw*bh) < 0.55)) continue;   // 丸くない・大きすぎるものは絵の一部
+    var cx = sx/cnt, cy = sy/cnt, rr = Math.sqrt(cnt / Math.PI), hit = 0, fresh = 0, A = 24, a, t;
+    for(a=0;a<A;a++){ var ca = Math.cos(a*2*Math.PI/A), sa = Math.sin(a*2*Math.PI/A), ok = false;      // 白い輪で囲まれているか
+      for(t = rr + 1; t <= rr + Math.max(3, rr*0.9) && !ok; t += 0.75){ var px = Math.round(cx + ca*t), py = Math.round(cy + sa*t); if(px < 0 || py < 0 || px >= W || py >= H) break; var o = (py*W+px)*4; if(d[o] >= 205 && d[o+1] >= 205 && d[o+2] >= 205){ ok = true; if(sd && nd(py*W+px) > 135) fresh++; } }
+      if(ok) hit++; }
+    var ring = hit / A >= 0.7, ringNew = fresh / A >= 0.45, diff = false;                      // ringNew：その白い輪は元の絵には無かった
+    if(sd){ var ds = 0, stp = Math.max(1, Math.floor(pix.length / 400)), dn = 0; for(k=0;k<pix.length;k+=stp){ ds += nd(pix[k]); dn++; } diff = ds / dn / 3 > 45; }   // 元の絵には無かった色か
+    if(!flat && !(sd ? (diff || (ring && ringNew)) : ring)) continue;                           // 元の絵にもともとあった色のかたまりは点ではない
+    var score = cnt * (ring ? 6 : 1) * (diff ? 2 : 1), id = KP[L][0];
+    if(!found[id] || found[id].s < score) found[id] = {s:score, x:(cx + 0.5)/W, y:(cy + 0.5)/H};
   }
   var out = {}; Object.keys(found).forEach(function(id){ out[id] = [found[id].x, found[id].y]; });
   return out;
@@ -2104,8 +2134,9 @@ function kpSetSource(blob){
   kpSrc = null; if(!blob) return Promise.resolve();
   return loadImage(blob).then(function(o){ kpSrc = {blob:blob, img:o.img, url:o.url}; });
 }
-function kpRun(){
-  clearFail();
+function kpRun(auto){
+  auto = auto === true; var kpOk = false;
+  if(!auto) clearFail();
   var key = $("key").value.trim(), file = $("file").files[0];
   if(!key){ fail("Gemini APIキーを入力してください。"); $("key").focus(); return; }
   if(!file && !source){ fail("絵を選ぶか、先にレイヤーに分けてください。"); $("file").focus(); return; }
@@ -2113,25 +2144,25 @@ function kpRun(){
   var st = $("kpStatus"), t0 = Date.now(), prep, tm;
   usageLog = []; $("kpCost").hidden = true;
   kpCtrl = new AbortController(); $("kpGo").disabled = true; $("kpCancel").hidden = false;
-  var tick = function(){ st.textContent = "点を打たせています… " + Math.round((Date.now()-t0)/1000) + "秒（この画面を開いたままにしてください）"; }; tick(); tm = setInterval(tick, 1000);
+  var tick = function(){ st.textContent = "点を打たせています… " + Math.round((Date.now()-t0)/1000) + "秒（この画面を開いたままにしてください）"; if(auto) $("status").textContent = "2/3 関節の点を打たせています… " + Math.round((Date.now()-t0)/1000) + "秒（レイヤー分けは終わりました。この画面を開いたままにしてください）"; }; tick(); tm = setInterval(tick, 1000);
   var getPrep = file ? prepare(file, "1K") : blobToB64(source.blob).then(function(b64){ return {b64:b64, blob:source.blob, ratio:source.ratio}; });
   getPrep.then(function(p){ prep = p; return callImages(key, p, kpPrompt(), "1K", kpCtrl.signal, {levels:[$("kpThink").value || "MEDIUM", null]}); })
   .then(function(imgs){
     if(kpRawUrl) URL.revokeObjectURL(kpRawUrl); kpRawUrl = URL.createObjectURL(imgs[0]); $("kpRaw").src = kpRawUrl; $("kpRawBox").hidden = false;
-    return loadImage(imgs[0]).then(function(o){ var out = kpDecode(o.img); URL.revokeObjectURL(o.url); return out; });
+    return Promise.all([loadImage(imgs[0]), loadImage(prep.blob)]).then(function(o){ var out = kpDecode(o[0].img, o[1].img); URL.revokeObjectURL(o[0].url); URL.revokeObjectURL(o[1].url); return out; });
   }).then(function(out){
     var nfound = Object.keys(out).length;
-    if(!nfound) throw new Error("返ってきた絵から点を読み取れませんでした。「Nano Bananaが返した点の絵を見る」で、灰色の背景に色の丸が打たれているか確かめてください。");
+    if(!nfound) throw new Error("返ってきた絵から点を読み取れませんでした。「Nano Bananaが返した点の絵を見る」で、元の絵の上に白い輪つきの色の丸が打たれているか確かめてください。");
     joints = out; kpSel = "";
     return kpSetSource(prep.blob).then(function(){
       kpDraw(); saveProject();
-      st.textContent = KP.length + "点のうち" + nfound + "点を読み取りました（" + Math.round((Date.now()-t0)/1000) + "秒）。" + (nfound < KP.length ? "「（なし）」の点は、絵の外にあるか、読み取れなかったものです。" : "");
+      st.textContent = KP.length + "点のうち" + nfound + "点を読み取りました（" + Math.round((Date.now()-t0)/1000) + "秒）。" + (nfound < KP.length ? "「（なし）」の点は、絵の外にあるか、読み取れなかったものです。" : "") + (kpNote ? " " + kpNote : ""); kpOk = true;
     });
   }).catch(function(e){
     st.textContent = "";
     if(e && e.name === "AbortError"){ st.textContent = "中止しました。処理が始まっていた場合は課金されることがあります。"; return; }
     fail(e && e.name === "TypeError" ? "Googleに接続できませんでした。電波の状態を確認して、もう一度試してください。" : ((e && e.message) || "うまくいきませんでした。もう一度試してください。"));
-  }).then(function(){ clearInterval(tm); showCost("kpCost"); $("kpGo").disabled = false; $("kpCancel").hidden = true; kpCtrl = null; });
+  }).then(function(){ clearInterval(tm); showCost("kpCost"); $("kpGo").disabled = false; $("kpCancel").hidden = true; kpCtrl = null; if(auto) autoAfterJoints(kpOk); });
 }
 (function(){
   var cv2 = $("kpView"), drag = "";
@@ -2145,15 +2176,15 @@ function kpRun(){
   cv2.addEventListener("pointermove", function(ev){ if(!drag) return; var p = at(ev); joints[drag] = [Math.min(1, Math.max(0, p[0])), Math.min(1, Math.max(0, p[1]))]; kpDraw(); });
   function end(){ if(!drag) return; drag = ""; kpSel = ""; kpDraw(); saveProject(); meshStale(); }
   cv2.addEventListener("pointerup", end); cv2.addEventListener("pointercancel", end);
-  $("kpPrompt").value = store.get("ls.kpPrompt") || kpDefaultPrompt();
-  $("kpPrompt").addEventListener("change", function(){ var v = $("kpPrompt").value; store.set("ls.kpPrompt", v.trim() && v.trim() !== kpDefaultPrompt() ? v : ""); });
-  $("kpPromptReset").addEventListener("click", function(){ $("kpPrompt").value = kpDefaultPrompt(); store.set("ls.kpPrompt", ""); });
+  $("kpPrompt").value = store.get("ls.kpPrompt2") || kpDefaultPrompt();
+  $("kpPrompt").addEventListener("change", function(){ var v = $("kpPrompt").value; store.set("ls.kpPrompt2", v.trim() && v.trim() !== kpDefaultPrompt() ? v : ""); });
+  $("kpPromptReset").addEventListener("click", function(){ $("kpPrompt").value = kpDefaultPrompt(); store.set("ls.kpPrompt2", ""); });
   if(/^(MINIMAL|MEDIUM|HIGH)$/.test(store.get("ls.kpThink") || "")) $("kpThink").value = store.get("ls.kpThink");
   $("kpThink").addEventListener("change", function(){ store.set("ls.kpThink", $("kpThink").value); });
   $("kpGo").addEventListener("click", kpRun);
   $("kpCancel").addEventListener("click", function(){ if(kpCtrl) kpCtrl.abort(); });
   $("kpClear").addEventListener("click", function(){ joints = null; kpSel = ""; kpSetSource(null).then(function(){ kpDraw(); $("kpRawBox").hidden = true; $("kpStatus").textContent = ""; $("kpCost").hidden = true; saveProject(); }); });
-  window.__kp = {get:function(){ return joints; }, prompt:kpPrompt};
+  window.__kp = {decode:function(a, b){ var o = kpDecode(a, b); return [o, kpNote]; }, get:function(){ return joints; }, prompt:kpPrompt};
 })();
 // ───────── メッシュ：レイヤーの輪郭に沿った三角形の網 ＋ 関節の点から作った骨 ＋ 頂点ごとの重み
 var meshSolo = null, meshTest = {}, BONE_JA = {spine1:"腰", spine2:"おなか", chest:"胸", head:"頭", armR1:"右の上腕", armR2:"右の前腕", armL1:"左の上腕", armL2:"左の前腕", legR1:"右のもも", legR2:"右のすね", legL1:"左のもも", legL2:"左のすね"};
@@ -2501,8 +2532,31 @@ function meshStale(){ if(!meshOn) return; clearTimeout(meshTimer); if(!layers.le
   window.__mesh = {pose:function(o){ meshTest = o || {}; }, state:function(){ return {on:meshOn, n:meshes ? meshes.length : 0, bones:skel ? skel.bones.map(function(b){ return b.name; }) : [], layers:(meshes || []).map(function(m){ return {role:m.L.role, v:m.n, t:m.tri.length/3, miss:+m.miss.toFixed(4), side:m.side}; })}; }};
 })();
 var ctrl = null, timer = null, wasHidden = false, doneCalls = 0, allCalls = 0;
+var autoAll = 0;                                  // ぜんぶ一度に：1=分けている途中、2=関節の点の途中
+function autoAfterSplit(){
+  if(autoAll !== 1) return;
+  if(!layers.length || $("status").textContent.indexOf("分けました") !== 0){ autoAll = 0; return; }
+  autoAll = 2; $("go").disabled = true; $("goAll").disabled = true; $("cancel").hidden = false;
+  kpRun(true);
+  if(!kpCtrl) autoAfterJoints(false);                 // 始まらなかったとき
+}
+function autoAfterJoints(ok){
+  if(autoAll !== 2) return;
+  autoAll = 0; $("go").disabled = false; $("goAll").disabled = false; $("cancel").hidden = true;
+  if(!ok){ if($("status").textContent.indexOf("2/3") === 0) $("status").textContent = $("kpStatus").textContent.indexOf("中止") === 0 ? "レイヤー分けまではできました。関節の点は中止しました（下の「関節の点」から続きができます）。" : "レイヤー分けまではできました。関節の点でつまずいたので、下の「関節の点」からやり直せます。"; return; }
+  var res = meshBuildNow();
+  if(res.error){ $("status").textContent = "レイヤー分けと関節の点まではできました。"; fail(res.error); return; }
+  $("status").textContent = "ぜんぶできました（レイヤー" + layers.length + "枚・関節" + Object.keys(joints || {}).length + "点・" + $("meshStatus").textContent + "）。";
+  $("stage").scrollIntoView({block:"start", behavior:"smooth"});
+}
+function runAll(){
+  if(autoAll) return;
+  joints = null; kpSel = ""; kpSetSource(null).then(kpDraw);          // 前の絵の点が残らないように
+  autoAll = 1; run(); if($("go").disabled !== true) autoAll = 0;      // 入力が足りずに始まらなかったとき
+}
 function busy(on){
-  $("go").disabled = on; $("cancel").hidden = !on; clearInterval(timer);
+  $("go").disabled = on; $("goAll").disabled = on; $("cancel").hidden = !on; clearInterval(timer);
+  if(!on && autoAll === 1) setTimeout(autoAfterSplit, 0);
   if(on){ var t0 = Date.now(); wasHidden = false;
     var tick = function(){ $("status").textContent = "分けています… " + Math.round((Date.now()-t0)/1000) + "秒・完了 " + doneCalls + "/" + allCalls + "（数分かかることがあります。この画面を開いたままにしてください）"; };
     tick(); timer = setInterval(tick, 1000); }
@@ -2692,6 +2746,7 @@ $("sHead").addEventListener("change", function(){ refresh(true); });
 $("boneBtn").addEventListener("click", function(){ setBoneMode(!boneMode); });
 $("boneAuto").addEventListener("click", function(){ bonesUser = null; $("sHead").value = 100; refresh(true); });
 $("go").addEventListener("click", run);
+$("goAll").addEventListener("click", runAll);
 $("wantClosed").checked = store.get("ls.closed2") === "1";
 $("wantClosed").addEventListener("change", function(){ store.set("ls.closed2", $("wantClosed").checked ? "1" : "0"); showPrice(); });
 $("mkAuto").addEventListener("click", function(){ clearFail(); autoPatches(true).then(function(n){ $("status").textContent = n ? "閉じ目・閉じ口を作り直しました。" : "目や口のレイヤーが見つかりませんでした。役割を確かめてください。"; }); });
@@ -2712,7 +2767,7 @@ $("mkClosed").addEventListener("click", function(){
     fail(e && e.name === "TypeError" ? "Googleに接続できませんでした。画面を開いたまま、もう一度試してください。" : "閉じ目は作れませんでした：" + ((e && e.message) || "原因不明"));
   }).then(function(){ btn.disabled = false; btn.textContent = "閉じ目をAIに描かせる（1枚ぶん）"; });
 });
-$("cancel").addEventListener("click", function(){ if(ctrl) ctrl.abort(); });
+$("cancel").addEventListener("click", function(){ if(ctrl) ctrl.abort(); if(kpCtrl) kpCtrl.abort(); });
 $("clearAll").addEventListener("click", function(){ clearProject(); clearAll(); showSeg(null); joints = null; kpSel = ""; kpSetSource(null).then(kpDraw); $("status").textContent = ""; clearFail(); });
 $("addFile").addEventListener("change", function(){
   var files = Array.from($("addFile").files); $("addFile").value = "";
