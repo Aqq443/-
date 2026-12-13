@@ -284,6 +284,7 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
       <div class="slider"><label for="meshBoneAng">曲げる角度</label><input id="meshBoneAng" type="range" min="-80" max="80" value="0"></div>
       <div class="row"><button type="button" class="pill" id="meshBoneReset">曲げたのを全部戻す</button></div>
       <p class="hint">「さわって動かす」を入れておくと、上の絵を指でつまんで引っ張れます。離すと、ぷるんと戻ります。軽くタップすると、ぷにっとへこみます。頭・胸まわりの骨格・腕・ひざから下は硬いので動かず、胸・ほお・おなかと腰まわり・髪の先・骨から離れた服（すそや袖）がよく動きます。動くのは、さわった所でいちばん手前にあるレイヤーの1枚だけです（ほかのレイヤーは動きません）。やわらかい所の上ではページが動かないので、送るときは背景か絵の外をなぞってください。網の線と骨は、絵の右上の「網を表示」でも出し入れできます。</p>
+      <p class="hint">服（ズボンやスカート・シャツや上着・袖）は、つまんで離すと、ばねではなく重力で動きます。持ち上げた所は落ちて、振り子のように揺れてから、たれ下がった位置に落ち着きます（長くたれている所ほど、ゆっくり揺れます）。体を傾けたり骨を曲げたりしても、服のたれた部分は重力の向きに下がります。重力の向きは、関節の点と一緒に打たせる2つの点（重力の始点・終点）から読み取り、点が無いときは真下とします。服かどうかは、レイヤーの名前と役割（服・上着）で見分けます。</p>
       <p class="hint">骨を選んで角度を動かすと、ひじ・ひざ・首・腰が曲がったときに絵がどうつながるかを確かめられます（体の「右・左」はキャラクター自身から見た向き）。網の線の色はレイヤーごとに変えてあります。下の一覧でレイヤーの名前を押すと、その1枚の網だけを表示します（もう一度押すと全部に戻ります）。</p>
       <ul id="meshList" style="list-style:none;margin:0;padding:0;font-size:.8rem;display:grid;grid-template-columns:1fr 1fr;gap:2px 10px"></ul>
       <div class="row"><a class="pill" id="meshJson" download="メッシュ.json" style="border:1px solid var(--line);color:var(--ink);text-decoration:none">メッシュをJSONで保存</a></div>
@@ -2039,15 +2040,27 @@ var KP = [
   ["kneeR",      "右ひざ",             "Right Knee — center of the right knee joint (middle of the leg's thickness at the kneecap level).", [255,128,255]],
   ["kneeL",      "左ひざ",             "Left Knee — center of the left knee joint (middle of the leg's thickness at the kneecap level).", [128,255,255]],
   ["ankleR",     "右足首",             "Right Ankle — center of the right ankle joint, where the shin meets the foot. NOT the heel, toes or shoe outline.", [0,128,0]],
-  ["ankleL",     "左足首",             "Left Ankle — center of the left ankle joint, where the shin meets the foot. NOT the heel, toes or shoe outline.", [128,0,128]]
+  ["ankleL",     "左足首",             "Left Ankle — center of the left ankle joint, where the shin meets the foot. NOT the heel, toes or shoe outline.", [128,0,128]],
+  // 重力：体の点ではない。始点から終点への向きが、絵の中での「下」。2点の間隔が、絵の面に沿った重力の割合（奥行き方向に傾くほど短い）
+  ["gravA",      "重力（始点）",          "Gravity Start — NOT a body landmark. Place it over the background in an empty area near the left or right edge of the canvas, around mid-height, away from every other marker.", [64,192,192]],
+  ["gravB",      "重力（終点）",          "Gravity End — NOT a body landmark. Starting from Gravity Start, move in the direction gravity pulls in this scene (see the Scene Gravity rules), by 20% of the image height, or less if gravity also points toward or away from the viewer.", [192,192,64]]
 ];
+function kpIsBody(id){ return id.indexOf("grav") !== 0; }
+// 絵の中での重力：向き（単位ベクトル）と、絵の面に沿った強さ（0.3〜1。奥行き方向に傾いているほど小さい）。点が無ければ真下
+function gravityOf(A){
+  var a = joints && joints.gravA, b = joints && joints.gravB;
+  if(!a || !b) return {d:[0, 1], k:1, known:false};
+  var dx = (b[0]-a[0]) * A, dy = b[1]-a[1], l = Math.hypot(dx, dy);
+  if(l < 0.03) return {d:[0, 1], k:0.3, known:true};
+  return {d:[dx / l, dy / l], k:Math.max(0.3, Math.min(1, l / 0.2)), known:true};
+}
 function kpHex(c){ return "#" + c.map(function(v){ return ("0" + v.toString(16)).slice(-2); }).join("").toUpperCase(); }
 var KP_GROUPS = [["Head & Face", ["headTop","eyeR","eyeL","nose","mouth","chin"]], ["Torso Midline (top to bottom)", ["neck","waist","pelvis"]], ["Chest", ["bustR","bustL","underbustR","underbustL"]],
-  ["Arms", ["shoulderR","elbowR","wristR","shoulderL","elbowL","wristL"]], ["Hips & Legs", ["hipR","kneeR","ankleR","hipL","kneeL","ankleL"]]];
+  ["Arms", ["shoulderR","elbowR","wristR","shoulderL","elbowL","wristL"]], ["Hips & Legs", ["hipR","kneeR","ankleR","hipL","kneeL","ankleL"]], ["Scene Gravity (two markers on the background, NOT on the body)", ["gravA","gravB"]]];
 function kpDefaultPrompt(){
   var by = {}; KP.forEach(function(k){ by[k[0]] = k; });
   return "[Task: High-Precision Anatomical Landmark Map (Joint Keypoints) Drawn Directly on the Reference Image]\n"
-    + "Target: Output ONE image: the reference illustration itself, reproduced exactly as it is, with small ringed marker dots drawn on top of it — one marker per anatomical landmark of the main character, each centered on the exact pixel position of that landmark. The markers will be read by software to build a skeleton, so position accuracy and exact colors matter more than anything else.\n\n"
+    + "Target: Output ONE image: the reference illustration itself, reproduced exactly as it is, with small ringed marker dots drawn on top of it — one marker per anatomical landmark of the main character, each centered on the exact pixel position of that landmark, plus two markers on the background that show the direction of gravity. The markers will be read by software to build a skeleton, so position accuracy and exact colors matter more than anything else.\n\n"
     + "[Global Canvas & Registration Rules]\n"
     + "- Keep the Reference Untouched: The output must be the same picture, pixel-aligned with the reference: identical canvas dimensions, aspect ratio, framing, scale and position. Do NOT redraw, restyle, recolor, relight, blur, sharpen, crop, shift, zoom, rotate or mirror the illustration. Leaving the artwork in place is what guarantees that every marker sits exactly on its landmark.\n"
     + "- The Only Change: The added markers. Nothing else may be added, removed or altered.\n"
@@ -2073,13 +2086,21 @@ function kpDefaultPrompt(){
     + "- Out-of-Frame Landmarks: If a landmark lies outside the canvas (for example knees or ankles of a cropped figure, or an elbow cut off by the border), do NOT draw it. Never move it onto the border.\n"
     + "- Respect the actual pose, tilt, perspective and foreshortening of the illustration; do not snap the points to a symmetric or upright template.\n"
     + "- Non-human parts (tails, wings, horns, animal ears, extra arms) get no markers.\n\n"
+    + "[SCENE GRAVITY — TWO EXTRA MARKERS ON THE BACKGROUND]\n"
+    + "- Gravity Start and Gravity End do not mark the body. Together they show which way gravity pulls in this picture: the direction from Gravity Start to Gravity End is \"down\" in the scene, as it appears on the image.\n"
+    + "- How to find it: Look at what hangs freely (loose hair ends, skirt and coat hems, sleeves, ribbons, earrings, straps) and at the ground, floor or horizon. Gravity is the direction those things hang, perpendicular to level ground. Do NOT simply copy the direction of the character's spine: a leaning, lying, jumping or floating character does not change gravity.\n"
+    + "- For an ordinary level view of a standing or sitting character, gravity is straight down: Gravity End is directly below Gravity Start.\n"
+    + "- Distance: Gravity End is 20% of the image height away from Gravity Start when gravity lies in the picture plane.\n"
+    + "- Depth (gravity is three-dimensional): If the camera looks down or up at the scene, so that gravity also points away from or toward the viewer, shorten the distance in proportion to the part of gravity that lies in the picture plane (for example 10% of the image height when gravity is tilted 60° out of the picture plane). Never closer than 5% of the image height, so the two markers stay separate.\n"
+    + "- Keep both gravity markers at least 5% of the image height away from every body marker.\n\n"
     + "[Procedure — Work in This Order Before Drawing]\n"
     + "1. Read the pose: which way the character faces, how the head, chest and pelvis are tilted or twisted, and which body parts are foreshortened, cropped or hidden.\n"
     + "2. Trace the body midline first: Chin → Neck Center → Waist → Pelvis Center. It follows the curve and lean of the actual spine, not a straight vertical line.\n"
     + "3. Place the two shoulders and the two hips across that midline, perpendicular to the local direction of the torso and at anatomically plausible widths, inside the body.\n"
     + "4. Follow each arm outward from its shoulder along the visible limb to the elbow (the bend) and the wrist; follow each leg from its hip to the knee and the ankle.\n"
     + "5. Place the Hair Whorl and the face landmarks on the head, then the two bust tops and the two under-bust points, relative to the points already fixed.\n"
-    + "6. Only then draw the markers, and re-check each one against its definition below.\n\n"
+    + "6. Decide the direction of gravity in the scene and choose the positions of Gravity Start and Gravity End.\n"
+    + "7. Only then draw the markers, and re-check each one against its definition below.\n\n"
     + "[Landmark Specifications — Color = Landmark]\n\n"
     + KP_GROUPS.map(function(g){ return "Group: [" + g[0] + "]\n" + g[1].map(function(id){ return "- " + kpHex(by[id][3]) + " = " + by[id][2]; }).join("\n"); }).join("\n\n") + "\n\n"
     + "[Final Verification]\n"
@@ -2089,6 +2110,7 @@ function kpDefaultPrompt(){
     + "- Confirm the Hair Whorl sits on the scalp at the crown of the head, not on the tip of the hair silhouette or an accessory.\n"
     + "- Confirm each Under Bust point lies below its own Bust Top (same side), and the two Under Bust points lie on one under-bust line across the ribcage, above the Waist.\n"
     + "- Confirm each arm reads Shoulder → Elbow → Wrist and each leg reads Hip → Knee → Ankle along the actual limb, with plausible bone lengths (left and right limbs of similar length unless foreshortened).\n"
+    + "- Confirm Gravity Start and Gravity End are both drawn on the background, away from the body markers, and that the direction from Start to End matches the way loose hair and cloth hang in the picture.\n"
     + "- Confirm every right-side landmark is on the character's own right side and every left-side landmark on the character's own left side.\n"
     + "- Confirm the center of every marker sits exactly on its landmark in the illustration.";
 }
@@ -2173,6 +2195,11 @@ function kpDraw(){
   g.strokeStyle = "rgba(20,20,30,.55)"; g.lineWidth = Math.max(2, W * 0.004); g.lineCap = "round";
   [["headTop","chin"],["chin","neck"],["neck","shoulderR"],["neck","shoulderL"],["shoulderR","elbowR"],["elbowR","wristR"],["shoulderL","elbowL"],["elbowL","wristL"],
    ["neck","waist"],["waist","pelvis"],["bustR","underbustR"],["bustL","underbustL"],["underbustR","underbustL"],["pelvis","hipR"],["pelvis","hipL"],["hipR","kneeR"],["kneeR","ankleR"],["hipL","kneeL"],["kneeL","ankleL"],["bustR","bustL"]].forEach(function(e){ line(e[0], e[1]); });
+  if(j.gravA && j.gravB){                              // 重力の向き：始点から終点へ矢印
+    var gx0 = j.gravA[0]*W, gy0 = j.gravA[1]*H, gx1 = j.gravB[0]*W, gy1 = j.gravB[1]*H, ga = Math.atan2(gy1-gy0, gx1-gx0), gh = rad * 1.6;
+    g.strokeStyle = "rgba(20,90,200,.85)"; g.lineWidth = Math.max(3, W * 0.006);
+    g.beginPath(); g.moveTo(gx0, gy0); g.lineTo(gx1, gy1); g.moveTo(gx1 - Math.cos(ga-0.5)*gh*1.8, gy1 - Math.sin(ga-0.5)*gh*1.8); g.lineTo(gx1, gy1); g.lineTo(gx1 - Math.cos(ga+0.5)*gh*1.8, gy1 - Math.sin(ga+0.5)*gh*1.8); g.stroke();
+  }
   g.font = "700 " + Math.round(rad * 1.25) + "px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
   KP.forEach(function(k, idx){ var pnt = j[k[0]]; if(!pnt) return; var x = pnt[0]*W, y = pnt[1]*H;
     g.beginPath(); g.arc(x, y, rad, 0, 7); g.fillStyle = "rgb(" + k[3].join(",") + ")"; g.fill();
@@ -2255,9 +2282,9 @@ function kpRun(auto){
   cv2.addEventListener("pointermove", function(ev){ if(!drag) return; var p = at(ev); joints[drag] = [Math.min(1, Math.max(0, p[0])), Math.min(1, Math.max(0, p[1]))]; kpDraw(); });
   function end(){ if(!drag) return; drag = ""; kpSel = ""; kpDraw(); saveProject(); meshStale(); }
   cv2.addEventListener("pointerup", end); cv2.addEventListener("pointercancel", end);
-  $("kpPrompt").value = store.get("ls.kpPrompt6") || kpDefaultPrompt();
-  $("kpPrompt").addEventListener("change", function(){ var v = $("kpPrompt").value; store.set("ls.kpPrompt6", v.trim() && v.trim() !== kpDefaultPrompt() ? v : ""); });
-  $("kpPromptReset").addEventListener("click", function(){ $("kpPrompt").value = kpDefaultPrompt(); store.set("ls.kpPrompt6", ""); });
+  $("kpPrompt").value = store.get("ls.kpPrompt7") || kpDefaultPrompt();
+  $("kpPrompt").addEventListener("change", function(){ var v = $("kpPrompt").value; store.set("ls.kpPrompt7", v.trim() && v.trim() !== kpDefaultPrompt() ? v : ""); });
+  $("kpPromptReset").addEventListener("click", function(){ $("kpPrompt").value = kpDefaultPrompt(); store.set("ls.kpPrompt7", ""); });
   if(/^(MINIMAL|MEDIUM|HIGH)$/.test(store.get("ls.kpThink") || "")) $("kpThink").value = store.get("ls.kpThink");
   $("kpThink").addEventListener("change", function(){ store.set("ls.kpThink", $("kpThink").value); });
   $("kpGo").addEventListener("click", kpRun);
@@ -2414,7 +2441,7 @@ function buildSkel(A){
   if(J.hipR && J.kneeR){ bone("legR1", 0, J.hipR, J.kneeR); if(J.ankleR) bone("legR2", idx.legR1, J.kneeR, J.ankleR); }
   if(J.hipL && J.kneeL){ bone("legL1", 0, J.hipL, J.kneeL); if(J.ankleL) bone("legL2", idx.legL1, J.kneeL, J.ankleL); }
   var sw = (J.shoulderR && J.shoulderL) ? Math.hypot(J.shoulderR[0]-J.shoulderL[0], J.shoulderR[1]-J.shoulderL[1]) : Rh*3;
-  return {J:J, bones:bones, idx:idx, hc:hc, Rh:Rh, sw:sw, A:A, bust:bust, cheek:cheek, cheekR:cheekR};
+  return {J:J, bones:bones, idx:idx, hc:hc, Rh:Rh, sw:sw, A:A, bust:bust, cheek:cheek, cheekR:cheekR, grav:gravityOf(A)};
 }
 // 胸のゆれの重み：トップバストで1、アンダーバストの線で0。上と横へは少し広め
 function bustWeight(p, sk){
@@ -2450,6 +2477,41 @@ function softAt(p, sk, r){
   ["legR1","legL1"].forEach(function(nm){ hard(nm, sk.sw * 0.17, 0.4, 2); }); ["legR2","legL2"].forEach(function(nm){ hard(nm, sk.sw * 0.15, 0.2); });
   return Math.max(s, ck, sk.bust.length ? bustWeight(p, sk) : 0);
 }
+// 服のレイヤーかどうかと、その種類（名前と、分けたときの種類から）
+function clothKind(L){
+  var r = ROLE[L.role] || {}, t = (L.kind || "") + " " + String(L.name || "").toLowerCase();
+  if(r.hair || r.g === 0 || r.g === 2 || r.g === 3 || L.kind === "legs" || L.kind === "arms" || L.kind === "body" || L.kind === "head") return "";
+  if(/sleeve|armwear|袖/.test(t)) return "sleeves";
+  if(/bottom|skirt|trouser|pants|shorts|スカート|ズボン/.test(t)) return "bottom";
+  if(L.role === "jacket" || /\btop\b|garment|cloth|shirt|jacket|blouse|dress|coat|cape|上着|シャツ|服/.test(t)) return "top";
+  return "";
+}
+// 服の頂点ごとの「たれ下がっている長さ」：体に留まっている所からの、布に沿った道のり（0＝体に留まっている）。
+// 留まっている所：下の服はいちばん上の帯（腰まわり）、上の服は胴の骨の近く、袖は腕の骨の近く。靴や靴下のような離れた部品は、まるごと留まっている扱い
+function clothHang(kind, pos, ed, n, sk){
+  var g = sk.grav.d, att = new Uint8Array(n), par = new Int32Array(n), i, e, P = function(i){ return [pos[i*2], pos[i*2+1]]; };
+  for(i=0;i<n;i++) par[i] = i;
+  function find(x){ while(par[x] !== x){ par[x] = par[par[x]]; x = par[x]; } return x; }
+  for(e=0;e<ed.length;e+=2){ var ra = find(ed[e]), rb = find(ed[e+1]); if(ra !== rb) par[ra] = rb; }
+  function nearBones(p, names, rad){ for(var q=0;q<names.length;q++){ var bi = sk.idx[names[q]]; if(bi != null && segInfo(p, sk.bones[bi].a, sk.bones[bi].b)[0] < rad) return true; } return false; }
+  function topBand(c, frac){ var lo = 1e9, hi = -1e9, h; for(i=0;i<n;i++) if(find(i) === c){ h = pos[i*2]*g[0] + pos[i*2+1]*g[1]; if(h < lo) lo = h; if(h > hi) hi = h; }
+    for(i=0;i<n;i++) if(find(i) === c && pos[i*2]*g[0] + pos[i*2+1]*g[1] <= lo + (hi - lo) * frac) att[i] = 1; }
+  if(kind === "bottom"){
+    var main = -1, bd = 1e9, pv = sk.J.pelvis; for(i=0;i<n;i++){ var d0 = Math.hypot(pos[i*2]-pv[0], pos[i*2+1]-pv[1]); if(d0 < bd){ bd = d0; main = find(i); } }
+    for(i=0;i<n;i++) if(find(i) !== main) att[i] = 1;
+    topBand(main, 0.12);
+  } else {
+    var names = kind === "sleeves" ? ["armR1","armR2","armL1","armL2"] : ["spine1","spine2","chest"], rad = kind === "sleeves" ? sk.sw * 0.13 : sk.sw * 0.42;
+    for(i=0;i<n;i++) if(nearBones(P(i), names, rad)) att[i] = 1;
+    if(kind === "top" && sk.idx.armR1 != null) for(i=0;i<n;i++) if(!att[i] && nearBones(P(i), ["armR1","armR2","armL1","armL2"], sk.sw * 0.13)) att[i] = 1;      // 袖つきの上着：腕に沿った所も留まっている
+    var hasAtt = {}; for(i=0;i<n;i++) if(att[i]) hasAtt[find(i)] = 1;
+    var done = {}; for(i=0;i<n;i++){ var c = find(i); if(!hasAtt[c] && !done[c]){ done[c] = 1; topBand(c, 0.15); } }
+  }
+  var dist = new Float32Array(n).fill(1e9), ch = true, it = 0; for(i=0;i<n;i++) if(att[i]) dist[i] = 0;
+  while(ch && it++ < 400){ ch = false; for(e=0;e<ed.length;e+=2){ var a = ed[e], b = ed[e+1], l = Math.hypot(pos[a*2]-pos[b*2], pos[a*2+1]-pos[b*2+1]); if(dist[a] + l < dist[b] - 1e-7){ dist[b] = dist[a] + l; ch = true; } if(dist[b] + l < dist[a] - 1e-7){ dist[a] = dist[b] + l; ch = true; } } }
+  for(i=0;i<n;i++) if(dist[i] > 1e8) dist[i] = 0;
+  return dist;
+}
 function segInfo(p, a, b){                     // 点と線分：[いちばん近い距離, 線分上の位置（はみ出しも含む、0〜1が線分の中）]
   var vx = b[0]-a[0], vy = b[1]-a[1], l2 = vx*vx + vy*vy; if(l2 < 1e-12) return [Math.hypot(p[0]-a[0], p[1]-a[1]), 0];
   var t = ((p[0]-a[0])*vx + (p[1]-a[1])*vy) / l2, tc = Math.max(0, Math.min(1, t));
@@ -2481,7 +2543,7 @@ function buildMeshes(){
   if(!gl || !rig || !layers.length) return {error:"先に絵をレイヤーに分けてください。"};
   var A = rig.A, sk = buildSkel(A);
   if(!sk) return {error:"骨を作るには、少なくとも「首の中心」と「つむじ（またはあご）」の点が必要です。先に「関節の点を打たせる」を実行するか、手で置いてください。"};
-  var dense = +$("meshDense").value / 100, jp = []; Object.keys(joints || {}).forEach(function(k){ jp.push(joints[k][0], joints[k][1]); });
+  var dense = +$("meshDense").value / 100, jp = []; Object.keys(joints || {}).forEach(function(k){ if(kpIsBody(k)) jp.push(joints[k][0], joints[k][1]); });
   var has = function(role){ return layers.some(function(L){ return L.role === role && L.visible; }); };
   var headSplit = layers.some(function(L){ var r = ROLE[L.role] || {}; return r.g === 2 && !r.hair && L.visible; });   // 顔が別レイヤーになっているか
   var lowerSplit = has("lower");
@@ -2533,7 +2595,12 @@ function buildMeshes(){
     }
     var es = new Set(), ed = [];
     for(i=0;i<shape.tri.length;i+=3) for(k=0;k<3;k++){ var a = shape.tri[i+k], b = shape.tri[i+(k+1)%3], key = a < b ? a*65536 + b : b*65536 + a; if(!es.has(key)){ es.add(key); ed.push(a, b); } }
-    var m = {L:L, n:n, pos:pos, cur:new Float32Array(n*2), uv:new Float32Array(shape.u), tri:new Uint16Array(shape.tri), edge:new Uint16Array(ed), bi:bi, bw:bw, hw:hw, bu:bu, sf:sf, miss:shape.miss, color:MESH_COLORS[ci++ % MESH_COLORS.length], side:side,
+    // 服：たれ下がっている長さと、どこまで重力の計算に任せるか（cb：0＝体について動く、1＝重力で揺れる）。つまめる度合いも、たれ具合から決め直す
+    var ck = (r.g !== 0 && L.visible && n > 3) ? clothKind(L) : "", hang = null, cb = null;
+    if(ck){ hang = clothHang(ck, pos, ed, n, sk); cb = new Float32Array(n); var any = false;
+      for(i=0;i<n;i++){ cb[i] = sstep(0, 0.15 * sk.Rh, hang[i]); if(hang[i] > 0) any = true; sf[i] = 0.3 + 0.7 * sstep(0, 1.2 * sk.Rh, hang[i]); }
+      if(!any){ hang = null; cb = null; } }
+    var m = {L:L, n:n, pos:pos, cur:new Float32Array(n*2), uv:new Float32Array(shape.u), tri:new Uint16Array(shape.tri), edge:new Uint16Array(ed), bi:bi, bw:bw, hw:hw, bu:bu, sf:sf, miss:shape.miss, cloth:ck, hang:hang, cb:cb, cx:hang ? new Float32Array(n*2) : null, cv:hang ? new Float32Array(n*2) : null, cInit:false, color:MESH_COLORS[ci++ % MESH_COLORS.length], side:side,
       vb:gl.createBuffer(), tb:gl.createBuffer(), ib:gl.createBuffer(), eb:gl.createBuffer()};
     gl.bindBuffer(gl.ARRAY_BUFFER, m.vb); gl.bufferData(gl.ARRAY_BUFFER, m.cur, gl.DYNAMIC_DRAW);
     gl.bindBuffer(gl.ARRAY_BUFFER, m.tb); gl.bufferData(gl.ARRAY_BUFFER, m.uv, gl.STATIC_DRAW);
@@ -2646,6 +2713,10 @@ function pullEnd(e){
     if(skel && skel.bust.length && bustWeight(pl.g, skel) > 0.15) M.bv[1] += 10;
   } else {
     var vl = Math.hypot(pl.V[0], pl.V[1]), vm = pl.R0 * 20; if(vl > vm){ pl.V[0] *= vm / vl; pl.V[1] *= vm / vl; }
+    var mm = pl.m;
+    if(mm.hang && mm.cInit && pl.w && pl.w.length === mm.n){ var kx = pl.D[0] * pl.k, ky = pl.D[1] * pl.k, kvx = pl.V[0] * pl.k * 0.5, kvy = pl.V[1] * pl.k * 0.5;
+      for(var vi=0;vi<mm.n;vi++){ if(mm.cb[vi] <= 0) continue; var wv = pl.w[vi]; mm.cx[vi*2] += kx * wv; mm.cx[vi*2+1] += ky * wv; mm.cv[vi*2] += kvx * wv; mm.cv[vi*2+1] += kvy * wv; }
+      pl.baked = true; }
     if(r.hair && skel) M.hv[r.hair-1] -= Math.max(-1.5, Math.min(1.5, pl.D[0] / skel.Rh)) * 6;      // 髪を離すと、その髪ぜんたいも揺れ戻る
   }
 }
@@ -2656,13 +2727,15 @@ function drawMesh(){
   gl.uniform1f(MU.uA, rig.A); gl.uniform1f(MU.uZoom, ZOOM); gl.uniform4fv(MU.uCrop, crop); gl.uniform1i(MU.uTex, 0); gl.uniform1f(MU.uPoint, 1);
   var S = M, sk = skel, mats = boneMats(), wire = $("meshWire").checked, showTex = $("meshTex").checked, hairK = 1;
   var now = performance.now(), pdt = Math.min(0.05, pullLast ? (now - pullLast) / 1000 : 0.016); pullLast = now; if(pulls.length) pullStep(pdt);
+  // 服の重力：向きは関節の点の絵から。強さは頭の大きさを物差しにした実寸（頭の半分をおよそ11cmとして 9.8m/s²）。たれている長さが長いほど、ゆっくり揺れる
+  var gdx = sk.grav.d[0], gdy = sk.grav.d[1], gk = sk.grav.k, gAcc = 89 * sk.Rh * gk, lMin = 0.15 * sk.Rh;
   meshes.forEach(function(m){
     var L = m.L, r = ROLE[L.role] || ROLE["static"], alpha = 1; m.drawn = false;
     if(!L.visible || !L.tex || layers.indexOf(L) < 0) return;
     if(r.closed){ var bt = Math.max(0, Math.min(1, (S.blink - 0.1) / 0.55)); alpha = bt*bt*(3 - 2*bt); if(alpha < 0.004) return; }
     if(r.closedMouth){ alpha = S.mouthClose; if(alpha < 0.004) return; }
     if(r.blink && rig.hasClosed){ var bt2 = Math.max(0, Math.min(1, (S.blink - 0.1) / 0.55)); alpha = 1 - bt2*bt2*(3 - 2*bt2); if(alpha < 0.004) return; }
-    var n = m.n, P = m.pos, C = m.cur, i, k, swing = r.hair ? S.sw[r.hair-1] * hairK : 0, act = null;
+    var n = m.n, P = m.pos, C = m.cur, i, k, swing = r.hair ? S.sw[r.hair-1] * hairK : 0, act = null, HG = m.hang;
     if(pulls.length){ var pk = pullKey(m); act = pulls.filter(function(q){ return q.key === pk; }); if(!act.length) act = null; }
     var px = r.g === 2 ? S.ax * sk.Rh * (r.z || 0) * 0.16 : 0, py = r.g === 2 ? S.ay * sk.Rh * (r.z || 0) * 0.16 : 0;   // 顔の向き：手前のパーツほど大きくずらす
     for(i=0;i<n;i++){
@@ -2670,12 +2743,24 @@ function drawMesh(){
       if(r.hair && m.hw[i] > 0){ var w = m.hw[i]; x += (swing*w + Math.sin(S.t*1.9 + y*11.0) * S.wave * w) * sk.Rh; y -= Math.abs(swing) * w * 0.07 * sk.Rh; }
       if(m.bu[i] > 0){ x += S.bo[0] * sk.Rh * m.bu[i]; y += S.bo[1] * sk.Rh * m.bu[i]; }
       x += px; y += py;
-      var ox = 0, oy = 0;
-      for(k=0;k<3;k++){ var wgt = m.bw[i*3+k]; if(wgt <= 0) continue; var T = mats[m.bi[i*3+k]]; ox += (T[0]*x + T[2]*y + T[4]) * wgt; oy += (T[1]*x + T[3]*y + T[5]) * wgt; }
-      if(act) for(k=0;k<act.length;k++){ var pl = act[k], ddx = P[i*2]-pl.g[0], ddy = P[i*2+1]-pl.g[1], pf = (pl.poke || !pl.w || pl.w.length !== n) ? Math.exp(-(ddx*ddx + ddy*ddy) / pl.R2) * m.sf[i] * pl.gain : pl.w[i]; if(pf < 0.004) continue;
+      var ox = 0, oy = 0, hl = HG ? HG[i] : 0, ra = 0, rb = 0, rc = 0, rd = 0;
+      for(k=0;k<3;k++){ var wgt = m.bw[i*3+k]; if(wgt <= 0) continue; var T = mats[m.bi[i*3+k]]; ox += (T[0]*x + T[2]*y + T[4]) * wgt; oy += (T[1]*x + T[3]*y + T[5]) * wgt; if(hl > 0){ ra += T[0]*wgt; rb += T[1]*wgt; rc += T[2]*wgt; rd += T[3]*wgt; } }
+      if(hl > 0){
+        // つり合いの位置：体が傾いても、たれている分は重力の向きにまっすぐ下がる（体と一緒には回らない）
+        var ex = ox + hl * gk * (gdx - (ra*gdx + rc*gdy)), ey = oy + hl * gk * (gdy - (rb*gdx + rd*gdy)), CX = m.cx, CV = m.cv, xi = i*2;
+        if(!m.cInit){ CX[xi] = ex; CX[xi+1] = ey; CV[xi] = 0; CV[xi+1] = 0; }
+        else {                                       // 振り子：戻す力は重力（長さで割る）。空気の抵抗で少しずつ止まる
+          var w2 = gAcc / (hl > lMin ? hl : lMin), om = Math.sqrt(w2), ns = Math.max(1, Math.ceil(om * pdt / 0.35)), hh = pdt / ns, dmp = 0.6 * om;
+          for(var sI=0;sI<ns;sI++){ CV[xi] += (-w2 * (CX[xi]-ex) - dmp * CV[xi]) * hh; CX[xi] += CV[xi] * hh; CV[xi+1] += (-w2 * (CX[xi+1]-ey) - dmp * CV[xi+1]) * hh; CX[xi+1] += CV[xi+1] * hh; }
+          var qx = CX[xi]-ex, qy = CX[xi+1]-ey, ql = Math.hypot(qx, qy), qm = 2 * hl + 0.6 * sk.Rh; if(ql > qm){ CX[xi] = ex + qx * qm / ql; CX[xi+1] = ey + qy * qm / ql; }
+        }
+        var cbi = m.cb[i]; ox += (CX[xi] - ox) * cbi; oy += (CX[xi+1] - oy) * cbi;
+      }
+      if(act) for(k=0;k<act.length;k++){ var pl = act[k], ddx = P[i*2]-pl.g[0], ddy = P[i*2+1]-pl.g[1], pf = (pl.poke || !pl.w || pl.w.length !== n) ? Math.exp(-(ddx*ddx + ddy*ddy) / pl.R2) * m.sf[i] * pl.gain : pl.w[i]; if(pl.baked && m.cb) pf *= 1 - m.cb[i]; if(pf < 0.004) continue;
         if(pl.poke){ ox += ddx * pl.D[0] * pf; oy += ddy * pl.D[0] * pf; } else { ox += pl.D[0] * pl.k * pf; oy += pl.D[1] * pl.k * pf; } }
       C[i*2] = ox; C[i*2+1] = oy;
     }
+    if(HG) m.cInit = true;
     gl.bindBuffer(gl.ARRAY_BUFFER, m.vb); gl.bufferSubData(gl.ARRAY_BUFFER, 0, C); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, m.tb); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0);
     if(showTex){ gl.uniform1f(MU.uFlat, 0); gl.uniform1f(MU.uAlpha, alpha); gl.bindTexture(gl.TEXTURE_2D, L.tex); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.ib); gl.drawElements(gl.TRIANGLES, m.tri.length, gl.UNSIGNED_SHORT, 0); }
@@ -2705,7 +2790,7 @@ function meshReport(res){
   var ul = $("meshList"); ul.textContent = ""; meshSolo = null;
   meshes.forEach(function(m){ var r = ROLE[m.L.role] || ROLE["static"]; if(r.g === 0 || !m.L.visible) return;
     var li = document.createElement("li"), chip = document.createElement("span"); chip.style.cssText = "display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:rgb(" + m.color.map(function(v){ return Math.round(v*255); }).join(",") + ")";
-    li.append(chip, m.L.name.split(/[（(：:]/)[0].slice(0, 14) + (m.side ? (m.side === "B" ? "（両腕）" : m.side === "R" ? "（右腕）" : "（左腕）") : "") + "：頂点" + m.n + "・三角" + (m.tri.length/3) + (m.miss > 0.012 ? "・覆い残し" + (m.miss*100).toFixed(1) + "%" : "")); li.style.cursor = "pointer"; li.setAttribute("role", "button"); li.tabIndex = 0;
+    li.append(chip, m.L.name.split(/[（(：:]/)[0].slice(0, 14) + (m.side ? (m.side === "B" ? "（両腕）" : m.side === "R" ? "（右腕）" : "（左腕）") : "") + (m.hang ? "・服" : "") + "：頂点" + m.n + "・三角" + (m.tri.length/3) + (m.miss > 0.012 ? "・覆い残し" + (m.miss*100).toFixed(1) + "%" : "")); li.style.cursor = "pointer"; li.setAttribute("role", "button"); li.tabIndex = 0;
     var pick = function(){ meshSolo = meshSolo === m ? null : m; Array.prototype.forEach.call(ul.children, function(c){ c.style.fontWeight = ""; c.style.opacity = meshSolo ? "0.5" : ""; }); if(meshSolo){ li.style.fontWeight = "700"; li.style.opacity = ""; } };
     li.addEventListener("click", pick); li.addEventListener("keydown", function(ev){ if(ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); pick(); } });
     ul.append(li); });
@@ -2714,14 +2799,15 @@ function meshReport(res){
   if(keepSel && skel.idx[keepSel] != null) sel.value = keepSel; else if(skel.idx.armL1 != null) sel.value = "armL1";
   $("meshBoneAng").value = Math.round((meshTest[sel.value] || 0) * 180 / Math.PI);
   if(meshUrl) URL.revokeObjectURL(meshUrl);
-  var data = {note:"座標は絵の左上を0、右下を1とした割合。weights は [骨の番号, 重み] の並び。bust は頂点ごとの胸のゆれの重み（トップバストで1、アンダーバストの線で0。無いレイヤーには付かない）。soft は頂点ごとのやわらかさ（0＝硬くて動かない、1＝よく動く）。", bones:skel.bones.map(function(b, i){ return {index:i, name:b.name, parent:b.par, from:[+(b.a[0]/skel.A).toFixed(5), +b.a[1].toFixed(5)], to:[+(b.b[0]/skel.A).toFixed(5), +b.b[1].toFixed(5)]}; }),
+  var data = {note:"座標は絵の左上を0、右下を1とした割合。weights は [骨の番号, 重み] の並び。bust は頂点ごとの胸のゆれの重み（トップバストで1、アンダーバストの線で0。無いレイヤーには付かない）。soft は頂点ごとのやわらかさ（0＝硬くて動かない、1＝よく動く）。gravity は絵の中での重力の向き（x,y。yは下が正）と、絵の面に沿った強さ（inPlane：0.3〜1）。hang は服の頂点ごとの、体に留まっている所からたれ下がっている長さ（絵の高さを1とした長さ。0＝体に留まっている）。", gravity:{x:+skel.grav.d[0].toFixed(4), y:+skel.grav.d[1].toFixed(4), inPlane:+skel.grav.k.toFixed(3), fromPoints:skel.grav.known}, bones:skel.bones.map(function(b, i){ return {index:i, name:b.name, parent:b.par, from:[+(b.a[0]/skel.A).toFixed(5), +b.a[1].toFixed(5)], to:[+(b.b[0]/skel.A).toFixed(5), +b.b[1].toFixed(5)]}; }),
     layers:meshes.filter(function(m){ return layers.indexOf(m.L) >= 0; }).map(function(m){ var w = []; for(var i=0;i<m.n;i++){ var o = []; for(var k=0;k<3;k++) if(m.bw[i*3+k] > 0) o.push([m.bi[i*3+k], +m.bw[i*3+k].toFixed(4)]); w.push(o); }
       var o2 = {name:m.L.name, role:m.L.role, vertices:Array.from(m.uv).map(function(v){ return +v.toFixed(5); }), triangles:Array.from(m.tri), weights:w};
       if(Array.prototype.some.call(m.bu, function(v){ return v > 0; })) o2.bust = Array.from(m.bu).map(function(v){ return +v.toFixed(3); });
       o2.soft = Array.from(m.sf).map(function(v){ return +v.toFixed(3); });
+      if(m.hang) o2.hang = Array.from(m.hang).map(function(v){ return +v.toFixed(4); });
       return o2; })};
   meshUrl = URL.createObjectURL(new Blob([JSON.stringify(data)], {type:"application/json"})); $("meshJson").href = meshUrl;
-  $("meshStatus").textContent = "合計 頂点" + res.verts + "・三角形" + res.tris + "・骨" + (skel.bones.length - 1) + "本" + (res.worst > 0.012 ? "（覆い残しが最大" + (res.worst*100).toFixed(1) + "%あります。網を細かくすると減ります）" : "");
+  $("meshStatus").textContent = "合計 頂点" + res.verts + "・三角形" + res.tris + "・骨" + (skel.bones.length - 1) + "本・重力は" + (skel.grav.known ? "点から読み取り（" + (Math.abs(skel.grav.d[0]) < 0.09 && skel.grav.d[1] > 0 ? "ほぼ真下" : "真下から" + Math.round(Math.atan2(-skel.grav.d[0], skel.grav.d[1]) * 180 / Math.PI) + "°") + "・面に沿った強さ" + Math.round(skel.grav.k * 100) + "%）" : "真下（点なし）") + (res.worst > 0.012 ? "（覆い残しが最大" + (res.worst*100).toFixed(1) + "%あります。網を細かくすると減ります）" : "");
 }
 function meshBuildNow(){
   clearTimeout(meshTimer);
@@ -2780,7 +2866,7 @@ function autoAfterJoints(ok){
   if(!ok){ if($("status").textContent.indexOf("2/3") === 0) $("status").textContent = $("kpStatus").textContent.indexOf("中止") === 0 ? "レイヤー分けまではできました。関節の点は中止しました（下の「関節の点」から続きができます）。" : "レイヤー分けまではできました。関節の点でつまずいたので、下の「関節の点」からやり直せます。"; return; }
   var res = meshBuildNow();
   if(res.error){ $("status").textContent = "レイヤー分けと関節の点まではできました。"; fail(res.error); return; }
-  $("status").textContent = "ぜんぶできました（レイヤー" + layers.length + "枚・関節" + Object.keys(joints || {}).length + "点・" + $("meshStatus").textContent + "）。";
+  $("status").textContent = "ぜんぶできました（レイヤー" + layers.length + "枚・関節" + Object.keys(joints || {}).filter(kpIsBody).length + "点・" + $("meshStatus").textContent + "）。";
   $("stage").scrollIntoView({block:"start", behavior:"smooth"});
 }
 function runAll(){
