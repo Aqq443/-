@@ -89,6 +89,7 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
     <p class="stage-empty" id="stageEmpty">まだ絵がありません。下の「自分の絵をレイヤーに分ける」で絵を選んで分けると、ここで動きます。</p>
     <div class="bones" id="bones" hidden></div>
     <span class="tag" id="stageTag" hidden></span>
+    <button type="button" class="pill" id="meshEye" hidden aria-pressed="false" style="position:absolute;top:8px;right:8px;line-height:1.4;background:rgba(0,0,0,.62);color:#fff;border-color:rgba(255,255,255,.35)">網を表示</button>
   </div>
   <div class="error" id="glError" role="alert" hidden></div>
 
@@ -272,13 +273,15 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
       <div class="slider"><label for="meshAmp">関節の動きの大きさ</label><input id="meshAmp" type="range" min="0" max="300" value="100"></div>
       <div class="row" style="flex-wrap:wrap">
         <label class="check"><input id="meshShow" type="checkbox" checked>メッシュで動かす</label>
-        <label class="check"><input id="meshWire" type="checkbox" checked>網の線</label>
-        <label class="check"><input id="meshBone" type="checkbox" checked>骨</label>
+        <label class="check"><input id="meshWire" type="checkbox">網の線</label>
+        <label class="check"><input id="meshBone" type="checkbox">骨</label>
         <label class="check"><input id="meshTex" type="checkbox" checked>絵</label>
+        <label class="check"><input id="meshTouch" type="checkbox" checked>さわって動かす</label>
       </div>
       <div class="slider"><label for="meshBoneSel">骨を手で曲げる</label><select id="meshBoneSel"></select></div>
       <div class="slider"><label for="meshBoneAng">曲げる角度</label><input id="meshBoneAng" type="range" min="-80" max="80" value="0"></div>
       <div class="row"><button type="button" class="pill" id="meshBoneReset">曲げたのを全部戻す</button></div>
+      <p class="hint">「さわって動かす」を入れておくと、上の絵を指でつまんで引っ張れます。離すと、ぷるんと戻ります。軽くタップすると、ぷにっとへこみます。髪と腕はその1枚だけ、顔のパーツどうし・体と服どうしは一緒に動きます。キャラクターの上ではページが動かないので、送るときは背景か絵の外をなぞってください。網の線と骨は、絵の右上の「網を表示」でも出し入れできます。</p>
       <p class="hint">骨を選んで角度を動かすと、ひじ・ひざ・首・腰が曲がったときに絵がどうつながるかを確かめられます（体の「右・左」はキャラクター自身から見た向き）。網の線の色はレイヤーごとに変えてあります。下の一覧でレイヤーの名前を押すと、その1枚の網だけを表示します（もう一度押すと全部に戻ります）。</p>
       <ul id="meshList" style="list-style:none;margin:0;padding:0;font-size:.8rem;display:grid;grid-template-columns:1fr 1fr;gap:2px 10px"></ul>
       <div class="row"><a class="pill" id="meshJson" download="メッシュ.json" style="border:1px solid var(--line);color:var(--ink);text-decoration:none">メッシュをJSONで保存</a></div>
@@ -851,6 +854,7 @@ function step(dt){
   var ba = 0.05 * val("sBust"); S.bo = [S.b[0]*ba, S.b[1]*ba];
 }
 function draw(){
+  meshEyeSync();
   if(!gl || !rig) return;
   fitCanvas();
   gl.viewport(0, 0, cv.width, cv.height);
@@ -894,7 +898,7 @@ function stageToQ(e){
   return [(crop[0] + nx*(crop[2]-crop[0])) * rig.A, crop[1] + ny*(crop[3]-crop[1])];
 }
 function pointer(e){
-  if(!rig || boneMode) return;
+  if(!rig || boneMode || meshGrab) return;
   var q = stageToQ(e);
   M.px = Math.max(-1, Math.min(1, (q[0] - rig.head[0]) / (rig.R*2.4)));
   M.py = Math.max(-1, Math.min(1, (q[1] - rig.head[1]) / (rig.R*2.4)));
@@ -2476,7 +2480,7 @@ function buildMeshes(){
     if(r.g !== 0 && L.visible){ tv += n; tt += shape.tri.length / 3; if(shape.miss > worst) worst = shape.miss; }
     return m;
   });
-  meshes = result; skel = sk;
+  meshes = result; skel = sk; pulls = []; meshGrab = null;
   return {verts:tv, tris:tt, worst:worst};
 }
 function freeMesh(m){ if(!gl || !m) return; [m.vb, m.tb, m.ib, m.eb].forEach(function(b){ if(b) gl.deleteBuffer(b); }); }
@@ -2509,19 +2513,65 @@ function boneMats(){                           // いまの姿勢での、骨ご
   }
   return mats;
 }
+var meshEyeState = "";
+function meshEyeSync(){                          // 絵の右上の「網を表示」ボタンを、いまの状態に合わせる
+  var show = !!(gl && rig && meshOn && meshes && $("meshShow").checked && !boneMode), on = $("meshWire").checked || $("meshBone").checked, st = (show ? "1" : "0") + (on ? "1" : "0");
+  if(st === meshEyeState) return; meshEyeState = st;
+  var b = $("meshEye"); b.hidden = !show; b.setAttribute("aria-pressed", on ? "true" : "false"); b.textContent = on ? "網を隠す" : "網を表示";
+}
+// ───────── さわる：メッシュの頂点を直接動かす（つまんで引っ張る・タップでへこませる）。離すと、ばねで戻る
+var pulls = [], meshGrab = null, pullLast = 0;
+function pullOn(){ return !!(rig && meshOn && meshes && skel && $("meshShow").checked && $("meshTouch").checked && !boneMode); }
+// いっしょに動かす範囲：髪・腕・動かさないレイヤーはその1枚だけ。顔のパーツどうし、体と服どうしは一緒
+function pullKey(m){ var r = ROLE[m.L.role] || ROLE["static"]; return r.g === 0 ? null : (r.hair || r.g === 3 || m.side) ? m : r.g === 2 ? "head" : "body"; }
+function meshHit(q){                             // 指の下の、いちばん手前のレイヤーと、その場所（動かす前の位置）
+  for(var k=meshes.length-1;k>=0;k--){ var m = meshes[k], r = ROLE[m.L.role] || ROLE["static"]; if(!m.drawn || r.g === 0 || r.closed || r.closedMouth) continue;
+    var C = m.cur, T = m.tri, P = m.pos;
+    for(var i=0;i<T.length;i+=3){ var a = T[i]*2, b = T[i+1]*2, c = T[i+2]*2, den = (C[b+1]-C[c+1])*(C[a]-C[c]) + (C[c]-C[b])*(C[a+1]-C[c+1]); if(Math.abs(den) < 1e-12) continue;
+      var w0 = ((C[b+1]-C[c+1])*(q[0]-C[c]) + (C[c]-C[b])*(q[1]-C[c+1])) / den, w1 = ((C[c+1]-C[a+1])*(q[0]-C[c]) + (C[a]-C[c])*(q[1]-C[c+1])) / den, w2 = 1 - w0 - w1;
+      if(w0 >= 0 && w1 >= 0 && w2 >= 0) return {m:m, g:[P[a]*w0 + P[b]*w1 + P[c]*w2, P[a+1]*w0 + P[b+1]*w1 + P[c+1]*w2]}; } }
+  return null;
+}
+function pullStep(dt){
+  for(var i=pulls.length-1;i>=0;i--){ var pl = pulls[i], D = pl.D, V = pl.V;
+    if(pl.held){                                   // つまんでいる間：指についていく。伸びすぎて網が裏返らないように、遠くでは頭打ち
+      var tx = pl.T[0], ty = pl.T[1], tl = Math.hypot(tx, ty), mx = pl.R0 * 2.2, k = 1 - Math.exp(-dt*28);
+      if(tl > 1e-6){ var sc = mx * Math.tanh(tl / mx) / tl; tx *= sc; ty *= sc; }
+      var nx = D[0] + (tx - D[0])*k, ny = D[1] + (ty - D[1])*k; V[0] = (nx - D[0]) / Math.max(dt, 1e-3); V[1] = (ny - D[1]) / Math.max(dt, 1e-3); D[0] = nx; D[1] = ny;
+    } else {                                       // 離したあと：ばねで揺れながら戻る
+      var n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n;
+      for(var j=0;j<n;j++){ V[0] += (-260*D[0] - 9*V[0]) * h; D[0] += V[0]*h; V[1] += (-260*D[1] - 9*V[1]) * h; D[1] += V[1]*h; }
+      var u = pl.poke ? 1 : pl.R0; if(Math.hypot(D[0], D[1]) < u * 0.004 && Math.hypot(V[0], V[1]) < u * 0.05){ pulls.splice(i, 1); continue; }
+    }
+    var Re = pl.poke ? pl.R0 * 1.3 : pl.R0 + 0.6 * Math.hypot(D[0], D[1]); pl.R2 = Re*Re;      // 強く引くほど、広い範囲がついてくる
+  }
+}
+function pullEnd(e){
+  if(!meshGrab || (e && e.pointerId !== meshGrab.id)) return;
+  var pl = meshGrab.pl, r = ROLE[pl.m.L.role] || ROLE["static"]; meshGrab = null; pl.held = false;
+  if(pl.moved < pl.R0 * 0.15 && performance.now() - pl.t0 < 350){          // 軽いタップ：ぷにっとへこんで戻る。胸の上なら、胸のばねも揺らす
+    pl.poke = true; pl.D = [0, 0]; pl.V = [-11, 0];
+    if(skel && skel.bust.length && bustWeight(pl.g, skel) > 0.15) M.bv[1] += 10;
+  } else {
+    var vl = Math.hypot(pl.V[0], pl.V[1]), vm = pl.R0 * 20; if(vl > vm){ pl.V[0] *= vm / vl; pl.V[1] *= vm / vl; }
+    if(r.hair && skel) M.hv[r.hair-1] -= Math.max(-1.5, Math.min(1.5, pl.D[0] / skel.Rh)) * 6;      // 髪を離すと、その髪ぜんたいも揺れ戻る
+  }
+}
 function drawMesh(){
   initMeshGL(); fitCanvas();
   gl.viewport(0, 0, cv.width, cv.height); gl.clearColor(0.06, 0.08, 0.13, 1); gl.clear(gl.COLOR_BUFFER_BIT);
   gl.useProgram(meshProg);
   gl.uniform1f(MU.uA, rig.A); gl.uniform1f(MU.uZoom, ZOOM); gl.uniform4fv(MU.uCrop, crop); gl.uniform1i(MU.uTex, 0); gl.uniform1f(MU.uPoint, 1);
   var S = M, sk = skel, mats = boneMats(), wire = $("meshWire").checked, showTex = $("meshTex").checked, hairK = 1;
+  var now = performance.now(), pdt = Math.min(0.05, pullLast ? (now - pullLast) / 1000 : 0.016); pullLast = now; if(pulls.length) pullStep(pdt);
   meshes.forEach(function(m){
     var L = m.L, r = ROLE[L.role] || ROLE["static"], alpha = 1; m.drawn = false;
     if(!L.visible || !L.tex || layers.indexOf(L) < 0) return;
     if(r.closed){ var bt = Math.max(0, Math.min(1, (S.blink - 0.1) / 0.55)); alpha = bt*bt*(3 - 2*bt); if(alpha < 0.004) return; }
     if(r.closedMouth){ alpha = S.mouthClose; if(alpha < 0.004) return; }
     if(r.blink && rig.hasClosed){ var bt2 = Math.max(0, Math.min(1, (S.blink - 0.1) / 0.55)); alpha = 1 - bt2*bt2*(3 - 2*bt2); if(alpha < 0.004) return; }
-    var n = m.n, P = m.pos, C = m.cur, i, k, swing = r.hair ? S.sw[r.hair-1] * hairK : 0;
+    var n = m.n, P = m.pos, C = m.cur, i, k, swing = r.hair ? S.sw[r.hair-1] * hairK : 0, act = null;
+    if(pulls.length){ var pk = pullKey(m); act = pulls.filter(function(q){ return q.key === pk; }); if(!act.length) act = null; }
     var px = r.g === 2 ? S.ax * sk.Rh * (r.z || 0) * 0.16 : 0, py = r.g === 2 ? S.ay * sk.Rh * (r.z || 0) * 0.16 : 0;   // 顔の向き：手前のパーツほど大きくずらす
     for(i=0;i<n;i++){
       var x = P[i*2], y = P[i*2+1];
@@ -2530,6 +2580,8 @@ function drawMesh(){
       x += px; y += py;
       var ox = 0, oy = 0;
       for(k=0;k<3;k++){ var wgt = m.bw[i*3+k]; if(wgt <= 0) continue; var T = mats[m.bi[i*3+k]]; ox += (T[0]*x + T[2]*y + T[4]) * wgt; oy += (T[1]*x + T[3]*y + T[5]) * wgt; }
+      if(act) for(k=0;k<act.length;k++){ var pl = act[k], ddx = P[i*2]-pl.g[0], ddy = P[i*2+1]-pl.g[1], pf = Math.exp(-(ddx*ddx + ddy*ddy) / pl.R2); if(pf < 0.004) continue;
+        if(pl.poke){ ox += ddx * pl.D[0] * pf; oy += ddy * pl.D[0] * pf; } else { ox += pl.D[0] * pf; oy += pl.D[1] * pf; } }
       C[i*2] = ox; C[i*2+1] = oy;
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, m.vb); gl.bufferSubData(gl.ARRAY_BUFFER, 0, C); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
@@ -2597,6 +2649,27 @@ function meshStale(){ if(!meshOn) return; clearTimeout(meshTimer); if(!layers.le
   $("meshBoneReset").addEventListener("click", function(){ meshTest = {}; $("meshBoneAng").value = 0; });
   $("meshShow").addEventListener("change", function(){ store.set("ls.meshShow", $("meshShow").checked ? "1" : "0"); });
   if(store.get("ls.meshShow") === "0") $("meshShow").checked = false;
+  ["meshWire","meshBone","meshTouch"].forEach(function(id){                // 網の線と骨は、はじめは出さない。選んだ状態は覚えておく
+    var v = store.get("ls." + id); if(v === "1" || v === "0") $(id).checked = v === "1";
+    $(id).addEventListener("change", function(){ store.set("ls." + id, $(id).checked ? "1" : "0"); }); });
+  $("meshEye").addEventListener("click", function(){ var on = !($("meshWire").checked || $("meshBone").checked);
+    ["meshWire","meshBone"].forEach(function(id){ $(id).checked = on; store.set("ls." + id, on ? "1" : "0"); }); });
+  cv.addEventListener("pointerdown", function(e){
+    if(meshGrab || !pullOn() || (e.pointerType === "mouse" && e.button !== 0)) return;
+    var q = stageToQ(e), h = meshHit(q); if(!h) return;
+    var rr = ROLE[h.m.L.role] || ROLE["static"], R0 = skel.Rh * (rr.hair ? 0.7 : 0.5);
+    var pl = {m:h.m, key:pullKey(h.m), g:h.g, q0:q, D:[0,0], V:[0,0], T:[0,0], held:true, poke:false, t0:performance.now(), moved:0, R0:R0, R2:R0*R0};
+    pulls.push(pl); if(pulls.length > 5) pulls.shift();
+    meshGrab = {id:e.pointerId, pl:pl}; try{ cv.setPointerCapture(e.pointerId); }catch(err){}
+  });
+  cv.addEventListener("pointermove", function(e){
+    if(!meshGrab || e.pointerId !== meshGrab.id || !rig) return;
+    var q = stageToQ(e), pl = meshGrab.pl; pl.T = [q[0] - pl.q0[0], q[1] - pl.q0[1]]; pl.moved = Math.max(pl.moved, Math.hypot(pl.T[0], pl.T[1]));
+  });
+  cv.addEventListener("pointerup", pullEnd); cv.addEventListener("pointercancel", pullEnd); cv.addEventListener("lostpointercapture", pullEnd);
+  // スマホ：キャラクターをつまんだときだけ、ページの縦送りを止める（背景の上は、いままでどおり送れる）
+  cv.addEventListener("touchstart", function(e){ if(e.touches.length === 1 && (meshGrab || (pullOn() && meshHit(stageToQ(e.touches[0]))))) e.preventDefault(); }, {passive:false});
+  cv.addEventListener("touchmove", function(e){ if(meshGrab && e.cancelable) e.preventDefault(); }, {passive:false});
   window.__mesh = {pose:function(o){ meshTest = o || {}; }, state:function(){ return {on:meshOn, n:meshes ? meshes.length : 0, bones:skel ? skel.bones.map(function(b){ return b.name; }) : [], layers:(meshes || []).map(function(m){ return {role:m.L.role, v:m.n, t:m.tri.length/3, miss:+m.miss.toFixed(4), side:m.side}; })}; }};
 })();
 var ctrl = null, timer = null, wasHidden = false, doneCalls = 0, allCalls = 0;
