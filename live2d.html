@@ -1989,7 +1989,8 @@ var KP = [
   ["wristL",     "左手首",             "Left Wrist — center of the left wrist joint, where the forearm meets the hand. NOT the palm, fingers, cuff or bracelet edge.", [0,255,128]],
   ["bustR",      "トップバスト右",         "Right Bust Top — apex of the right side of the chest on the top-bust line (for a flat chest: the nipple-level point on the right pectoral).", [255,128,128]],
   ["bustL",      "トップバスト左",         "Left Bust Top — apex of the left side of the chest on the top-bust line (for a flat chest: the nipple-level point on the left pectoral).", [128,128,255]],
-  ["underbust",  "アンダーバスト",         "Under Bust — point on the body midline at the under-bust line (bottom edge of the ribcage / lower end of the sternum).", [128,255,128]],
+  ["underbustR", "アンダーバスト右",       "Right Under Bust — the point on the under-bust line directly below the Right Bust Top: the lowest point of the base of the right breast, where it meets the ribcage (for a flat chest: the lower edge of the right pectoral).", [128,255,128]],
+  ["underbustL", "アンダーバスト左",       "Left Under Bust — the point on the under-bust line directly below the Left Bust Top: the lowest point of the base of the left breast, where it meets the ribcage (for a flat chest: the lower edge of the left pectoral).", [192,64,192]],
   ["waist",      "ウエスト",            "Waist — point on the body midline at the narrowest part of the torso (about navel height).", [0,128,128]],
   ["pelvis",     "腰の中心",            "Pelvis Center — point on the body midline midway between the two hip joints (crotch-height center of the pelvis, under any skirt or coat).", [255,255,128]],
   ["hipR",       "右の股関節",           "Right Hip — rotation center of the right hip joint, where the right thigh bone meets the pelvis, inside the body silhouette. NOT the side of the waist or the skirt outline.", [128,0,0]],
@@ -2000,7 +2001,7 @@ var KP = [
   ["ankleL",     "左足首",             "Left Ankle — center of the left ankle joint, where the shin meets the foot. NOT the heel, toes or shoe outline.", [128,0,128]]
 ];
 function kpHex(c){ return "#" + c.map(function(v){ return ("0" + v.toString(16)).slice(-2); }).join("").toUpperCase(); }
-var KP_GROUPS = [["Head & Face", ["headTop","eyeR","eyeL","nose","mouth","chin"]], ["Torso Midline (top to bottom)", ["neck","underbust","waist","pelvis"]], ["Chest", ["bustR","bustL"]],
+var KP_GROUPS = [["Head & Face", ["headTop","eyeR","eyeL","nose","mouth","chin"]], ["Torso Midline (top to bottom)", ["neck","waist","pelvis"]], ["Chest", ["bustR","bustL","underbustR","underbustL"]],
   ["Arms", ["shoulderR","elbowR","wristR","shoulderL","elbowL","wristL"]], ["Hips & Legs", ["hipR","kneeR","ankleR","hipL","kneeL","ankleL"]]];
 function kpDefaultPrompt(){
   var by = {}; KP.forEach(function(k){ by[k[0]] = k; });
@@ -2022,7 +2023,7 @@ function kpDefaultPrompt(){
     + "[CRITICAL LEFT / RIGHT RULE — CHARACTER'S OWN SIDES]\n"
     + "- \"Right\" and \"Left\" ALWAYS mean the character's own anatomical right and left, NEVER the viewer's.\n"
     + "- For a character facing the viewer, the character's RIGHT side appears on the viewer's LEFT side of the image. For a character seen from behind, it is the opposite.\n"
-    + "- Decide the facing direction first, then keep it consistent: the right eye, right shoulder, right elbow, right wrist, right bust top, right hip, right knee and right ankle all belong to the same side of the body.\n"
+    + "- Decide the facing direction first, then keep it consistent: the right eye, right shoulder, right elbow, right wrist, right bust top, right under bust, right hip, right knee and right ankle all belong to the same side of the body.\n"
     + "- Follow each limb from its root: an arm that crosses in front of the body still belongs to the shoulder it is attached to, wherever its hand ends up.\n\n"
     + "[CRITICAL POSITIONING RULES — TRUE ANATOMY, NOT OUTLINES]\n"
     + "- Joints are marked at the rotation center INSIDE the limb or body (the middle of its thickness), never on the outer contour of the skin or clothing.\n"
@@ -2033,17 +2034,18 @@ function kpDefaultPrompt(){
     + "- Non-human parts (tails, wings, horns, animal ears, extra arms) get no markers.\n\n"
     + "[Procedure — Work in This Order Before Drawing]\n"
     + "1. Read the pose: which way the character faces, how the head, chest and pelvis are tilted or twisted, and which body parts are foreshortened, cropped or hidden.\n"
-    + "2. Trace the body midline first: Hair Whorl → Chin → Neck Center → Under Bust → Waist → Pelvis Center. It follows the curve and lean of the actual spine, not a straight vertical line.\n"
+    + "2. Trace the body midline first: Hair Whorl → Chin → Neck Center → Waist → Pelvis Center. It follows the curve and lean of the actual spine, not a straight vertical line.\n"
     + "3. Place the two shoulders and the two hips across that midline, perpendicular to the local direction of the torso and at anatomically plausible widths, inside the body.\n"
     + "4. Follow each arm outward from its shoulder along the visible limb to the elbow (the bend) and the wrist; follow each leg from its hip to the knee and the ankle.\n"
-    + "5. Place the face landmarks and the two bust tops last, relative to the points already fixed.\n"
+    + "5. Place the face landmarks, the two bust tops and the two under-bust points last, relative to the points already fixed.\n"
     + "6. Only then draw the markers, and re-check each one against its definition below.\n\n"
     + "[Landmark Specifications — Color = Landmark]\n\n"
     + KP_GROUPS.map(function(g){ return "Group: [" + g[0] + "]\n" + g[1].map(function(id){ return "- " + kpHex(by[id][3]) + " = " + by[id][2]; }).join("\n"); }).join("\n\n") + "\n\n"
     + "[Final Verification]\n"
     + "- Confirm the illustration under the markers is unchanged and perfectly aligned with the reference (same framing, nothing shifted or redrawn).\n"
     + "- Confirm every marker is a colored core + white ring + thin black outline, and there are at most " + KP.length + " markers, every core color used at most once, no unlisted core color.\n"
-    + "- Confirm the torso midline dots appear in anatomical order along the body axis: Hair Whorl → Chin → Neck Center → Under Bust → Waist → Pelvis Center.\n"
+    + "- Confirm the torso midline dots appear in anatomical order along the body axis: Hair Whorl → Chin → Neck Center → Waist → Pelvis Center.\n"
+    + "- Confirm each Under Bust point lies below its own Bust Top (same side), and the two Under Bust points lie on one under-bust line across the ribcage, above the Waist.\n"
     + "- Confirm each arm reads Shoulder → Elbow → Wrist and each leg reads Hip → Knee → Ankle along the actual limb, with plausible bone lengths (left and right limbs of similar length unless foreshortened).\n"
     + "- Confirm every right-side landmark is on the character's own right side and every left-side landmark on the character's own left side.\n"
     + "- Confirm the center of every marker sits exactly on its landmark in the illustration.";
@@ -2087,7 +2089,7 @@ function kpDecode(img, srcImg){
     for(dy=-4;dy<=4;dy+=2){ var yy = py0 + dy; if(yy < 0 || yy >= H) continue; for(dx=-4;dx<=4;dx+=2){ var xx = px0 + dx; if(xx < 0 || xx >= W) continue; var o3 = (yy*W+xx)*4, v = Math.abs(d[o1]-sd[o3]) + Math.abs(d[o1+1]-sd[o3+1]) + Math.abs(d[o1+2]-sd[o3+2]); if(v < m) m = v; } }
     return m;
   }
-  var seen = new Uint8Array(n), found = {}, minArea = Math.max(6, Math.round(n * 0.000006)), maxD = Math.max(16, H * 0.05);
+  var seen = new Uint8Array(n), found = {}, plain = {}, minArea = Math.max(6, Math.round(n * 0.000006)), maxD = Math.max(16, H * 0.05);
   for(i=0;i<n;i++){
     if(lab[i] < 0 || seen[i]) continue;
     var L = lab[i], st = [i], pix = [], cnt = 0, sx = 0, sy = 0, inner = 0, x0 = W, x1 = 0, y0 = H, y1 = 0; seen[i] = 1;
@@ -2100,14 +2102,20 @@ function kpDecode(img, srcImg){
     if(!flat && (bw > maxD || bh > maxD || Math.min(bw, bh) / Math.max(bw, bh) < 0.6 || cnt / (bw*bh) < 0.55)) continue;   // 丸くない・大きすぎるものは絵の一部
     var cx = sx/cnt, cy = sy/cnt, rr = Math.sqrt(cnt / Math.PI), hit = 0, fresh = 0, A = 24, a, t;
     for(a=0;a<A;a++){ var ca = Math.cos(a*2*Math.PI/A), sa = Math.sin(a*2*Math.PI/A), ok = false;      // 白い輪で囲まれているか
-      for(t = rr + 1; t <= rr + Math.max(3, rr*0.9) && !ok; t += 0.75){ var px = Math.round(cx + ca*t), py = Math.round(cy + sa*t); if(px < 0 || py < 0 || px >= W || py >= H) break; var o = (py*W+px)*4; if(d[o] >= 205 && d[o+1] >= 205 && d[o+2] >= 205){ ok = true; if(sd && nd(py*W+px) > 135) fresh++; } }
-      if(ok) hit++; }
-    var ring = hit / A >= 0.7, ringNew = fresh / A >= 0.45, diff = false;                      // ringNew：その白い輪は元の絵には無かった
-    if(sd){ var ds = 0, stp = Math.max(1, Math.floor(pix.length / 400)), dn = 0; for(k=0;k<pix.length;k+=stp){ ds += nd(pix[k]); dn++; } diff = ds / dn / 3 > 45; }   // 元の絵には無かった色か
-    if(!flat && !(sd ? (diff || (ring && ringNew)) : ring)) continue;                           // 元の絵にもともとあった色のかたまりは点ではない
-    var score = cnt * (ring ? 6 : 1) * (diff ? 2 : 1), id = KP[L][0];
-    if(!found[id] || found[id].s < score) found[id] = {s:score, x:(cx + 0.5)/W, y:(cy + 0.5)/H};
+      var isNew = false;
+      for(t = rr + 1; t <= rr + Math.max(3, rr*0.9) && !ok; t += 0.75){ var px = Math.round(cx + ca*t), py = Math.round(cy + sa*t); if(px < 0 || py < 0 || px >= W || py >= H) break; var o = (py*W+px)*4; if(d[o] >= 205 && d[o+1] >= 205 && d[o+2] >= 205){ ok = true; if(sd && nd(py*W+px) > 135) isNew = true; } }
+      if(ok && sd && !isNew) for(var t2 = t; t2 <= t + Math.max(4, rr*0.8); t2 += 0.75){      // 白い輪の外の黒いふち：明るい絵の上では、こちらが「元の絵に無かったもの」の目印になる
+        var qx = Math.round(cx + ca*t2), qy = Math.round(cy + sa*t2); if(qx < 0 || qy < 0 || qx >= W || qy >= H) break; var o4 = (qy*W+qx)*4;
+        if(d[o4] <= 95 && d[o4+1] <= 95 && d[o4+2] <= 95){ if(nd(qy*W+qx) > 135) isNew = true; break; } }
+      if(ok) hit++; if(isNew) fresh++; }
+    var ring = hit / A >= 0.7, ringNew = fresh / A >= 0.45, diff = false, dval = 0;            // ringNew：その輪（白い輪か黒いふち）は元の絵には無かった
+    if(sd){ var ds = 0, stp = Math.max(1, Math.floor(pix.length / 400)), dn = 0; for(k=0;k<pix.length;k+=stp){ ds += nd(pix[k]); dn++; } dval = ds / dn / 3; diff = dval > 45; }   // 元の絵には無かった色か
+    var id = KP[L][0], score = cnt * (diff ? 2 : 1), rec = {s:score, x:(cx + 0.5)/W, y:(cy + 0.5)/H};
+    // 輪つきの丸：元の絵に無かったもの（丸の色が違う／輪やふちが新しい）だけを点とする。輪なしの丸は、輪つきがほとんど無いときだけの予備
+    if(flat || (sd ? (ring && (dval > 30 || ringNew)) : ring)){ if(!found[id] || found[id].s < score) found[id] = rec; }
+    else if(sd && diff && !ring){ if(!plain[id] || plain[id].s < score) plain[id] = rec; }
   }
+  if(Object.keys(found).length < 3 || Object.keys(plain).length >= Object.keys(found).length) Object.keys(plain).forEach(function(id){ if(!found[id]) found[id] = plain[id]; });   // 輪が描かれなかった絵
   var out = {}; Object.keys(found).forEach(function(id){ out[id] = [found[id].x, found[id].y]; });
   return out;
 }
@@ -2122,7 +2130,7 @@ function kpDraw(){
   function line(a, b){ if(!j[a] || !j[b]) return; g.beginPath(); g.moveTo(j[a][0]*W, j[a][1]*H); g.lineTo(j[b][0]*W, j[b][1]*H); g.stroke(); }
   g.strokeStyle = "rgba(20,20,30,.55)"; g.lineWidth = Math.max(2, W * 0.004); g.lineCap = "round";
   [["headTop","chin"],["chin","neck"],["neck","shoulderR"],["neck","shoulderL"],["shoulderR","elbowR"],["elbowR","wristR"],["shoulderL","elbowL"],["elbowL","wristL"],
-   ["neck","underbust"],["underbust","waist"],["waist","pelvis"],["pelvis","hipR"],["pelvis","hipL"],["hipR","kneeR"],["kneeR","ankleR"],["hipL","kneeL"],["kneeL","ankleL"],["bustR","bustL"]].forEach(function(e){ line(e[0], e[1]); });
+   ["neck","waist"],["waist","pelvis"],["bustR","underbustR"],["bustL","underbustL"],["underbustR","underbustL"],["pelvis","hipR"],["pelvis","hipL"],["hipR","kneeR"],["kneeR","ankleR"],["hipL","kneeL"],["kneeL","ankleL"],["bustR","bustL"]].forEach(function(e){ line(e[0], e[1]); });
   g.font = "700 " + Math.round(rad * 1.25) + "px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
   KP.forEach(function(k, idx){ var pnt = j[k[0]]; if(!pnt) return; var x = pnt[0]*W, y = pnt[1]*H;
     g.beginPath(); g.arc(x, y, rad, 0, 7); g.fillStyle = "rgb(" + k[3].join(",") + ")"; g.fill();
@@ -2205,9 +2213,9 @@ function kpRun(auto){
   cv2.addEventListener("pointermove", function(ev){ if(!drag) return; var p = at(ev); joints[drag] = [Math.min(1, Math.max(0, p[0])), Math.min(1, Math.max(0, p[1]))]; kpDraw(); });
   function end(){ if(!drag) return; drag = ""; kpSel = ""; kpDraw(); saveProject(); meshStale(); }
   cv2.addEventListener("pointerup", end); cv2.addEventListener("pointercancel", end);
-  $("kpPrompt").value = store.get("ls.kpPrompt3") || kpDefaultPrompt();
-  $("kpPrompt").addEventListener("change", function(){ var v = $("kpPrompt").value; store.set("ls.kpPrompt3", v.trim() && v.trim() !== kpDefaultPrompt() ? v : ""); });
-  $("kpPromptReset").addEventListener("click", function(){ $("kpPrompt").value = kpDefaultPrompt(); store.set("ls.kpPrompt3", ""); });
+  $("kpPrompt").value = store.get("ls.kpPrompt4") || kpDefaultPrompt();
+  $("kpPrompt").addEventListener("change", function(){ var v = $("kpPrompt").value; store.set("ls.kpPrompt4", v.trim() && v.trim() !== kpDefaultPrompt() ? v : ""); });
+  $("kpPromptReset").addEventListener("click", function(){ $("kpPrompt").value = kpDefaultPrompt(); store.set("ls.kpPrompt4", ""); });
   if(/^(MINIMAL|MEDIUM|HIGH)$/.test(store.get("ls.kpThink") || "")) $("kpThink").value = store.get("ls.kpThink");
   $("kpThink").addEventListener("change", function(){ store.set("ls.kpThink", $("kpThink").value); });
   $("kpGo").addEventListener("click", kpRun);
@@ -2334,6 +2342,7 @@ function buildSkel(A){
   if(!J.chin) J.chin = mid(J.neck, J.headTop, 0.3);
   if(!J.pelvis && J.hipR && J.hipL) J.pelvis = mid(J.hipR, J.hipL);
   if(!J.pelvis){ var up = [J.neck[0]-J.headTop[0], J.neck[1]-J.headTop[1]]; J.pelvis = [J.neck[0] + up[0]*1.9, J.neck[1] + up[1]*1.9]; }
+  if(!J.underbust && J.underbustR && J.underbustL) J.underbust = mid(J.underbustR, J.underbustL);    // 体の中心線の点は、左右のまん中から作る
   if(!J.underbust) J.underbust = mid(J.neck, J.pelvis, 0.42);
   if(!J.waist) J.waist = mid(J.underbust, J.pelvis, 0.5);
   var hc = mid(J.chin, J.headTop), Rh = Math.max(0.02, Math.hypot(J.headTop[0]-J.chin[0], J.headTop[1]-J.chin[1]) / 2);
