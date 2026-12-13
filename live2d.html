@@ -287,7 +287,7 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
       <div class="row"><button type="button" class="pill" id="meshBoneReset">曲げたのを全部戻す</button></div>
       <p class="hint">「さわって動かす」を入れておくと、上の絵を指でつまんで引っ張れます。離すと、ぷるんと戻ります。軽くタップすると、ぷにっとへこみます。頭・胸まわりの骨格・腕・ひざから下は硬いので動かず、胸・ほお・おなかと腰まわり・髪の先・骨から離れた服（すそや袖）がよく動きます。動くのは、さわった所でいちばん手前にあるレイヤーの1枚だけです（ほかのレイヤーは動きません）。やわらかい所の上ではページが動かないので、送るときは背景か絵の外をなぞってください。網の線と骨は、絵の右上の「網を表示」でも出し入れできます。</p>
       <p class="hint">深度マップ（絵の奥行き）があると、メッシュの頂点ひとつずつに奥行きが付きます。絵の上で指やマウスを動かすと、その奥行きを使って顔と体の向きが変わります（手前の所ほど大きく動きます）。奥行きは、そのレイヤーが絵の中で見えている所は深度マップから読み、ほかのレイヤーに隠れている所は、見えている所からなめらかにつないで、隠している物より奥に置きます。見えている面だけの半立体なので、大きく回すと端が伸びます。手前と奥が逆に見えるときは、レイヤー一覧の「深度マップの白黒を逆にする」を使ってください。</p>
-      <p class="hint">服（ズボンやスカート・シャツや上着・袖）は、つまんで離すと、ばねではなく重力で動きます。持ち上げた所は落ちて、振り子のように揺れてから、たれ下がった位置に落ち着きます（長くたれている所ほど、ゆっくり揺れます）。体を傾けたり骨を曲げたりしても、服のたれた部分は重力の向きに下がります。重力の向きは、関節の点と一緒に打たせる2つの点（重力の始点・終点）から読み取り、点が無いときは真下とします。服かどうかは、レイヤーの名前と役割（服・上着）で見分けます。</p>
+      <p class="hint">服（ズボンやスカート・シャツや上着・袖）は、つまんで離すと、ばねではなく重力で動きます。持ち上げた所は落ちて、振り子のように揺れてから、たれ下がった位置に落ち着きます（長くたれている所ほど、ゆっくり揺れます）。体を傾けたり骨を曲げたりしても、服のたれた部分は重力の向きに下がります。重力の向きは、関節の点と一緒に打たせる2つの点（重力の始点・終点）から読み取り、点が無いときは真下とします。服かどうかは、レイヤーの名前と役割（服・上着）で見分けます。服は体を通り抜けません。ズボンやスカートとシャツや上着は脚に、袖は腕に当たると、そこで止まります（脚や腕を動かすと、服のふちが押されます）。脚と腕の太さは、体のレイヤーの輪郭から測ります。服が脚や腕の手前に重なっている所も、その脚や腕を越えて反対側へは行きません。重力が絵の奥や手前に傾いている絵では、向きを変えたときに、服のたれた部分がその傾きのぶん横にずれます（奥向きか手前向きかは、深度マップで頭と脚のどちらが手前かから決めます）。</p>
       <p class="hint">骨を選んで角度を動かすと、ひじ・ひざ・首・腰が曲がったときに絵がどうつながるかを確かめられます（体の「右・左」はキャラクター自身から見た向き）。網の線の色はレイヤーごとに変えてあります。下の一覧でレイヤーの名前を押すと、その1枚の網だけを表示します（もう一度押すと全部に戻ります）。</p>
       <ul id="meshList" style="list-style:none;margin:0;padding:0;font-size:.8rem;display:grid;grid-template-columns:1fr 1fr;gap:2px 10px"></ul>
       <div class="row"><a class="pill" id="meshJson" download="メッシュ.json" style="border:1px solid var(--line);color:var(--ink);text-decoration:none">メッシュをJSONで保存</a></div>
@@ -2447,7 +2447,8 @@ function buildSkel(A){
   if(J.hipR && J.kneeR){ bone("legR1", 0, J.hipR, J.kneeR); if(J.ankleR) bone("legR2", idx.legR1, J.kneeR, J.ankleR); }
   if(J.hipL && J.kneeL){ bone("legL1", 0, J.hipL, J.kneeL); if(J.ankleL) bone("legL2", idx.legL1, J.kneeL, J.ankleL); }
   var sw = (J.shoulderR && J.shoulderL) ? Math.hypot(J.shoulderR[0]-J.shoulderL[0], J.shoulderR[1]-J.shoulderL[1]) : Rh*3;
-  return {J:J, bones:bones, idx:idx, hc:hc, Rh:Rh, sw:sw, A:A, bust:bust, cheek:cheek, cheekR:cheekR, grav:gravityOf(A)};
+  var gv = gravityOf(A); gv.z = -Math.sqrt(Math.max(0, 1 - gv.k * gv.k));        // 奥行き方向の分（手前が正）。向きは深度マップがあれば決め直す
+  return {J:J, bones:bones, idx:idx, hc:hc, Rh:Rh, sw:sw, A:A, bust:bust, cheek:cheek, cheekR:cheekR, grav:gv, caps:[]};
 }
 // 胸のゆれの重み：トップバストで1、アンダーバストの線で0。上と横へは少し広め
 function bustWeight(p, sk){
@@ -2482,6 +2483,24 @@ function softAt(p, sk, r){
   ["armR1","armR2","armL1","armL2"].forEach(function(nm){ hard(nm, sk.sw * 0.11, 0.15); });
   ["legR1","legL1"].forEach(function(nm){ hard(nm, sk.sw * 0.17, 0.4, 2); }); ["legR2","legL2"].forEach(function(nm){ hard(nm, sk.sw * 0.15, 0.2); });
   return Math.max(s, ck, sk.bust.length ? bustWeight(p, sk) : 0);
+}
+// 体の当たり判定：脚と腕の骨を、太さのある棒（両端の丸い筒）として扱う。太さは、体のレイヤー（服ではないもの）の輪郭から骨に直角に測る。測れなければ肩幅からの目安
+function bodyCapsules(sk){
+  var A = sk.A, W = A >= 1 ? 240 : Math.max(8, Math.round(240 * A)), H = A >= 1 ? Math.max(8, Math.round(240 / A)) : 240, mask = new Uint8Array(W*H), any = false;
+  layers.forEach(function(L){ if(!L.visible || !L.img || clothKind(L)) return; if(!(L.role === "body" || L.role === "lower" || L.role === "armnear" || L.role === "armfar")) return;
+    var a = sdPixels(L.img, W, H).data; for(var q=0;q<W*H;q++) if(a[q*4+3] >= 128) mask[q] = 1; any = true; });
+  function inside(x, y){ var px = Math.floor(x / A * W), py = Math.floor(y * H); return px >= 0 && py >= 0 && px < W && py < H && mask[py*W+px] === 1; }
+  var caps = [];
+  [["legR1",0.17,"leg"],["legR2",0.12,"leg"],["legL1",0.17,"leg"],["legL2",0.12,"leg"],["armR1",0.11,"arm"],["armR2",0.09,"arm"],["armL1",0.11,"arm"],["armL2",0.09,"arm"]].forEach(function(e){
+    var bi = sk.idx[e[0]]; if(bi == null) return; var b = sk.bones[bi], dx = b.b[0]-b.a[0], dy = b.b[1]-b.a[1], len = Math.hypot(dx, dy); if(len < 1e-4) return;
+    var nx = -dy / len, ny = dx / len, def = sk.sw * e[1], mxr = def * 2.2, step = 0.7 / H, rs = [];
+    if(any) [0.2, 0.5, 0.8].forEach(function(t){ var cx = b.a[0] + dx*t, cy = b.a[1] + dy*t; if(!inside(cx, cy)){ rs.push(0); return; }
+      var r1 = 0, r2 = 0; while(r1 < mxr && inside(cx + nx*(r1+step), cy + ny*(r1+step))) r1 += step; while(r2 < mxr && inside(cx - nx*(r2+step), cy - ny*(r2+step))) r2 += step; rs.push(Math.min(r1, r2)); });
+    var good = rs.filter(function(v){ return v > def * 0.3; }), ra = def, rb = def * 0.8, measured = good.length > 0;
+    if(measured){ ra = rs[0] > def * 0.3 ? rs[0] : good[0]; rb = rs[2] > def * 0.3 ? rs[2] : good[good.length-1]; }
+    caps.push({bi:bi, kind:e[2], ra:ra, rb:rb, measured:measured});
+  });
+  return caps;
 }
 // 服のレイヤーかどうかと、その種類（名前と、分けたときの種類から）
 function clothKind(L){
@@ -2548,6 +2567,7 @@ function norm3(list){                          // 大きい順に3本まで残�
 function buildMeshes(){
   if(!gl || !rig || !layers.length) return {error:"先に絵をレイヤーに分けてください。"};
   var A = rig.A, sk = buildSkel(A);
+  if(sk) sk.caps = bodyCapsules(sk);
   if(!sk) return {error:"骨を作るには、少なくとも「首の中心」と「つむじ（またはあご）」の点が必要です。先に「関節の点を打たせる」を実行するか、手で置いてください。"};
   var dense = +$("meshDense").value / 100, jp = []; Object.keys(joints || {}).forEach(function(k){ if(kpIsBody(k)) jp.push(joints[k][0], joints[k][1]); });
   var has = function(role){ return layers.some(function(L){ return L.role === role && L.visible; }); };
@@ -2608,7 +2628,13 @@ function buildMeshes(){
     if(ck){ hang = clothHang(ck, pos, ed, n, sk); cb = new Float32Array(n); var any = false;
       for(i=0;i<n;i++){ cb[i] = sstep(0, 0.15 * sk.Rh, hang[i]); if(hang[i] > 0) any = true; sf[i] = 0.3 + 0.7 * sstep(0, 1.2 * sk.Rh, hang[i]); }
       if(!any){ hang = null; cb = null; } }
-    var m = {L:L, n:n, pos:pos, cur:new Float32Array(n*2), uv:new Float32Array(shape.u), tri:new Uint16Array(shape.tri), edge:new Uint16Array(ed), bi:bi, bw:bw, hw:hw, bu:bu, sf:sf, miss:shape.miss, cloth:ck, hang:hang, cb:cb, cx:hang ? new Float32Array(n*2) : null, cv:hang ? new Float32Array(n*2) : null, cInit:false, z:null, hd:hd, color:MESH_COLORS[ci++ % MESH_COLORS.length], side:side,
+    // 当たり判定をする相手（下の服・上の服は脚、袖は腕）。頂点ごとに「棒の軸にこれ以上は近づけない距離」を決める：
+    // はじめから棒の外にある頂点は棒の表面まで、棒の手前に重なっている頂点は、いまの距離の少し内側まで（布が脚や腕を通り抜けて反対側へ行かないように）
+    var cm = null, NC = Math.min(8, sk.caps.length);
+    if(hang && NC){ cm = new Float32Array(n * NC); var want = ck === "sleeves" ? "arm" : "leg", anyC = false;
+      for(i=0;i<n;i++){ if(hang[i] <= 0) continue; for(k=0;k<NC;k++){ var cp = sk.caps[k]; if(cp.kind !== want) continue; var bb0 = sk.bones[cp.bi], sgi = segInfo([pos[i*2], pos[i*2+1]], bb0.a, bb0.b), tq = Math.max(0, Math.min(1, sgi[1])), lim = Math.min(sgi[0], cp.ra + (cp.rb - cp.ra) * tq) * 0.85; if(lim > 1e-4){ cm[i*NC+k] = lim; anyC = true; } } }
+      if(!anyC) cm = null; }
+    var m = {L:L, n:n, pos:pos, cur:new Float32Array(n*2), uv:new Float32Array(shape.u), tri:new Uint16Array(shape.tri), edge:new Uint16Array(ed), bi:bi, bw:bw, hw:hw, bu:bu, sf:sf, miss:shape.miss, cloth:ck, hang:hang, cb:cb, cx:hang ? new Float32Array(n*2) : null, cv:hang ? new Float32Array(n*2) : null, cInit:false, z:null, hd:hd, cm:cm, color:MESH_COLORS[ci++ % MESH_COLORS.length], side:side,
       vb:gl.createBuffer(), tb:gl.createBuffer(), ib:gl.createBuffer(), eb:gl.createBuffer()};
     gl.bindBuffer(gl.ARRAY_BUFFER, m.vb); gl.bufferData(gl.ARRAY_BUFFER, m.cur, gl.DYNAMIC_DRAW);
     gl.bindBuffer(gl.ARRAY_BUFFER, m.tb); gl.bufferData(gl.ARRAY_BUFFER, m.uv, gl.STATIC_DRAW);
@@ -2665,6 +2691,10 @@ function meshDepths(ms, sk){
     m.z = out;
   });
   sk.zHead = hn ? hs / hn : 0; sk.depthOK = true;
+  // 重力が絵の面から傾いているとき、奥向きか手前向きか：頭が脚より手前なら、上から見下ろした絵（重力は奥向き）。脚が手前なら、下から見上げた絵（重力は手前向き）
+  var ls = 0, ln = 0, py0 = sk.J.pelvis[1]; ms.forEach(function(m){ if(!m.z || m.cloth) return; var r = ROLE[m.L.role] || ROLE["static"]; if(r.hair) return; for(var q=0;q<m.n;q++) if(m.pos[q*2+1] > py0 + sk.Rh){ ls += m.z[q]; ln++; } });
+  var gz = Math.sqrt(Math.max(0, 1 - sk.grav.k * sk.grav.k));
+  sk.grav.z = (ln > 5 && hn && ls / ln - sk.zHead > 0.3 * sk.Rh) ? gz : -gz;
   return true;
 }
 function freeMesh(m){ if(!gl || !m) return; [m.vb, m.tb, m.ib, m.eb].forEach(function(b){ if(b) gl.deleteBuffer(b); }); }
@@ -2788,13 +2818,24 @@ function drawMesh(){
   var cyB = Math.cos(yB), syB = Math.sin(yB), cpB = Math.cos(pB), spB = Math.sin(pB), cyH = Math.cos(yH), syH = Math.sin(yH), cpH = Math.cos(pH), spH = Math.sin(pH);
   var bcx = (sk.J.neck[0] + sk.J.pelvis[0]) / 2, bcy = (sk.J.neck[1] + sk.J.pelvis[1]) / 2, hT = sk.idx.head != null ? mats[sk.idx.head] : null;
   var hcx = hT ? hT[0]*sk.hc[0] + hT[2]*sk.hc[1] + hT[4] : sk.hc[0], hcy = hT ? hT[1]*sk.hc[0] + hT[3]*sk.hc[1] + hT[5] : sk.hc[1];
+  // いまの姿勢での、脚と腕の棒の位置
+  var gz3 = sk.grav.z || 0, CAP = sk.caps.map(function(cp){ var b = sk.bones[cp.bi], T = mats[cp.bi], ax = T[0]*b.a[0] + T[2]*b.a[1] + T[4], ay = T[1]*b.a[0] + T[3]*b.a[1] + T[5], bx = T[0]*b.b[0] + T[2]*b.b[1] + T[4], by = T[1]*b.b[0] + T[3]*b.b[1] + T[5];
+    return {ax:ax, ay:ay, ex:bx - ax, ey:by - ay, l2:(bx-ax)*(bx-ax) + (by-ay)*(by-ay) || 1e-9, ra:cp.ra, rb:cp.rb}; }), hitP = [0, 0, 0, 0];
+  var NCAP = Math.min(8, CAP.length);
+  function capOut(x, y, CMv, i){                 // 棒の軸に近づきすぎていたら、決めた距離まで押し戻す。hitP = [x, y, 押し戻した向きx, y]
+    hitP[0] = x; hitP[1] = y; hitP[2] = 0; hitP[3] = 0;
+    for(var c=0;c<NCAP;c++){ var lim = CMv[i*NCAP+c]; if(lim <= 0) continue; var q = CAP[c], t = ((hitP[0]-q.ax)*q.ex + (hitP[1]-q.ay)*q.ey) / q.l2; t = t < 0 ? 0 : t > 1 ? 1 : t;
+      var qx = q.ax + q.ex*t, qy = q.ay + q.ey*t, dx = hitP[0]-qx, dy = hitP[1]-qy, d = Math.hypot(dx, dy);
+      if(d < lim && d > 1e-7){ hitP[0] = qx + dx * lim / d; hitP[1] = qy + dy * lim / d; hitP[2] = dx / d; hitP[3] = dy / d; } }
+    return hitP[2] !== 0 || hitP[3] !== 0;
+  }
   meshes.forEach(function(m){
     var L = m.L, r = ROLE[L.role] || ROLE["static"], alpha = 1; m.drawn = false;
     if(!L.visible || !L.tex || layers.indexOf(L) < 0) return;
     if(r.closed){ var bt = Math.max(0, Math.min(1, (S.blink - 0.1) / 0.55)); alpha = bt*bt*(3 - 2*bt); if(alpha < 0.004) return; }
     if(r.closedMouth){ alpha = S.mouthClose; if(alpha < 0.004) return; }
     if(r.blink && rig.hasClosed){ var bt2 = Math.max(0, Math.min(1, (S.blink - 0.1) / 0.55)); alpha = 1 - bt2*bt2*(3 - 2*bt2); if(alpha < 0.004) return; }
-    var n = m.n, P = m.pos, C = m.cur, i, k, swing = r.hair ? S.sw[r.hair-1] * hairK : 0, act = null, HG = m.hang;
+    var n = m.n, P = m.pos, C = m.cur, i, k, swing = r.hair ? S.sw[r.hair-1] * hairK : 0, act = null, HG = m.hang, CM = m.cm;
     if(pulls.length){ var pk = pullKey(m); act = pulls.filter(function(q){ return q.key === pk; }); if(!act.length) act = null; }
     var ZV = Z3 ? m.z : null, HD = m.hd;
     var px = (r.g === 2 && !ZV) ? S.ax * sk.Rh * (r.z || 0) * 0.16 : 0, py = (r.g === 2 && !ZV) ? S.ay * sk.Rh * (r.z || 0) * 0.16 : 0;   // 奥行きが無いとき：顔のパーツを、役割ごとの決まった量だけずらす
@@ -2808,6 +2849,7 @@ function drawMesh(){
       if(hl > 0){
         // つり合いの位置：体が傾いても、たれている分は重力の向きにまっすぐ下がる（体と一緒には回らない）
         var ex = ox + hl * gk * (gdx - (ra*gdx + rc*gdy)), ey = oy + hl * gk * (gdy - (rb*gdx + rd*gdy)), CX = m.cx, CV = m.cv, xi = i*2;
+        if(ZV){ ex += hl * (gk * gdx * (1 - cyB) - gz3 * syB); ey += hl * (gk * gdy * (1 - cpB) - gz3 * spB); }      // 向きを変えても、たれた分は立体の重力の向きに下がったまま（体と一緒には回らない）
         if(!m.cInit){ CX[xi] = ex; CX[xi+1] = ey; CV[xi] = 0; CV[xi+1] = 0; }
         else {                                       // 振り子：戻す力は重力（長さで割る）。空気の抵抗で少しずつ止まる
           var w2 = gAcc / (hl > lMin ? hl : lMin), om = Math.sqrt(w2), ns = Math.max(1, Math.ceil(om * pdt / 0.35)), hh = pdt / ns, dmp = 0.6 * om;
@@ -2818,11 +2860,25 @@ function drawMesh(){
       }
       if(act) for(k=0;k<act.length;k++){ var pl = act[k], ddx = P[i*2]-pl.g[0], ddy = P[i*2+1]-pl.g[1], pf = (pl.poke || !pl.w || pl.w.length !== n) ? Math.exp(-(ddx*ddx + ddy*ddy) / pl.R2) * m.sf[i] * pl.gain : pl.w[i]; if(pl.baked && m.cb) pf *= 1 - m.cb[i]; if(pf < 0.004) continue;
         if(pl.poke){ ox += ddx * pl.D[0] * pf; oy += ddy * pl.D[0] * pf; } else { ox += pl.D[0] * pl.k * pf; oy += pl.D[1] * pl.k * pf; } }
-      if(ZV){                                        // 奥行きつきの回転：体の軸のまわりに体ぜんたいを、頭の中心のまわりに頭を回す
-        var zz = ZV[i] * zk; ox = bcx + (ox - bcx) * cyB + zz * syB; oy = bcy + (oy - bcy) * cpB + zz * spB;
-        var hwt = HD[i]; if(hwt > 0){ var zh = sk.Rh * Math.tanh((ZV[i] - sk.zHead) / sk.Rh) * zk; ox += ((ox - hcx) * (cyH - 1) + zh * syH) * hwt; oy += ((oy - hcy) * (cpH - 1) + zh * spH) * hwt; }
-      }
       C[i*2] = ox; C[i*2+1] = oy;
+    }
+    if(CM){
+      // 体との当たり判定：脚や腕に近づきすぎた頂点を押し戻す。押し戻した量は隣の頂点にも弱めて伝える
+      // （当たった頂点だけが止まると、その境目で絵がぎざぎざになるので）
+      var K = m.ck || (m.ck = new Float32Array(n*2)), K2 = m.ck2 || (m.ck2 = new Float32Array(n*2)), CB = m.cb, CX2 = m.cx, CV2 = m.cv, anyK = false, tmpK;
+      for(i=0;i<n;i++){ K[i*2] = 0; K[i*2+1] = 0; if(CB[i] <= 0) continue;
+        if(capOut(C[i*2], C[i*2+1], CM, i)){ var kx0 = hitP[0] - C[i*2], ky0 = hitP[1] - C[i*2+1]; K[i*2] = kx0; K[i*2+1] = ky0; anyK = true;
+          CX2[i*2] += kx0; CX2[i*2+1] += ky0; var vn = CV2[i*2]*hitP[2] + CV2[i*2+1]*hitP[3]; if(vn < 0){ CV2[i*2] -= vn * hitP[2]; CV2[i*2+1] -= vn * hitP[3]; } } }      // 振り子の側にも伝える：そこで止まり、めり込む向きの勢いは消す
+      if(anyK){ if(!m.nbS) meshNeighbors(m); var NS2 = m.nbS, NB2 = m.nb;
+        for(var itK=0;itK<3;itK++){ for(i=0;i<n;i++){ var s0k = NS2[i], s1k = NS2[i+1], sx = 0, sy = 0; for(k=s0k;k<s1k;k++){ sx += K[NB2[k]*2]; sy += K[NB2[k]*2+1]; }
+            if(s1k > s0k){ sx *= 0.65 / (s1k - s0k); sy *= 0.65 / (s1k - s0k); } var own = K[i*2]*K[i*2] + K[i*2+1]*K[i*2+1];
+            if(CB[i] > 0 && sx*sx + sy*sy > own){ K2[i*2] = sx; K2[i*2+1] = sy; } else { K2[i*2] = K[i*2]; K2[i*2+1] = K[i*2+1]; } } tmpK = K; K = K2; K2 = tmpK; }
+        for(i=0;i<n;i++){ C[i*2] += K[i*2] * CB[i]; C[i*2+1] += K[i*2+1] * CB[i]; } }
+    }
+    if(ZV) for(i=0;i<n;i++){                         // 奥行きつきの回転：体の軸のまわりに体ぜんたいを、頭の中心のまわりに頭を回す
+      var ox2 = C[i*2], oy2 = C[i*2+1], zz = ZV[i] * zk; ox2 = bcx + (ox2 - bcx) * cyB + zz * syB; oy2 = bcy + (oy2 - bcy) * cpB + zz * spB;
+      var hwt = HD[i]; if(hwt > 0){ var zh = sk.Rh * Math.tanh((ZV[i] - sk.zHead) / sk.Rh) * zk; ox2 += ((ox2 - hcx) * (cyH - 1) + zh * syH) * hwt; oy2 += ((oy2 - hcy) * (cpH - 1) + zh * spH) * hwt; }
+      C[i*2] = ox2; C[i*2+1] = oy2;
     }
     if(HG) m.cInit = true;
     gl.bindBuffer(gl.ARRAY_BUFFER, m.vb); gl.bufferSubData(gl.ARRAY_BUFFER, 0, C); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
@@ -2863,7 +2919,8 @@ function meshReport(res){
   if(keepSel && skel.idx[keepSel] != null) sel.value = keepSel; else if(skel.idx.armL1 != null) sel.value = "armL1";
   $("meshBoneAng").value = Math.round((meshTest[sel.value] || 0) * 180 / Math.PI);
   if(meshUrl) URL.revokeObjectURL(meshUrl);
-  var data = {note:"座標は絵の左上を0、右下を1とした割合。weights は [骨の番号, 重み] の並び。bust は頂点ごとの胸のゆれの重み（トップバストで1、アンダーバストの線で0。無いレイヤーには付かない）。soft は頂点ごとのやわらかさ（0＝硬くて動かない、1＝よく動く）。gravity は絵の中での重力の向き（x,y。yは下が正）と、絵の面に沿った強さ（inPlane：0.3〜1）。depth は頂点ごとの奥行き（手前が正。絵の高さを1とした長さ。深度マップがあるときだけ）。hang は服の頂点ごとの、体に留まっている所からたれ下がっている長さ（絵の高さを1とした長さ。0＝体に留まっている）。", gravity:{x:+skel.grav.d[0].toFixed(4), y:+skel.grav.d[1].toFixed(4), inPlane:+skel.grav.k.toFixed(3), fromPoints:skel.grav.known}, bones:skel.bones.map(function(b, i){ return {index:i, name:b.name, parent:b.par, from:[+(b.a[0]/skel.A).toFixed(5), +b.a[1].toFixed(5)], to:[+(b.b[0]/skel.A).toFixed(5), +b.b[1].toFixed(5)]}; }),
+  var data = {note:"座標は絵の左上を0、右下を1とした割合。weights は [骨の番号, 重み] の並び。bust は頂点ごとの胸のゆれの重み（トップバストで1、アンダーバストの線で0。無いレイヤーには付かない）。soft は頂点ごとのやわらかさ（0＝硬くて動かない、1＝よく動く）。gravity は重力の向き（x,y,z の長さ1の向き。yは下が正、zは手前が正）と、絵の面に沿った強さ（inPlane：0.3〜1）。colliders は服の当たり判定に使う脚と腕の棒（骨の名前と、根元側・先側の半径。絵の高さを1とした長さ）。depth は頂点ごとの奥行き（手前が正。絵の高さを1とした長さ。深度マップがあるときだけ）。hang は服の頂点ごとの、体に留まっている所からたれ下がっている長さ（絵の高さを1とした長さ。0＝体に留まっている）。", gravity:{x:+(skel.grav.d[0] * skel.grav.k).toFixed(4), y:+(skel.grav.d[1] * skel.grav.k).toFixed(4), z:+(skel.grav.z || 0).toFixed(4), inPlane:+skel.grav.k.toFixed(3), fromPoints:skel.grav.known},
+    colliders:skel.caps.map(function(c){ var b = skel.bones[c.bi]; return {bone:b.name, radiusFrom:+c.ra.toFixed(4), radiusTo:+c.rb.toFixed(4), measured:c.measured}; }), bones:skel.bones.map(function(b, i){ return {index:i, name:b.name, parent:b.par, from:[+(b.a[0]/skel.A).toFixed(5), +b.a[1].toFixed(5)], to:[+(b.b[0]/skel.A).toFixed(5), +b.b[1].toFixed(5)]}; }),
     layers:meshes.filter(function(m){ return layers.indexOf(m.L) >= 0; }).map(function(m){ var w = []; for(var i=0;i<m.n;i++){ var o = []; for(var k=0;k<3;k++) if(m.bw[i*3+k] > 0) o.push([m.bi[i*3+k], +m.bw[i*3+k].toFixed(4)]); w.push(o); }
       var o2 = {name:m.L.name, role:m.L.role, vertices:Array.from(m.uv).map(function(v){ return +v.toFixed(5); }), triangles:Array.from(m.tri), weights:w};
       if(Array.prototype.some.call(m.bu, function(v){ return v > 0; })) o2.bust = Array.from(m.bu).map(function(v){ return +v.toFixed(3); });
@@ -2872,7 +2929,7 @@ function meshReport(res){
       if(m.z) o2.depth = Array.from(m.z).map(function(v){ return +v.toFixed(4); });
       return o2; })};
   meshUrl = URL.createObjectURL(new Blob([JSON.stringify(data)], {type:"application/json"})); $("meshJson").href = meshUrl;
-  $("meshStatus").textContent = "合計 頂点" + res.verts + "・三角形" + res.tris + "・骨" + (skel.bones.length - 1) + "本・重力は" + (skel.grav.known ? "点から読み取り（" + (Math.abs(skel.grav.d[0]) < 0.09 && skel.grav.d[1] > 0 ? "ほぼ真下" : "真下から" + Math.round(Math.atan2(-skel.grav.d[0], skel.grav.d[1]) * 180 / Math.PI) + "°") + "・面に沿った強さ" + Math.round(skel.grav.k * 100) + "%）" : "真下（点なし）") + "・奥行きは" + (skel.depthOK ? "深度マップから" : depth ? "使えませんでした（深度マップに奥行きの差がほとんどありません）" : "なし（深度マップなし）") + (res.worst > 0.012 ? "（覆い残しが最大" + (res.worst*100).toFixed(1) + "%あります。網を細かくすると減ります）" : "");
+  $("meshStatus").textContent = "合計 頂点" + res.verts + "・三角形" + res.tris + "・骨" + (skel.bones.length - 1) + "本・重力は" + (skel.grav.known ? "点から読み取り（" + (Math.abs(skel.grav.d[0]) < 0.09 && skel.grav.d[1] > 0 ? "ほぼ真下" : "真下から" + Math.round(Math.atan2(-skel.grav.d[0], skel.grav.d[1]) * 180 / Math.PI) + "°") + "・面に沿った強さ" + Math.round(skel.grav.k * 100) + "%）" : "真下（点なし）") + "・服の当たり判定は" + (skel.caps.length ? "脚と腕の棒" + skel.caps.length + "本" : "なし（脚と腕の点がありません）") + "・奥行きは" + (skel.depthOK ? "深度マップから" : depth ? "使えませんでした（深度マップに奥行きの差がほとんどありません）" : "なし（深度マップなし）") + (res.worst > 0.012 ? "（覆い残しが最大" + (res.worst*100).toFixed(1) + "%あります。網を細かくすると減ります）" : "");
 }
 function meshBuildNow(){
   clearTimeout(meshTimer);
