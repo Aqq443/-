@@ -235,6 +235,15 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
     <h2>関節の点（骨格のもと）</h2>
     <p class="hint">Nano Bananaに、元の絵と同じ構図で「関節ごとに決まった色の丸を打った絵」を1枚作らせて、丸の中心を読み取ります。上で選んだ絵（選んでいなければ、いま分けてある絵）を使います。1回およそ5円＋考える分。</p>
     <div class="row"><button type="button" id="kpGo">関節の点を打たせる</button><button type="button" id="kpCancel" hidden>中止</button><span class="name" id="kpStatus" role="status" aria-live="polite"></span></div>
+    <details>
+      <summary>点を打たせるプロンプトを見る／直す</summary>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+        <textarea id="kpPrompt" spellcheck="false" style="min-height:240px" aria-label="関節の点を打たせるプロンプト"></textarea>
+        <p class="hint">色と関節の対応（#RRGGBB = …の行）は、読み取りに使うので変えないでください。それ以外の言い回しは自由に直せます。</p>
+        <div class="row"><button type="button" class="pill" id="kpPromptReset">最初のプロンプトに戻す</button></div>
+        <div class="slider"><label for="kpThink">考える深さ</label><select id="kpThink"><option value="MINIMAL">浅い（安い）</option><option value="MEDIUM" selected>ふつう</option><option value="HIGH">深い（高い・遅い）</option></select></div>
+      </div>
+    </details>
     <p class="hint" id="kpCost" hidden></p>
     <div id="kpBox" hidden style="display:flex;flex-direction:column;gap:10px">
       <canvas id="kpView" style="width:100%;border-radius:10px;border:1px solid var(--line);touch-action:none" aria-label="元の絵に関節の点を重ねた図"></canvas>
@@ -1963,42 +1972,71 @@ function runPrompt(){
 // 背景は中間の灰色。丸のふちが背景と混ざっても、ほかの点の色と同じにならないようにするため
 var KP_BG = [128,128,128];
 var KP = [
-  ["headTop",  "頭のてっぺん",      "top of the head (crown of the skull, under the hair)",                 [255,255,255]],
-  ["eyeR",     "右目",              "center of the character's right eye",                                  [255,0,0]],
-  ["eyeL",     "左目",              "center of the character's left eye",                                   [0,255,0]],
-  ["nose",     "鼻",                "tip of the nose",                                                      [0,0,255]],
-  ["mouth",    "口",                "center of the mouth",                                                  [255,255,0]],
-  ["chin",     "あご",              "tip of the chin",                                                      [255,0,255]],
-  ["neck",     "首のつけ根",        "base of the neck (midpoint between the collarbones)",                  [0,255,255]],
-  ["shoulderR","右肩",              "right shoulder joint",                                                 [255,128,0]],
-  ["shoulderL","左肩",              "left shoulder joint",                                                  [0,128,255]],
-  ["elbowR",   "右ひじ",            "right elbow joint",                                                    [255,0,128]],
-  ["elbowL",   "左ひじ",            "left elbow joint",                                                     [128,255,0]],
-  ["wristR",   "右手首",            "right wrist joint",                                                    [128,0,255]],
-  ["wristL",   "左手首",            "left wrist joint",                                                     [0,255,128]],
-  ["bustR",    "トップバスト右",    "apex of the right side of the chest (top-bust line)",                  [255,128,128]],
-  ["bustL",    "トップバスト左",    "apex of the left side of the chest (top-bust line)",                   [128,128,255]],
-  ["underbust","アンダーバスト",    "center of the torso on the under-bust line (bottom of the ribcage)",   [128,255,128]],
-  ["waist",    "ウエスト",          "center of the torso at the waist (narrowest point, around the navel)", [0,0,0]],
-  ["pelvis",   "腰の中心",          "center of the pelvis (midpoint between the two hip joints)",           [255,255,128]],
-  ["hipR",     "右の股関節",        "right hip joint (top of the right thigh)",                             [128,0,0]],
-  ["hipL",     "左の股関節",        "left hip joint (top of the left thigh)",                               [0,0,128]],
-  ["kneeR",    "右ひざ",            "right knee joint",                                                     [255,128,255]],
-  ["kneeL",    "左ひざ",            "left knee joint",                                                      [128,255,255]],
-  ["ankleR",   "右足首",            "right ankle joint",                                                    [0,128,0]],
-  ["ankleL",   "左足首",            "left ankle joint",                                                     [128,0,128]]
+  ["headTop",    "頭のてっぺん",          "Head Top — the crown of the skull itself (top of the cranium, underneath the hair). NOT the top of the hair volume, ahoge, hat, horns, animal ears or accessories.", [255,255,255]],
+  ["eyeR",       "右目",              "Right Eye — center of the character's right eye (center of the iris; if the eye is closed, the middle of the eyelid line).", [255,0,0]],
+  ["eyeL",       "左目",              "Left Eye — center of the character's left eye (center of the iris; if the eye is closed, the middle of the eyelid line).", [0,255,0]],
+  ["nose",       "鼻",               "Nose — tip of the nose.", [0,0,255]],
+  ["mouth",      "口",               "Mouth — center of the mouth (midpoint between the two mouth corners, on the lip line; for an open mouth, the center of the opening).", [255,255,0]],
+  ["chin",       "あご",              "Chin — lowest point of the jaw, on the facial midline.", [255,0,255]],
+  ["neck",       "首のつけ根",           "Neck Base — center of the base of the neck, midway between the two collarbones (suprasternal notch level). On the body midline, not on a collar or choker edge.", [0,255,255]],
+  ["shoulderR",  "右肩",              "Right Shoulder — rotation center of the right shoulder joint (head of the upper-arm bone), inside the body silhouette. NOT the outer edge of the shoulder, sleeve or shoulder pad.", [255,128,0]],
+  ["shoulderL",  "左肩",              "Left Shoulder — rotation center of the left shoulder joint (head of the upper-arm bone), inside the body silhouette. NOT the outer edge of the shoulder, sleeve or shoulder pad.", [0,128,255]],
+  ["elbowR",     "右ひじ",             "Right Elbow — center of the right elbow joint, where the upper arm meets the forearm (middle of the limb's thickness at the bend).", [255,0,128]],
+  ["elbowL",     "左ひじ",             "Left Elbow — center of the left elbow joint, where the upper arm meets the forearm (middle of the limb's thickness at the bend).", [128,255,0]],
+  ["wristR",     "右手首",             "Right Wrist — center of the right wrist joint, where the forearm meets the hand. NOT the palm, fingers, cuff or bracelet edge.", [128,0,255]],
+  ["wristL",     "左手首",             "Left Wrist — center of the left wrist joint, where the forearm meets the hand. NOT the palm, fingers, cuff or bracelet edge.", [0,255,128]],
+  ["bustR",      "トップバスト右",         "Right Bust Top — apex of the right side of the chest on the top-bust line (for a flat chest: the nipple-level point on the right pectoral).", [255,128,128]],
+  ["bustL",      "トップバスト左",         "Left Bust Top — apex of the left side of the chest on the top-bust line (for a flat chest: the nipple-level point on the left pectoral).", [128,128,255]],
+  ["underbust",  "アンダーバスト",         "Under Bust — point on the body midline at the under-bust line (bottom edge of the ribcage / lower end of the sternum).", [128,255,128]],
+  ["waist",      "ウエスト",            "Waist — point on the body midline at the narrowest part of the torso (about navel height).", [0,0,0]],
+  ["pelvis",     "腰の中心",            "Pelvis Center — point on the body midline midway between the two hip joints (crotch-height center of the pelvis, under any skirt or coat).", [255,255,128]],
+  ["hipR",       "右の股関節",           "Right Hip — rotation center of the right hip joint, where the right thigh bone meets the pelvis, inside the body silhouette. NOT the side of the waist or the skirt outline.", [128,0,0]],
+  ["hipL",       "左の股関節",           "Left Hip — rotation center of the left hip joint, where the left thigh bone meets the pelvis, inside the body silhouette. NOT the side of the waist or the skirt outline.", [0,0,128]],
+  ["kneeR",      "右ひざ",             "Right Knee — center of the right knee joint (middle of the leg's thickness at the kneecap level).", [255,128,255]],
+  ["kneeL",      "左ひざ",             "Left Knee — center of the left knee joint (middle of the leg's thickness at the kneecap level).", [128,255,255]],
+  ["ankleR",     "右足首",             "Right Ankle — center of the right ankle joint, where the shin meets the foot. NOT the heel, toes or shoe outline.", [0,128,0]],
+  ["ankleL",     "左足首",             "Left Ankle — center of the left ankle joint, where the shin meets the foot. NOT the heel, toes or shoe outline.", [128,0,128]]
 ];
 function kpHex(c){ return "#" + c.map(function(v){ return ("0" + v.toString(16)).slice(-2); }).join("").toUpperCase(); }
-function kpPrompt(){
-  return "Generate a body-landmark map for the main character in this image, aligned 1:1 with every pixel of the input: same framing, same canvas, no re-centering, scaling or cropping.\n"
-    + "Fill the whole canvas with flat mid-gray (#808080). Do NOT draw the character, outlines, lines, text or anything else. "
-    + "Draw only small solid filled circles (diameter about 1.2% of the image height, one flat color each, hard edges, no outline, no glow, no shading). "
-    + "Each circle marks the exact position of one landmark, using exactly this color for it:\n"
-    + KP.map(function(k){ return kpHex(k[3]) + " = " + k[2]; }).join("\n") + "\n"
-    + "\"Right\" and \"left\" always mean the character's own right and left (anatomical), not the viewer's. "
-    + "If a landmark is hidden behind hair, clothing, an object or another body part, still mark its estimated true position. "
-    + "If a landmark lies outside the picture, leave that circle out. Use each color at most once, and do not use any other colors.";
+var KP_GROUPS = [["Head & Face", ["headTop","eyeR","eyeL","nose","mouth","chin"]], ["Torso Midline (top to bottom)", ["neck","underbust","waist","pelvis"]], ["Chest", ["bustR","bustL"]],
+  ["Arms", ["shoulderR","elbowR","wristR","shoulderL","elbowL","wristL"]], ["Hips & Legs", ["hipR","kneeR","ankleR","hipL","kneeL","ankleL"]]];
+function kpDefaultPrompt(){
+  var by = {}; KP.forEach(function(k){ by[k[0]] = k; });
+  return "[Task: High-Precision Anatomical Landmark Map (Joint Keypoints) for Character Rigging]\n"
+    + "Target: Analyze the main character in the reference illustration and output ONE landmark map image: a flat gray canvas containing only small colored dots, one dot per anatomical landmark, each placed at the exact pixel position of that landmark in the reference image. The dots will be read by software to build a skeleton, so position accuracy and exact colors matter more than anything else.\n\n"
+    + "[Global Canvas & Registration Rules]\n"
+    + "- Canvas & Registration: Keep 100% identical canvas dimensions, aspect ratio, framing, scale and position as the reference image. Zero shifting, re-centering, zooming, cropping or mirroring. A dot at pixel (x, y) of the output must correspond to pixel (x, y) of the reference.\n"
+    + "- Background: Fill the entire canvas with one flat mid-gray, exactly #808080. No gradient, no texture, no vignette.\n"
+    + "- Nothing Else: Do NOT draw the character, a silhouette, outlines, skeleton lines connecting the dots, labels, numbers, text, legends, shadows or any trace of the original illustration.\n"
+    + "- Subject: Use only the main character (the largest / most central figure). Ignore any other figures, mascots, props and background elements.\n\n"
+    + "[Dot (Marker) Specification]\n"
+    + "- Shape: A solid filled circle, diameter about 1.2% of the image height. One single flat color per circle, hard clean edge, no outline, no glow, no gradient, no anti-aliasing halo of another color.\n"
+    + "- Position: The CENTER of the circle is the landmark position.\n"
+    + "- Color: Use exactly the hex color assigned to each landmark below. Use each color at most once. Do not use any color that is not in the list.\n"
+    + "- No Overlap: Circles must not cover each other. If two landmarks fall almost on the same spot, keep both at their true positions and draw those two circles at about half size so both stay fully visible.\n\n"
+    + "[CRITICAL LEFT / RIGHT RULE — CHARACTER'S OWN SIDES]\n"
+    + "- \"Right\" and \"Left\" ALWAYS mean the character's own anatomical right and left, NEVER the viewer's.\n"
+    + "- For a character facing the viewer, the character's RIGHT side appears on the viewer's LEFT side of the image. For a character seen from behind, it is the opposite.\n"
+    + "- Decide the facing direction first, then keep it consistent: the right eye, right shoulder, right elbow, right wrist, right bust top, right hip, right knee and right ankle all belong to the same side of the body.\n"
+    + "- Follow each limb from its root: an arm that crosses in front of the body still belongs to the shoulder it is attached to, wherever its hand ends up.\n\n"
+    + "[CRITICAL POSITIONING RULES — TRUE ANATOMY, NOT OUTLINES]\n"
+    + "- Joints are marked at the rotation center INSIDE the limb or body (the middle of its thickness), never on the outer contour of the skin or clothing.\n"
+    + "- Mark the body underneath the clothes: estimate through thick sleeves, jackets, skirts, capes, armor and hair where the real joint is.\n"
+    + "- Occluded Landmarks: If a landmark is hidden behind hair, clothing, a prop or another body part, still draw it at its estimated true position.\n"
+    + "- Out-of-Frame Landmarks: If a landmark lies outside the canvas (for example knees or ankles of a cropped figure, or an elbow cut off by the border), do NOT draw it. Never move it onto the border.\n"
+    + "- Respect the actual pose, tilt, perspective and foreshortening of the illustration; do not snap the points to a symmetric or upright template.\n"
+    + "- Non-human parts (tails, wings, horns, animal ears, extra arms) get no dots.\n\n"
+    + "[Landmark Specifications — Color = Landmark]\n\n"
+    + KP_GROUPS.map(function(g){ return "Group: [" + g[0] + "]\n" + g[1].map(function(id){ return "- " + kpHex(by[id][3]) + " = " + by[id][2]; }).join("\n"); }).join("\n\n") + "\n\n"
+    + "[Final Verification]\n"
+    + "- Confirm the canvas has the same aspect ratio and framing as the reference, and the background is flat #808080 everywhere except the dots.\n"
+    + "- Confirm there are at most " + KP.length + " dots, every color is used at most once, and no unlisted color appears.\n"
+    + "- Confirm the torso midline dots appear in anatomical order along the body axis: Head Top → Chin → Neck Base → Under Bust → Waist → Pelvis Center.\n"
+    + "- Confirm each arm reads Shoulder → Elbow → Wrist and each leg reads Hip → Knee → Ankle along the actual limb, with plausible bone lengths (left and right limbs of similar length unless foreshortened).\n"
+    + "- Confirm every right-side landmark is on the character's own right side and every left-side landmark on the character's own left side.\n"
+    + "- Confirm that overlaying the dots on the reference image would put every dot exactly on its landmark.";
 }
+function kpPrompt(){ var el = document.getElementById("kpPrompt"), v = el ? el.value.trim() : ""; return v || kpDefaultPrompt(); }
 var joints = null, kpSrc = null, kpSel = "", kpCtrl = null, kpRawUrl = "", kpUrls = [];
 function kpDecode(img){
   var W = img.naturalWidth, H = img.naturalHeight, n = W*H, c = document.createElement("canvas"); c.width = W; c.height = H;
@@ -2077,7 +2115,7 @@ function kpRun(){
   kpCtrl = new AbortController(); $("kpGo").disabled = true; $("kpCancel").hidden = false;
   var tick = function(){ st.textContent = "点を打たせています… " + Math.round((Date.now()-t0)/1000) + "秒（この画面を開いたままにしてください）"; }; tick(); tm = setInterval(tick, 1000);
   var getPrep = file ? prepare(file, "1K") : blobToB64(source.blob).then(function(b64){ return {b64:b64, blob:source.blob, ratio:source.ratio}; });
-  getPrep.then(function(p){ prep = p; return callImages(key, p, kpPrompt(), "1K", kpCtrl.signal, {levels:["MEDIUM", null]}); })
+  getPrep.then(function(p){ prep = p; return callImages(key, p, kpPrompt(), "1K", kpCtrl.signal, {levels:[$("kpThink").value || "MEDIUM", null]}); })
   .then(function(imgs){
     if(kpRawUrl) URL.revokeObjectURL(kpRawUrl); kpRawUrl = URL.createObjectURL(imgs[0]); $("kpRaw").src = kpRawUrl; $("kpRawBox").hidden = false;
     return loadImage(imgs[0]).then(function(o){ var out = kpDecode(o.img); URL.revokeObjectURL(o.url); return out; });
@@ -2107,6 +2145,11 @@ function kpRun(){
   cv2.addEventListener("pointermove", function(ev){ if(!drag) return; var p = at(ev); joints[drag] = [Math.min(1, Math.max(0, p[0])), Math.min(1, Math.max(0, p[1]))]; kpDraw(); });
   function end(){ if(!drag) return; drag = ""; kpSel = ""; kpDraw(); saveProject(); meshStale(); }
   cv2.addEventListener("pointerup", end); cv2.addEventListener("pointercancel", end);
+  $("kpPrompt").value = store.get("ls.kpPrompt") || kpDefaultPrompt();
+  $("kpPrompt").addEventListener("change", function(){ var v = $("kpPrompt").value; store.set("ls.kpPrompt", v.trim() && v.trim() !== kpDefaultPrompt() ? v : ""); });
+  $("kpPromptReset").addEventListener("click", function(){ $("kpPrompt").value = kpDefaultPrompt(); store.set("ls.kpPrompt", ""); });
+  if(/^(MINIMAL|MEDIUM|HIGH)$/.test(store.get("ls.kpThink") || "")) $("kpThink").value = store.get("ls.kpThink");
+  $("kpThink").addEventListener("change", function(){ store.set("ls.kpThink", $("kpThink").value); });
   $("kpGo").addEventListener("click", kpRun);
   $("kpCancel").addEventListener("click", function(){ if(kpCtrl) kpCtrl.abort(); });
   $("kpClear").addEventListener("click", function(){ joints = null; kpSel = ""; kpSetSource(null).then(function(){ kpDraw(); $("kpRawBox").hidden = true; $("kpStatus").textContent = ""; $("kpCost").hidden = true; saveProject(); }); });
