@@ -129,6 +129,29 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
     </div>
     <select id="mode" hidden><option value="seg" selected>切り抜き</option></select>
     <p class="hint" id="modeHint"></p>
+    <div class="field" id="splitField">
+      <label for="split">分け方</label>
+      <select id="split">
+        <option value="prompt" selected>プロンプトで描き分ける（隠れた所もAIが描く）</option>
+        <option value="seg">色分けで切り抜く（元の絵の画素のまま・安い）</option>
+      </select>
+    </div>
+    <div id="promptBox" style="display:flex;flex-direction:column;gap:10px">
+      <div class="field">
+        <label for="cprompt">Nano Bananaに送るプロンプト</label>
+        <textarea id="cprompt" spellcheck="false" style="min-height:240px"></textarea>
+        <p class="hint">返ってきた絵を、返ってきた順に下から重ねます。書き換えた内容は、この端末のブラウザに保存されます。</p>
+        <div class="row"><button type="button" class="pill" id="cpReset">最初のプロンプトに戻す</button></div>
+      </div>
+      <div class="field">
+        <label for="think">考える量</label>
+        <select id="think">
+          <option value="MINIMAL">少なめ（安い・速い）</option>
+          <option value="MEDIUM" selected>ふつう</option>
+          <option value="HIGH">多め（高い・遅い）</option>
+        </select>
+      </div>
+    </div>
     <div class="grid">
       <div class="field">
         <label for="preset">細かさ</label>
@@ -156,6 +179,7 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
     </div>
     <p class="price" id="price"></p>
     <button class="primary" id="go" type="button">レイヤーに分ける</button>
+    <p class="hint" id="cost" hidden></p>
     <div class="row">
       <p class="status" id="status" role="status" aria-live="polite"></p>
       <button id="cancel" type="button" hidden style="margin-left:auto">中止</button>
@@ -989,6 +1013,12 @@ function imageCount(groups){ return groups.reduce(function(n, g, i){ return n + 
 function showPrice(){
   var el = $("price"), b;
   el.textContent = "";
+  if(typeof splitMode === "function" && splitMode() === "prompt"){
+    var one = PRICE[$("size").value];
+    el.append("1回の目安 "); b = document.createElement("b"); b.textContent = "約" + Math.round(one * 5 * 150) + "〜" + Math.round(one * 6 * 150) + "円"; el.append(b);
+    el.append("（レイヤー1枚ごとに約" + (one * 150).toFixed(1) + "円で、5〜6枚返ってきた場合）＋考える分。終わったあとに、今回かかった額の目安を出します。1ドル150円で換算。");
+    return;
+  }
   if(isSeg()){
     var sb = segProblem(segParts()); if(sb){ el.textContent = sb; return; }
     var cnt = 1 + ($("wantDepth").checked ? 1 : 0) + ($("wantClosed").checked ? 1 : 0), sp = PRICE[$("size").value] * (1 + ($("wantClosed").checked ? 1 : 0)) + ($("wantDepth").checked ? PRICE["1K"] : 0);
@@ -1206,7 +1236,7 @@ function explain(status, body){
 // opts: think（考える量。通らなければ自動で下げる）, extra（追加で送る画像）, background（"TRANSPARENT" など）
 function callImages(key, prep, prompt, sizeKey, signal, opts){
   opts = opts || {};
-  var levels = [opts.think || "LOW", "LOW", null].filter(function(v, i, a){ return a.indexOf(v) === i; });
+  var levels = (opts.levels || [opts.think || "LOW", "LOW", null]).filter(function(v, i, a){ return a.indexOf(v) === i; });
   function attempt(li){
     var gc = {responseModalities:["TEXT","IMAGE"], imageConfig:{aspectRatio:prep.ratio, imageSize:sizeKey}};
     if(levels[li]) gc.thinkingConfig = {thinkingLevel:levels[li]};
@@ -1220,11 +1250,14 @@ function callImages(key, prep, prompt, sizeKey, signal, opts){
       if(res.status === 400 && li < levels.length-1 && /thinking/i.test(JSON.stringify(body || ""))) return attempt(li + 1);   // この考える量が使えないモデルなら、下げてやり直す
       if(!res.ok) throw new Error(explain(res.status, body));
       var cand = (body && body.candidates && body.candidates[0]) || {}, ps = (cand.content && cand.content.parts) || [], imgs = [], said = [];
+      var texts = [], pending = "";
       ps.forEach(function(p){
         var d = p.inlineData || p.inline_data;
-        if(d && d.data && !p.thought) imgs.push(b64toBlob(d.data, d.mimeType || d.mime_type || "image/png"));
-        else if(p.text && !p.thought) said.push(p.text);
+        if(d && d.data && !p.thought){ imgs.push(b64toBlob(d.data, d.mimeType || d.mime_type || "image/png")); texts.push(pending); pending = ""; }
+        else if(p.text && !p.thought){ said.push(p.text); pending += p.text; }
       });
+      imgs.texts = texts;
+      usageLog.push({u:(body && body.usageMetadata) || null, n:imgs.length, size:sizeKey});
       if(!imgs.length){
         var why = (body && body.promptFeedback && body.promptFeedback.blockReason) || cand.finishReason || "";
         throw new Error("画像が返ってきませんでした。" + (why ? "理由：" + why + "。" : "") + (said.length ? "Googleからの返答：" + said.join(" ").slice(0, 300) : ""));
@@ -1774,6 +1807,110 @@ function stAllClick(){
     return made ? autoPatches(false) : null;
   }).catch(function(e){ fail(stWhy(e)); }).then(function(){ stBusy = false; btn.disabled = false; prog.textContent = ""; });
 }
+// ---- 今回かかった額の目安（Googleが返したトークン数 × 公表単価） ----
+var RATE = {input:1.5, text:7.5, image:30};   // USD / 100万トークン（Nano Banana 3・Standard）
+var IMG_TOK = {"1K":1120, "2K":1680};
+var usageLog = [];
+function showCost(){
+  var el = $("cost"), tin = 0, ttext = 0, tthink = 0, timg = 0, nimg = 0, known = 0;
+  usageLog.forEach(function(e){
+    nimg += e.n; if(!e.u) return; known++;
+    var u = e.u, cand = u.candidatesTokenCount || 0, img = 0;
+    (u.candidatesTokensDetails || []).forEach(function(d){ if(d && d.modality === "IMAGE") img += d.tokenCount || 0; });
+    if(!img) img = Math.min(cand, e.n * (IMG_TOK[e.size] || 1120));
+    tin += u.promptTokenCount || 0; tthink += u.thoughtsTokenCount || 0; timg += img; ttext += Math.max(0, cand - img);
+  });
+  if(!usageLog.length){ el.hidden = true; return; }
+  el.hidden = false; el.textContent = "";
+  if(!known){ el.textContent = "今回の使用量はGoogleから返ってこなかったので、かかった額は計算できませんでした（画像は" + nimg + "枚）。"; return; }
+  var ci = timg * RATE.image / 1e6, ct = (ttext + tthink) * RATE.text / 1e6, cn = tin * RATE.input / 1e6, usd = ci + ct + cn;
+  el.append("今回かかった額の目安 "); var b = document.createElement("b"); b.textContent = "約" + (usd * 150 < 10 ? (usd * 150).toFixed(1) : Math.round(usd * 150)) + "円"; el.append(b);
+  el.append("（$" + usd.toFixed(3) + "）。内訳：画像" + nimg + "枚 $" + ci.toFixed(3) + "／考える分と文章 $" + ct.toFixed(3) + "／入力 $" + cn.toFixed(3) + "。Googleが返したトークン数に公表単価を掛けた計算で、1ドル150円換算です。正確な請求額はGoogleの画面で確かめてください。");
+}
+// ---- プロンプトで描き分ける（Nano Bananaのレイヤー分解に、書いたプロンプトをそのまま送る） ----
+var DEFAULT_CPROMPT = "[Task: High-Fidelity Character Layer Decomposition & Complete Occlusion Reconstruction]\nTarget: Decompose the reference character illustration into a complete, ordered stack of aligned, independently editable RGBA PNG layers on the exact original canvas.\n\n[Global Architecture & Registration Rules]\n- Canvas & Registration: Maintain 100% identical canvas dimensions, resolution, scale, position, orientation, and perspective as the reference image. Zero shifting, cropping, or distortion.\n- Alpha Transparency: Export every component as an independent RGBA PNG with genuine alpha transparency, clean anti-aliased edges, and zero residual fragments or baked backgrounds.\n- Strict Solid Occlusion Filling: Fill 100% of all areas previously blocked by the face, head, ears, neck, body, and clothing. NEVER leave silhouette-shaped cutouts or blank holes where the face, ears, or body used to be. Only preserve tiny natural gaps between loose hair tips or outer garment contours.\n- Visual Fidelity: Keep the original character identity, anatomy, facial expression, pose, perspective, colors, linework, shading, lighting, and illustration style completely unchanged.\n\n[CRITICAL HAIR DECOMPOSITION RULES — NO FACE-SHAPED CUTOUTS]\n- NEVER merge front hair and back hair into a single \"hollow wig\" layer with a blank face-shaped hole in the center.\n- Strictly split hair along the depth axis (behind the head vs. in front of the face) into completely separate, mutually exclusive layers:\n  1. The Back Hair layer MUST be a solid, completely filled, unbroken mass of hair covering the entire area behind the head, face, ears, neck, and shoulders—with ZERO blank cutout in the shape of the face or ears.\n  2. The Front/Side Hair layer MUST contain ONLY the bangs, top parting, and face-framing side strands in front of the head—with ZERO back hair extending behind the neck or body.\n  3. The Base Character layer MUST have a completely bald head (skinhead) with zero scalp hair remaining.\n\n[Ordered Layer Stack Specifications (Bottom to Top)]\n\nLayer 0: [Clean Background]\n- Remove the character, shadows, and accessories completely; seamlessly inpaint 100% of the revealed background.\n\nLayer 1: [Back Hair ONLY — Solid, Hole-Free Rear Hair Mass]\n- Include ONLY the hair situated behind the head, ears, neck, shoulders, and torso.\n- CRITICAL INPAINTING: Completely paint over and fill in the entire central area where the face, head, ears, and neck used to be. Render this hidden interior region as continuous, naturally shaded inner back hair (darker interior hair strands flowing smoothly down from the crown behind the head into the lower back hair).\n- ZERO face-shaped cutout, ZERO ear-shaped notch, ZERO hollow silhouette hole in the center.\n- Exclude all front bangs, front parting highlights, and front face-framing strands from this layer.\n\nLayer 2: [Base Character Body & Completely Bald Head (Hairless Base Asset)]\n- Complete base character anatomy, appropriately clothed in intact base undergarments/innerwear.\n- STRICTLY BALD HEAD (SKINHEAD): Remove 100% of scalp hair (bangs, crown, sides, nape, hairline). Fully reconstruct the bare skull, forehead, temples, crown, ears, and nape with smooth, anatomically accurate skin shading and clean linework.\n- Preserve eyebrows, eyelashes, eyes, facial expression, and ears unchanged.\n\nLayer 3+: [Clothing, Armor, & Overlapping Garment Layers (Adaptive)]\n- Separate distinct clothing layers in depth order, fully reconstructing fabric, seams, and shading occluded behind limbs, outer garments, hair, or props.\n\nLayer N-1: [Front, Top, & Side Hair ONLY — No Back Hair]\n- Isolate ONLY the hair overlapping the front and top of the skull/face: bangs, top crown parting, side locks, face-framing strands, and ahoge.\n- Strictly EXCLUDE all long back hair falling behind the neck, shoulders, and back (those belong exclusively to Layer 1).\n- Ensure clean outer and inner edges so it overlays seamlessly onto Layer 2 (bald head) and Layer 1 (solid back hair).\n\nLayer N: [Props, Accessories, & Foreground Elements]\n- Isolate headwear, hair accessories, handheld props, and foreground effects, reconstructing all occluded portions.\n\n[Final Verification]\n- Inspect Layer 1 (Back Hair): Confirm it forms a single, continuous, hole-free backdrop of hair with NO white/transparent face silhouette in the middle.\n- Inspect Layer 2 (Base Character): Confirm the head is completely bald with zero leftover hair pixels.\n- Inspect Layer N-1 (Front Hair): Confirm only front/top/side hair is present with no rear hair attached.\n- Verify that stacking all layers restores the exact original illustration with 100% pixel alignment.";
+function splitMode(){ return LAYER_ONLY ? $("split").value : "seg"; }
+function promptName(text, i){
+  var lines = String(text || "").split("\n").map(function(x){ return x.replace(/[*#`_>\[\]]/g, "").trim(); }).filter(Boolean);
+  var t = lines.length ? lines[lines.length-1] : "";
+  return (t ? t.slice(0, 48) : "レイヤー" + i);
+}
+function promptRole(name, i, k){
+  var t = name.toLowerCase();
+  if(i === 0) return "bg";
+  if(/back\s*hair|rear hair|後ろ髪/.test(t)) return "backhair";
+  if(/front|bang|side\s*hair|前髪|横髪/.test(t)) return "fronthair";
+  if(/base|body|bald|素体/.test(t)) return "body";
+  if(/cloth|garment|armor|outfit|dress|wear|服/.test(t)) return "jacket";
+  if(/prop|accessor|foreground|小物/.test(t)) return "static";
+  if(i === 1) return "backhair";
+  if(i === 2) return "body";
+  if(k >= 6 && i === k-1) return "static";
+  if((k >= 6 && i === k-2) || (k < 6 && i === k-1)) return "fronthair";
+  return "jacket";
+}
+function opaqueAll(img){                       // 透明な所がまったく無い絵か（重ねると下が全部隠れてしまう）
+  var c = document.createElement("canvas"); c.width = 64; c.height = 64; var g = c.getContext("2d", {willReadFrequently:true}); g.drawImage(img, 0, 0, 64, 64);
+  var d = g.getImageData(0, 0, 64, 64).data; for(var i=3;i<d.length;i+=4) if(d[i] < 250) return false; return true;
+}
+function runPrompt(){
+  clearFail();
+  var key = $("key").value.trim(), file = $("file").files[0], text = $("cprompt").value.trim();
+  if(!key){ fail("Gemini APIキーを入力してください。"); $("key").focus(); return; }
+  if(!file){ fail("分けたい絵を選んでください。"); $("file").focus(); return; }
+  if(!text){ fail("プロンプトを入力してください。"); $("cprompt").focus(); return; }
+  if($("remember").checked) store.set("ls.key", key);
+  var sizeKey = $("size").value, t0 = Date.now(), prep, notes = [];
+  usageLog = []; $("cost").hidden = true;
+  ctrl = new AbortController(); doneCalls = 0; allCalls = 1; busy(true);
+  prepare(file, sizeKey).then(function(p){
+    prep = p;
+    return callImages(key, p, text, sizeKey, ctrl.signal, {levels:[$("think").value, null]});
+  }).then(function(imgs){
+    doneCalls = 1;
+    if(ctrl.signal.aborted){ var ab = new Error("aborted"); ab.name = "AbortError"; throw ab; }
+    if(imgs.length < 2) throw new Error("レイヤーが1枚しか返ってきませんでした。もう一度試すか、プロンプトで枚数をはっきり指定してください。");
+    var k = imgs.length;
+    return Promise.all(imgs.map(function(blob, i){ var nm = promptName(imgs.texts[i], i); return addLayer(blob, nm, promptRole(nm, i, k), true); }));
+  }).then(function(list){
+    var solid = list.filter(function(L, i){ return i > 0 && opaqueAll(L.img); });
+    if(solid.length) notes.push("透明になっていないレイヤーが" + solid.length + "枚あります（" + solid.map(function(L){ return L.name; }).join("、") + "）。重ねると下が隠れるので、「表示」を切り替えて確かめてください。");
+    bonesUser = null; $("sHead").value = 100; source = {blob:prep.blob, ratio:prep.ratio};
+    return setDepth(null).then(function(){ setLayers(list, prep.crop); showSeg(null); });
+  }).then(function(){ return ensurePatches(); }).then(function(){
+    busy(false); showCost();
+    $("status").textContent = "分けました（" + layers.length + "枚・" + Math.round((Date.now()-t0)/1000) + "秒）。役割は順番と名前からの推定なので、合っていなければ直してください。";
+    if(notes.length) fail(notes.join("\n"));
+    $("stage").scrollIntoView({block:"start", behavior:"smooth"});
+  }).catch(function(e){
+    busy(false); $("status").textContent = ""; showCost();
+    if(e && e.name === "AbortError"){ $("status").textContent = "中止しました。処理が始まっていた場合は課金されることがあります。"; return; }
+    if(e && e.name === "TypeError") fail(wasHidden
+      ? "画面を離れている間に通信が切れました。処理が進んでいた場合は課金されています。分け終わるまで、この画面を開いたままにしてください。"
+      : "Googleに接続できませんでした。電波の状態を確認して、もう一度試してください。");
+    else fail((e && e.message) || "うまくいきませんでした。もう一度試してください。");
+  });
+}
+(function(){
+  function show(){
+    var pm = splitMode() === "prompt";
+    $("splitField").style.display = LAYER_ONLY ? "" : "none";
+    $("promptBox").style.display = pm ? "flex" : "none";
+    $("preset").closest(".field").style.display = pm ? "none" : ""; $("plan").closest(".field").style.display = pm ? "none" : "";
+    if(LAYER_ONLY) $("modeHint").textContent = pm
+      ? "下のプロンプトを絵と一緒にNano Bananaへ送り、返ってきたレイヤー（背景・後ろ髪・素体・服・前髪など）をそのまま重ねます。隠れた所もAIが描きますが、絵柄や位置が元の絵から少し変わることがあります。"
+      : "Nano Bananaにパーツごとの色分けの絵を1枚だけ作らせて、その形どおりに元の絵を切り抜きます。見えている部分は元の絵そのままです。ほかのパーツに隠れている部分は、まわりの色を少し伸ばしてあるだけです。";
+    showPrice();
+  }
+  var sp = store.get("ls.split"); if(sp === "seg" || sp === "prompt") $("split").value = sp;
+  var th = store.get("ls.think"); if(th === "MINIMAL" || th === "MEDIUM" || th === "HIGH") $("think").value = th;
+  $("cprompt").value = store.get("ls.cprompt") || DEFAULT_CPROMPT;
+  $("split").addEventListener("change", function(){ store.set("ls.split", $("split").value); show(); });
+  $("think").addEventListener("change", function(){ store.set("ls.think", $("think").value); });
+  $("cprompt").addEventListener("change", function(){ var v = $("cprompt").value; store.set("ls.cprompt", v.trim() && v.trim() !== DEFAULT_CPROMPT ? v : ""); });
+  $("cpReset").addEventListener("click", function(){ $("cprompt").value = DEFAULT_CPROMPT; store.set("ls.cprompt", ""); });
+  window.__splitShow = show;
+})();
 var ctrl = null, timer = null, wasHidden = false, doneCalls = 0, allCalls = 0;
 function busy(on){
   $("go").disabled = on; $("cancel").hidden = !on; clearInterval(timer);
@@ -1793,6 +1930,7 @@ function runSeg(){
   if($("remember").checked) store.set("ls.key", key);
   var sizeKey = $("size").value, wantDepth = $("wantDepth").checked, wantClosed = $("wantClosed").checked, t0 = Date.now(), prep, notes = [], dres, cres, filled = 0, segShown = null;
   var fm = fillMode(), stRun = null, stNote = "";
+  usageLog = []; $("cost").hidden = true;
   ctrl = new AbortController(); doneCalls = 0; allCalls = 1 + (wantDepth ? 1 : 0) + (wantClosed ? 1 : 0); busy(true);
   function settle(p){ return p.then(function(v){ doneCalls++; return {ok:true, v:v}; }, function(e){ doneCalls++; return {ok:false, e:e}; }); }
   prepare(file, sizeKey).then(function(p){
@@ -1840,7 +1978,7 @@ function runSeg(){
       return sdFillAll(ctrl.signal).then(function(made){ filled = made; if(made){ refresh(); return autoPatches(false); } }, function(e){ if(e && e.name === "AbortError") throw e; notes.push(sdWhy(e)); });
     }
   }).then(function(){
-    busy(false);
+    busy(false); showCost();
     $("status").textContent = "分けました（" + layers.length + "枚" + (depth ? "＋深度マップ" : "") + (filled ? "・" + filled + "枚の隠れた所を描き足し" : "") + "・" + Math.round((Date.now()-t0)/1000) + "秒）。";
     if(notes.length) fail(notes.join("\n"));
     $("stage").scrollIntoView({block:"start", behavior:"smooth"});
@@ -1852,6 +1990,7 @@ function runSeg(){
   });
 }
 function run(){
+  if(splitMode() === "prompt") return runPrompt();
   if(isSeg()) return runSeg();
   clearFail();
   var key = $("key").value.trim(), file = $("file").files[0], groups = planGroups(), bad = planProblem(groups);
@@ -1931,8 +2070,8 @@ function loadPlan(){
   var p = $("preset").value, custom = store.get(customKey());
   if(p === "custom" && !custom){ p = "fine"; $("preset").value = p; }
   $("plan").value = p === "custom" ? custom : planSet()[p];
-  $("modeHint").textContent = LAYER_ONLY ? "Nano Bananaにパーツごとの色分けの絵を1枚だけ作らせて、その形どおりに元の絵を切り抜きます。見えている部分は元の絵そのままです。ほかのパーツに隠れている部分は、まわりの色を少し伸ばしてあるだけです。" : HINTS[$("mode").value].mode; $("planHint").textContent = HINTS[$("mode").value].plan;
-  showPrice();
+  $("modeHint").textContent = HINTS[$("mode").value].mode; $("planHint").textContent = HINTS[$("mode").value].plan;
+  if(LAYER_ONLY && window.__splitShow) window.__splitShow(); else showPrice();
 }
 (function(){
   $("mode").value = "seg";
