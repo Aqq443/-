@@ -231,6 +231,27 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
     </div>
   </section>
 
+  <section class="card" aria-label="関節の点">
+    <h2>関節の点（骨格のもと）</h2>
+    <p class="hint">Nano Bananaに、元の絵と同じ構図で「関節ごとに決まった色の丸を打った絵」を1枚作らせて、丸の中心を読み取ります。上で選んだ絵（選んでいなければ、いま分けてある絵）を使います。1回およそ5円＋考える分。</p>
+    <div class="row"><button type="button" id="kpGo">関節の点を打たせる</button><button type="button" id="kpCancel" hidden>中止</button><span class="name" id="kpStatus" role="status" aria-live="polite"></span></div>
+    <p class="hint" id="kpCost" hidden></p>
+    <div id="kpBox" hidden style="display:flex;flex-direction:column;gap:10px">
+      <canvas id="kpView" style="width:100%;border-radius:10px;border:1px solid var(--line);touch-action:none" aria-label="元の絵に関節の点を重ねた図"></canvas>
+      <p class="hint">点はドラッグで動かせます。下の一覧で名前を押してから絵を押すと、その点をそこへ置けます（見つからなかった点もこれで足せます）。</p>
+      <ul id="kpList" style="list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;font-size:.8rem"></ul>
+      <div class="row">
+        <a class="pill" id="kpJson" download="関節の点.json" style="border:1px solid var(--line);color:var(--ink);text-decoration:none">JSONで保存</a>
+        <a class="pill" id="kpSvg" download="関節の点.svg" style="border:1px solid var(--line);color:var(--ink);text-decoration:none">SVGで保存</a>
+        <button type="button" class="pill" id="kpClear">点を消す</button>
+      </div>
+      <details id="kpRawBox" hidden>
+        <summary>Nano Bananaが返した点の絵を見る</summary>
+        <img id="kpRaw" alt="関節ごとに色の丸を打った絵" style="display:block;max-width:100%;border-radius:10px;border:1px solid var(--line)">
+      </details>
+    </div>
+  </section>
+
   <section class="card" aria-label="レイヤー">
     <div class="row"><h2>レイヤー（下が手前）</h2><span class="name" id="layerCount" style="margin-left:auto"></span></div>
     <p class="hint">役割を変えると動き方が変わります。重なりがおかしいときは「奥へ」「手前へ」で並べ替えてください。</p>
@@ -896,7 +917,7 @@ function idb(){ return new Promise(function(res, rej){ try{
 }catch(e){ rej(e); } }); }
 function saveProject(){
   if(!layers.length) return;
-  var rec = {crop:crop, bones:bonesUser, headScale:$("sHead").value, depth:depth ? depth.blob : null, depthFlip:depthFlip, source:source,
+  var rec = {crop:crop, bones:bonesUser, headScale:$("sHead").value, depth:depth ? depth.blob : null, depthFlip:depthFlip, source:source, joints:joints, jointsSrc:(joints && kpSrc) ? kpSrc.blob : null,
     layers:layers.map(function(L){ return {name:L.name, role:L.role, visible:L.visible, blob:L.blob, auto:!!L.auto, core:L.coreBlob || null, completed:!!L.completed}; })};
   idb().then(function(db){ db.transaction("kv", "readwrite").objectStore("kv").put(rec, "last"); }).catch(function(){});
 }
@@ -1812,8 +1833,8 @@ function stAllClick(){
 var RATE = {input:1.5, text:7.5, image:30};   // USD / 100万トークン（Nano Banana 3・Standard）
 var IMG_TOK = {"1K":1120, "2K":1680};
 var usageLog = [];
-function showCost(){
-  var el = $("cost"), tin = 0, ttext = 0, tthink = 0, timg = 0, nimg = 0, known = 0;
+function showCost(id){
+  var el = $(id || "cost"), tin = 0, ttext = 0, tthink = 0, timg = 0, nimg = 0, known = 0;
   usageLog.forEach(function(e){
     nimg += e.n; if(!e.u) return; known++;
     var u = e.u, cand = u.candidatesTokenCount || 0, img = 0;
@@ -1913,6 +1934,159 @@ function runPrompt(){
   $("cprompt").addEventListener("change", function(){ var v = $("cprompt").value; store.set("ls.cprompt", v.trim() && v.trim() !== DEFAULT_CPROMPT ? v : ""); });
   $("cpReset").addEventListener("click", function(){ $("cprompt").value = DEFAULT_CPROMPT; store.set("ls.cprompt", ""); });
   window.__splitShow = show;
+})();
+// ---- 関節の点：決まった色の丸を打った絵を作らせて、丸の中心を読み取る ----
+// 背景は中間の灰色。丸のふちが背景と混ざっても、ほかの点の色と同じにならないようにするため
+var KP_BG = [128,128,128];
+var KP = [
+  ["headTop",  "頭のてっぺん",      "top of the head (crown of the skull, under the hair)",                 [255,255,255]],
+  ["eyeR",     "右目",              "center of the character's right eye",                                  [255,0,0]],
+  ["eyeL",     "左目",              "center of the character's left eye",                                   [0,255,0]],
+  ["nose",     "鼻",                "tip of the nose",                                                      [0,0,255]],
+  ["mouth",    "口",                "center of the mouth",                                                  [255,255,0]],
+  ["chin",     "あご",              "tip of the chin",                                                      [255,0,255]],
+  ["neck",     "首のつけ根",        "base of the neck (midpoint between the collarbones)",                  [0,255,255]],
+  ["shoulderR","右肩",              "right shoulder joint",                                                 [255,128,0]],
+  ["shoulderL","左肩",              "left shoulder joint",                                                  [0,128,255]],
+  ["elbowR",   "右ひじ",            "right elbow joint",                                                    [255,0,128]],
+  ["elbowL",   "左ひじ",            "left elbow joint",                                                     [128,255,0]],
+  ["wristR",   "右手首",            "right wrist joint",                                                    [128,0,255]],
+  ["wristL",   "左手首",            "left wrist joint",                                                     [0,255,128]],
+  ["bustR",    "トップバスト右",    "apex of the right side of the chest (top-bust line)",                  [255,128,128]],
+  ["bustL",    "トップバスト左",    "apex of the left side of the chest (top-bust line)",                   [128,128,255]],
+  ["underbust","アンダーバスト",    "center of the torso on the under-bust line (bottom of the ribcage)",   [128,255,128]],
+  ["waist",    "ウエスト",          "center of the torso at the waist (narrowest point, around the navel)", [0,0,0]],
+  ["pelvis",   "腰の中心",          "center of the pelvis (midpoint between the two hip joints)",           [255,255,128]],
+  ["hipR",     "右の股関節",        "right hip joint (top of the right thigh)",                             [128,0,0]],
+  ["hipL",     "左の股関節",        "left hip joint (top of the left thigh)",                               [0,0,128]],
+  ["kneeR",    "右ひざ",            "right knee joint",                                                     [255,128,255]],
+  ["kneeL",    "左ひざ",            "left knee joint",                                                      [128,255,255]],
+  ["ankleR",   "右足首",            "right ankle joint",                                                    [0,128,0]],
+  ["ankleL",   "左足首",            "left ankle joint",                                                     [128,0,128]]
+];
+function kpHex(c){ return "#" + c.map(function(v){ return ("0" + v.toString(16)).slice(-2); }).join("").toUpperCase(); }
+function kpPrompt(){
+  return "Generate a body-landmark map for the main character in this image, aligned 1:1 with every pixel of the input: same framing, same canvas, no re-centering, scaling or cropping.\n"
+    + "Fill the whole canvas with flat mid-gray (#808080). Do NOT draw the character, outlines, lines, text or anything else. "
+    + "Draw only small solid filled circles (diameter about 1.2% of the image height, one flat color each, hard edges, no outline, no glow, no shading). "
+    + "Each circle marks the exact position of one landmark, using exactly this color for it:\n"
+    + KP.map(function(k){ return kpHex(k[3]) + " = " + k[2]; }).join("\n") + "\n"
+    + "\"Right\" and \"left\" always mean the character's own right and left (anatomical), not the viewer's. "
+    + "If a landmark is hidden behind hair, clothing, an object or another body part, still mark its estimated true position. "
+    + "If a landmark lies outside the picture, leave that circle out. Use each color at most once, and do not use any other colors.";
+}
+var joints = null, kpSrc = null, kpSel = "", kpCtrl = null, kpRawUrl = "", kpUrls = [];
+function kpDecode(img){
+  var W = img.naturalWidth, H = img.naturalHeight, n = W*H, c = document.createElement("canvas"); c.width = W; c.height = H;
+  var g = c.getContext("2d", {willReadFrequently:true}); g.drawImage(img, 0, 0);
+  var d = g.getImageData(0, 0, W, H).data, lab = new Int8Array(n).fill(-1), i, k, x, y, p;
+  for(i=0;i<n;i++){
+    var r = d[i*4], gg = d[i*4+1], b = d[i*4+2], bd = (r-128)*(r-128) + (gg-128)*(gg-128) + (b-128)*(b-128);
+    if(bd <= 45*45) continue;
+    var best = -1, bv = 62*62;
+    for(k=0;k<KP.length;k++){ var q = KP[k][3], dv = (r-q[0])*(r-q[0]) + (gg-q[1])*(gg-q[1]) + (b-q[2])*(b-q[2]); if(dv < bv){ bv = dv; best = k; } }
+    lab[i] = best;
+  }
+  var seen = new Uint8Array(n), found = {}, minArea = Math.max(6, Math.round(n * 0.000006));
+  for(i=0;i<n;i++){
+    if(lab[i] < 0 || seen[i]) continue;
+    var L = lab[i], st = [i], cnt = 0, sx = 0, sy = 0, inner = 0; seen[i] = 1;
+    while(st.length){ p = st.pop(); x = p % W; y = (p-x)/W; cnt++; sx += x; sy += y;
+      if(x>0 && x<W-1 && y>0 && y<H-1 && lab[p-1]===L && lab[p+1]===L && lab[p-W]===L && lab[p+W]===L && lab[p-W-1]===L && lab[p-W+1]===L && lab[p+W-1]===L && lab[p+W+1]===L) inner++;
+      if(x>0 && !seen[p-1] && lab[p-1]===L){ seen[p-1]=1; st.push(p-1); } if(x<W-1 && !seen[p+1] && lab[p+1]===L){ seen[p+1]=1; st.push(p+1); }
+      if(y>0 && !seen[p-W] && lab[p-W]===L){ seen[p-W]=1; st.push(p-W); } if(y<H-1 && !seen[p+W] && lab[p+W]===L){ seen[p+W]=1; st.push(p+W); } }
+    if(cnt < minArea || inner < 3) continue;            // 細い線や、丸どうしのふちの混ざり色は点として数えない
+    var id = KP[L][0]; if(!found[id] || found[id].n < cnt) found[id] = {n:cnt, x:(sx/cnt + 0.5)/W, y:(sy/cnt + 0.5)/H};
+  }
+  var out = {}; Object.keys(found).forEach(function(id){ out[id] = [found[id].x, found[id].y]; });
+  return out;
+}
+function kpDraw(){
+  var cv2 = $("kpView"); if(!kpSrc || !kpSrc.img){ $("kpBox").hidden = true; $("kpBox").style.display = "none"; return; }
+  $("kpBox").hidden = false; $("kpBox").style.display = "flex";
+  var iw = kpSrc.img.naturalWidth, ih = kpSrc.img.naturalHeight, W = Math.min(1200, iw), H = Math.round(W * ih / iw);
+  if(cv2.width !== W || cv2.height !== H){ cv2.width = W; cv2.height = H; }
+  var g = cv2.getContext("2d"); g.clearRect(0, 0, W, H); g.drawImage(kpSrc.img, 0, 0, W, H);
+  g.fillStyle = "rgba(255,255,255,.35)"; g.fillRect(0, 0, W, H);
+  var rad = Math.max(7, W * 0.012), j = joints || {};
+  function line(a, b){ if(!j[a] || !j[b]) return; g.beginPath(); g.moveTo(j[a][0]*W, j[a][1]*H); g.lineTo(j[b][0]*W, j[b][1]*H); g.stroke(); }
+  g.strokeStyle = "rgba(20,20,30,.55)"; g.lineWidth = Math.max(2, W * 0.004); g.lineCap = "round";
+  [["headTop","chin"],["chin","neck"],["neck","shoulderR"],["neck","shoulderL"],["shoulderR","elbowR"],["elbowR","wristR"],["shoulderL","elbowL"],["elbowL","wristL"],
+   ["neck","underbust"],["underbust","waist"],["waist","pelvis"],["pelvis","hipR"],["pelvis","hipL"],["hipR","kneeR"],["kneeR","ankleR"],["hipL","kneeL"],["kneeL","ankleL"],["bustR","bustL"]].forEach(function(e){ line(e[0], e[1]); });
+  g.font = "700 " + Math.round(rad * 1.25) + "px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+  KP.forEach(function(k, idx){ var pnt = j[k[0]]; if(!pnt) return; var x = pnt[0]*W, y = pnt[1]*H;
+    g.beginPath(); g.arc(x, y, rad, 0, 7); g.fillStyle = "rgb(" + k[3].join(",") + ")"; g.fill();
+    g.lineWidth = k[0] === kpSel ? rad * 0.5 : rad * 0.22; g.strokeStyle = k[0] === kpSel ? "#2440d8" : "#111"; g.stroke();
+    var lum = k[3][0]*0.3 + k[3][1]*0.59 + k[3][2]*0.11; g.fillStyle = lum > 140 ? "#000" : "#fff"; g.fillText(String(idx+1), x, y + 1); });
+  var ul = $("kpList"); ul.textContent = "";
+  KP.forEach(function(k, idx){
+    var li = document.createElement("li"), b = document.createElement("button"); b.type = "button"; b.className = "mini";
+    b.style.cssText = "width:100%;text-align:left;display:flex;gap:6px;align-items:center;" + (k[0] === kpSel ? "outline:2px solid #2440d8;" : "");
+    var chip = document.createElement("span"); chip.style.cssText = "flex:none;width:12px;height:12px;border-radius:50%;border:1px solid #111;background:rgb(" + k[3].join(",") + ")";
+    b.append(chip, (idx+1) + " " + k[1] + (j[k[0]] ? "" : "（なし）"));
+    b.setAttribute("aria-pressed", k[0] === kpSel ? "true" : "false");
+    b.addEventListener("click", function(){ kpSel = kpSel === k[0] ? "" : k[0]; kpDraw(); });
+    li.append(b); ul.append(li);
+  });
+  kpUrls.forEach(function(u){ URL.revokeObjectURL(u); }); kpUrls = [];
+  var iwh = [iw, ih], data = {image:{width:iw, height:ih}, note:"x,yは絵の左上を0、右下を1とした割合。右・左はキャラクター自身から見た向き。", points:{}};
+  KP.forEach(function(k){ if(j[k[0]]) data.points[k[0]] = {label:k[1], x:+j[k[0]][0].toFixed(5), y:+j[k[0]][1].toFixed(5), px:[Math.round(j[k[0]][0]*iw), Math.round(j[k[0]][1]*ih)]}; });
+  var u1 = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type:"application/json"}));
+  var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + iwh[0] + ' ' + iwh[1] + '" width="' + iwh[0] + '" height="' + iwh[1] + '">\n<g id="joints">\n'
+    + KP.filter(function(k){ return j[k[0]]; }).map(function(k){ return '  <circle id="' + k[0] + '" data-label="' + k[1] + '" cx="' + (j[k[0]][0]*iw).toFixed(1) + '" cy="' + (j[k[0]][1]*ih).toFixed(1) + '" r="' + Math.max(4, Math.round(ih*0.008)) + '" fill="' + kpHex(k[3]) + '" stroke="#111" stroke-width="1.5"/>'; }).join("\n") + '\n</g>\n</svg>\n';
+  var u2 = URL.createObjectURL(new Blob([svg], {type:"image/svg+xml"}));
+  kpUrls = [u1, u2]; $("kpJson").href = u1; $("kpSvg").href = u2;
+}
+function kpSetSource(blob){
+  if(kpSrc && kpSrc.url) URL.revokeObjectURL(kpSrc.url);
+  kpSrc = null; if(!blob) return Promise.resolve();
+  return loadImage(blob).then(function(o){ kpSrc = {blob:blob, img:o.img, url:o.url}; });
+}
+function kpRun(){
+  clearFail();
+  var key = $("key").value.trim(), file = $("file").files[0];
+  if(!key){ fail("Gemini APIキーを入力してください。"); $("key").focus(); return; }
+  if(!file && !source){ fail("絵を選ぶか、先にレイヤーに分けてください。"); $("file").focus(); return; }
+  if($("remember").checked) store.set("ls.key", key);
+  var st = $("kpStatus"), t0 = Date.now(), prep, tm;
+  usageLog = []; $("kpCost").hidden = true;
+  kpCtrl = new AbortController(); $("kpGo").disabled = true; $("kpCancel").hidden = false;
+  var tick = function(){ st.textContent = "点を打たせています… " + Math.round((Date.now()-t0)/1000) + "秒（この画面を開いたままにしてください）"; }; tick(); tm = setInterval(tick, 1000);
+  var getPrep = file ? prepare(file, "1K") : blobToB64(source.blob).then(function(b64){ return {b64:b64, blob:source.blob, ratio:source.ratio}; });
+  getPrep.then(function(p){ prep = p; return callImages(key, p, kpPrompt(), "1K", kpCtrl.signal, {levels:["MEDIUM", null]}); })
+  .then(function(imgs){
+    if(kpRawUrl) URL.revokeObjectURL(kpRawUrl); kpRawUrl = URL.createObjectURL(imgs[0]); $("kpRaw").src = kpRawUrl; $("kpRawBox").hidden = false;
+    return loadImage(imgs[0]).then(function(o){ var out = kpDecode(o.img); URL.revokeObjectURL(o.url); return out; });
+  }).then(function(out){
+    var nfound = Object.keys(out).length;
+    if(!nfound) throw new Error("返ってきた絵から点を読み取れませんでした。「Nano Bananaが返した点の絵を見る」で、灰色の背景に色の丸が打たれているか確かめてください。");
+    joints = out; kpSel = "";
+    return kpSetSource(prep.blob).then(function(){
+      kpDraw(); saveProject();
+      st.textContent = KP.length + "点のうち" + nfound + "点を読み取りました（" + Math.round((Date.now()-t0)/1000) + "秒）。" + (nfound < KP.length ? "「（なし）」の点は、絵の外にあるか、読み取れなかったものです。" : "");
+    });
+  }).catch(function(e){
+    st.textContent = "";
+    if(e && e.name === "AbortError"){ st.textContent = "中止しました。処理が始まっていた場合は課金されることがあります。"; return; }
+    fail(e && e.name === "TypeError" ? "Googleに接続できませんでした。電波の状態を確認して、もう一度試してください。" : ((e && e.message) || "うまくいきませんでした。もう一度試してください。"));
+  }).then(function(){ clearInterval(tm); showCost("kpCost"); $("kpGo").disabled = false; $("kpCancel").hidden = true; kpCtrl = null; });
+}
+(function(){
+  var cv2 = $("kpView"), drag = "";
+  function at(ev){ var r = cv2.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height, r]; }
+  cv2.addEventListener("pointerdown", function(ev){
+    if(!kpSrc) return; var p = at(ev), r = p[2]; joints = joints || {};
+    if(kpSel){ joints[kpSel] = [Math.min(1, Math.max(0, p[0])), Math.min(1, Math.max(0, p[1]))]; drag = kpSel; }
+    else { var best = "", bd = 26*26; KP.forEach(function(k){ var q = joints[k[0]]; if(!q) return; var dx = (q[0]-p[0])*r.width, dy = (q[1]-p[1])*r.height, dd = dx*dx + dy*dy; if(dd < bd){ bd = dd; best = k[0]; } }); drag = best; }
+    if(drag){ ev.preventDefault(); try{ cv2.setPointerCapture(ev.pointerId); }catch(e){} kpDraw(); }
+  });
+  cv2.addEventListener("pointermove", function(ev){ if(!drag) return; var p = at(ev); joints[drag] = [Math.min(1, Math.max(0, p[0])), Math.min(1, Math.max(0, p[1]))]; kpDraw(); });
+  function end(){ if(!drag) return; drag = ""; kpSel = ""; kpDraw(); saveProject(); }
+  cv2.addEventListener("pointerup", end); cv2.addEventListener("pointercancel", end);
+  $("kpGo").addEventListener("click", kpRun);
+  $("kpCancel").addEventListener("click", function(){ if(kpCtrl) kpCtrl.abort(); });
+  $("kpClear").addEventListener("click", function(){ joints = null; kpSel = ""; kpSetSource(null).then(function(){ kpDraw(); $("kpRawBox").hidden = true; $("kpStatus").textContent = ""; $("kpCost").hidden = true; saveProject(); }); });
+  window.__kp = {get:function(){ return joints; }, prompt:kpPrompt};
 })();
 var ctrl = null, timer = null, wasHidden = false, doneCalls = 0, allCalls = 0;
 function busy(on){
@@ -2127,7 +2301,7 @@ $("mkClosed").addEventListener("click", function(){
   }).then(function(){ btn.disabled = false; btn.textContent = "閉じ目をAIに描かせる（1枚ぶん）"; });
 });
 $("cancel").addEventListener("click", function(){ if(ctrl) ctrl.abort(); });
-$("clearAll").addEventListener("click", function(){ clearProject(); clearAll(); showSeg(null); $("status").textContent = ""; clearFail(); });
+$("clearAll").addEventListener("click", function(){ clearProject(); clearAll(); showSeg(null); joints = null; kpSel = ""; kpSetSource(null).then(kpDraw); $("status").textContent = ""; clearFail(); });
 $("addFile").addEventListener("change", function(){
   var files = Array.from($("addFile").files); $("addFile").value = "";
   if(!files.length) return;
@@ -2148,6 +2322,7 @@ loadPlan();
 loadProject().then(function(rec){
   if(!rec || !rec.layers || !rec.layers.length) return clearAll();
   bonesUser = rec.bones || null; depthFlip = !!rec.depthFlip; source = rec.source || null; if(rec.headScale) $("sHead").value = rec.headScale;
+  joints = rec.joints || null; if(joints && (rec.jointsSrc || source)) kpSetSource(rec.jointsSrc || source.blob).then(kpDraw).catch(function(){});
   return setDepth(rec.depth || null).then(function(){ return Promise.all(rec.layers.map(function(l){ return addLayer(l.blob, l.name, l.role, l.visible); })); })
     .then(function(list){ list.forEach(function(L, i){ L.auto = !!rec.layers[i].auto; L.coreBlob = rec.layers[i].core || null; L.completed = !!rec.layers[i].completed; }); setLayers(list, rec.crop); return ensurePatches(); }).catch(function(){ return clearAll(); });
 }).then(function(){ if(gl) requestAnimationFrame(frame); });
