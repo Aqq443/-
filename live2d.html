@@ -1974,7 +1974,7 @@ function runPrompt(){
 // 背景は中間の灰色。丸のふちが背景と混ざっても、ほかの点の色と同じにならないようにするため
 var KP_BG = [128,128,128];
 var KP = [
-  ["headTop",    "つむじ",                "Hair Whorl — the whorl point (Japanese: tsumuji) on the scalp from which the hair radiates, on the upper-back surface of the skull under the hair volume. If it is not visible from this angle, estimate where it sits on the skull. NOT the highest point of the hair silhouette, ahoge, hat, horns, animal ears or accessories.", [128,128,0]],
+  ["headTop",    "頭のてっぺん",          "Head Top — the top of the skull itself (crown of the cranium, underneath the hair): the highest point of the head along the head's own up-axis, so it follows the tilt of the head. NOT the top of the hair volume, ahoge, hat, horns, animal ears or accessories.", [128,128,0]],
   ["eyeR",       "右目",              "Right Eye — center of the character's right eye (center of the iris; if the eye is closed, the middle of the eyelid line).", [255,0,0]],
   ["eyeL",       "左目",              "Left Eye — center of the character's left eye (center of the iris; if the eye is closed, the middle of the eyelid line).", [0,255,0]],
   ["nose",       "鼻",               "Nose — tip of the nose.", [0,0,255]],
@@ -2034,7 +2034,7 @@ function kpDefaultPrompt(){
     + "- Non-human parts (tails, wings, horns, animal ears, extra arms) get no markers.\n\n"
     + "[Procedure — Work in This Order Before Drawing]\n"
     + "1. Read the pose: which way the character faces, how the head, chest and pelvis are tilted or twisted, and which body parts are foreshortened, cropped or hidden.\n"
-    + "2. Trace the body midline first: Hair Whorl → Chin → Neck Center → Waist → Pelvis Center. It follows the curve and lean of the actual spine, not a straight vertical line.\n"
+    + "2. Trace the body midline first: Head Top → Chin → Neck Center → Waist → Pelvis Center. It follows the curve and lean of the actual spine, not a straight vertical line.\n"
     + "3. Place the two shoulders and the two hips across that midline, perpendicular to the local direction of the torso and at anatomically plausible widths, inside the body.\n"
     + "4. Follow each arm outward from its shoulder along the visible limb to the elbow (the bend) and the wrist; follow each leg from its hip to the knee and the ankle.\n"
     + "5. Place the face landmarks, the two bust tops and the two under-bust points last, relative to the points already fixed.\n"
@@ -2044,7 +2044,7 @@ function kpDefaultPrompt(){
     + "[Final Verification]\n"
     + "- Confirm the illustration under the markers is unchanged and perfectly aligned with the reference (same framing, nothing shifted or redrawn).\n"
     + "- Confirm every marker is a colored core + white ring + thin black outline, and there are at most " + KP.length + " markers, every core color used at most once, no unlisted core color.\n"
-    + "- Confirm the torso midline dots appear in anatomical order along the body axis: Hair Whorl → Chin → Neck Center → Waist → Pelvis Center.\n"
+    + "- Confirm the torso midline dots appear in anatomical order along the body axis: Head Top → Chin → Neck Center → Waist → Pelvis Center.\n"
     + "- Confirm each Under Bust point lies below its own Bust Top (same side), and the two Under Bust points lie on one under-bust line across the ribcage, above the Waist.\n"
     + "- Confirm each arm reads Shoulder → Elbow → Wrist and each leg reads Hip → Knee → Ankle along the actual limb, with plausible bone lengths (left and right limbs of similar length unless foreshortened).\n"
     + "- Confirm every right-side landmark is on the character's own right side and every left-side landmark on the character's own left side.\n"
@@ -2213,9 +2213,9 @@ function kpRun(auto){
   cv2.addEventListener("pointermove", function(ev){ if(!drag) return; var p = at(ev); joints[drag] = [Math.min(1, Math.max(0, p[0])), Math.min(1, Math.max(0, p[1]))]; kpDraw(); });
   function end(){ if(!drag) return; drag = ""; kpSel = ""; kpDraw(); saveProject(); meshStale(); }
   cv2.addEventListener("pointerup", end); cv2.addEventListener("pointercancel", end);
-  $("kpPrompt").value = store.get("ls.kpPrompt4") || kpDefaultPrompt();
-  $("kpPrompt").addEventListener("change", function(){ var v = $("kpPrompt").value; store.set("ls.kpPrompt4", v.trim() && v.trim() !== kpDefaultPrompt() ? v : ""); });
-  $("kpPromptReset").addEventListener("click", function(){ $("kpPrompt").value = kpDefaultPrompt(); store.set("ls.kpPrompt4", ""); });
+  $("kpPrompt").value = store.get("ls.kpPrompt5") || kpDefaultPrompt();
+  $("kpPrompt").addEventListener("change", function(){ var v = $("kpPrompt").value; store.set("ls.kpPrompt5", v.trim() && v.trim() !== kpDefaultPrompt() ? v : ""); });
+  $("kpPromptReset").addEventListener("click", function(){ $("kpPrompt").value = kpDefaultPrompt(); store.set("ls.kpPrompt5", ""); });
   if(/^(MINIMAL|MEDIUM|HIGH)$/.test(store.get("ls.kpThink") || "")) $("kpThink").value = store.get("ls.kpThink");
   $("kpThink").addEventListener("change", function(){ store.set("ls.kpThink", $("kpThink").value); });
   $("kpGo").addEventListener("click", kpRun);
@@ -2388,7 +2388,7 @@ function norm3(list){                          // 大きい順に3本まで残�
 function buildMeshes(){
   if(!gl || !rig || !layers.length) return {error:"先に絵をレイヤーに分けてください。"};
   var A = rig.A, sk = buildSkel(A);
-  if(!sk) return {error:"骨を作るには、少なくとも「首の中心」と「つむじ（またはあご）」の点が必要です。先に「関節の点を打たせる」を実行するか、手で置いてください。"};
+  if(!sk) return {error:"骨を作るには、少なくとも「首の中心」と「頭のてっぺん（またはあご）」の点が必要です。先に「関節の点を打たせる」を実行するか、手で置いてください。"};
   var dense = +$("meshDense").value / 100, jp = []; Object.keys(joints || {}).forEach(function(k){ jp.push(joints[k][0], joints[k][1]); });
   var has = function(role){ return layers.some(function(L){ return L.role === role && L.visible; }); };
   var headSplit = layers.some(function(L){ var r = ROLE[L.role] || {}; return r.g === 2 && !r.hair && L.visible; });   // 顔が別レイヤーになっているか
