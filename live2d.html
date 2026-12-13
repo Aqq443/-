@@ -140,7 +140,7 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
       <div class="field">
         <label for="cprompt">Nano Bananaに送るプロンプト</label>
         <textarea id="cprompt" spellcheck="false" style="min-height:240px"></textarea>
-        <p class="hint">返ってきた絵を、返ってきた順に下から重ねます。書き換えた内容は、この端末のブラウザに保存されます。</p>
+        <p class="hint">返ってきた絵を、返ってきた順のまま重ねます（1枚目がいちばん奥）。並べ替えはしません。書き換えた内容は、この端末のブラウザに保存されます。</p>
         <div class="row"><button type="button" class="pill" id="cpReset">最初のプロンプトに戻す</button></div>
       </div>
       <div class="field">
@@ -964,7 +964,7 @@ function renderList(){
         : mini(L.completed ? "もう一度AIで補う（1枚ぶん）" : "隠れた所をAIで補う（1枚ぶん）", function(){ completeLayer(L, fx); });
       if(fx) row.append(fx);
     }
-    var nm = document.createElement("div"); nm.className = "name"; nm.textContent = L.name + (L.completed ? "（AIで補い済み）" : "");
+    var nm = document.createElement("div"); nm.className = "name"; nm.textContent = (i+1) + "枚目" + (i === 0 ? "（いちばん奥）" : i === layers.length-1 ? "（いちばん手前）" : "") + "：" + L.name + (L.completed ? "（AIで補い済み）" : "");
     ctl.append(sel, row, nm);
     li.append(pic, ctl); ul.append(li);
   });
@@ -1256,6 +1256,7 @@ function callImages(key, prep, prompt, sizeKey, signal, opts){
         if(d && d.data && !p.thought){ imgs.push(b64toBlob(d.data, d.mimeType || d.mime_type || "image/png")); texts.push(pending); pending = ""; }
         else if(p.text && !p.thought){ said.push(p.text); pending += p.text; }
       });
+      if(imgs.length && !texts[0].trim() && pending.trim()){ texts.shift(); texts.push(pending); }   // 説明が絵のあとに付く返し方なら、ひとつずらして合わせる
       imgs.texts = texts;
       usageLog.push({u:(body && body.usageMetadata) || null, n:imgs.length, size:sizeKey});
       if(!imgs.length){
@@ -1873,13 +1874,15 @@ function runPrompt(){
     var k = imgs.length;
     return Promise.all(imgs.map(function(blob, i){ var nm = promptName(imgs.texts[i], i); return addLayer(blob, nm, promptRole(nm, i, k), true); }));
   }).then(function(list){
+    var r0 = list[0].w / list[0].h, odd = list.filter(function(L){ return Math.abs(L.w / L.h / r0 - 1) > 0.02; });
+    if(odd.length) notes.push("返ってきたレイヤーの縦横比がそろっていません（" + list.map(function(L){ return L.w + "×" + L.h; }).join("、") + "）。位置がずれて見える場合は、これが原因です。");
     var solid = list.filter(function(L, i){ return i > 0 && opaqueAll(L.img); });
     if(solid.length) notes.push("透明になっていないレイヤーが" + solid.length + "枚あります（" + solid.map(function(L){ return L.name; }).join("、") + "）。重ねると下が隠れるので、「表示」を切り替えて確かめてください。");
     bonesUser = null; $("sHead").value = 100; source = {blob:prep.blob, ratio:prep.ratio};
     return setDepth(null).then(function(){ setLayers(list, prep.crop); showSeg(null); });
   }).then(function(){ return ensurePatches(); }).then(function(){
     busy(false); showCost();
-    $("status").textContent = "分けました（" + layers.length + "枚・" + Math.round((Date.now()-t0)/1000) + "秒）。役割は順番と名前からの推定なので、合っていなければ直してください。";
+    $("status").textContent = "分けました（" + layers.length + "枚・" + Math.round((Date.now()-t0)/1000) + "秒）。重ねる順番は、Nano Bananaが返した順のままです（並べ替えていません）。役割は動き方を決めるだけで、順番には影響しません。";
     if(notes.length) fail(notes.join("\n"));
     $("stage").scrollIntoView({block:"start", behavior:"smooth"});
   }).catch(function(e){
