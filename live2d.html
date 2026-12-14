@@ -145,6 +145,8 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
         <textarea id="cprompt2" spellcheck="false" style="min-height:200px"></textarea>
         <p class="hint">Nano Bananaが1回で返せるレイヤーは3〜6枚なので、2回に分けて頼みます（同時に送るので、待ち時間はほぼ1回ぶんです）。1回目は髪と素体です。素体は服の下のはだかの体で、頭（顔）・胴・腕・脚に分けます。つなぎ目と肌の色がそろうように、同じ1回で頼みます。2回目は背景と服です。服は中身のない服だけで、袖はシャツや上着とは別のレイヤー、靴下や靴はズボンやスカートと同じレイヤーです。重ねる順番は奥から、背景 → 後ろ髪 → 脚 → 胴 → ズボンやスカート → シャツや上着 → 頭 → 腕 → 袖 → 前髪。2回目を空にすると、1回目だけを送って、返ってきた順のまま重ねます。書き換えた内容は、この端末のブラウザに保存されます。</p>
         <div class="row"><button type="button" class="pill" id="cpReset">2つとも最初のプロンプトに戻す</button></div>
+        <label class="check"><input id="limbSplit" type="checkbox" checked>つながっていない腕・脚・袖は、左右を別のレイヤーに分ける</label>
+        <p class="hint">返ってきた「腕」「脚」「袖」のレイヤーの中で、絵がつながっていない所（左右の腕など）を、この端末の中で別々のレイヤーに切り分けます（追加の料金はかかりません）。網が左右でつながらなくなります。左右がくっついて1つのかたまりになっている絵は、分けられません。深度マップがあるときは、腕と袖が胴の手前か奥かを奥行きから判断して、奥なら胴の下に並べ直します。左右の脚どうしも、奥のほうを下にします。</p>
       </div>
       <div class="field">
         <label for="think">考える量</label>
@@ -963,7 +965,7 @@ function idb(){ return new Promise(function(res, rej){ try{
 function saveProject(){
   if(!layers.length) return;
   var rec = {crop:crop, bones:bonesUser, headScale:$("sHead").value, depth:depth ? depth.blob : null, depthFlip:depthFlip, source:source, joints:joints, jointsSrc:(joints && kpSrc) ? kpSrc.blob : null,
-    layers:layers.map(function(L){ return {name:L.name, role:L.role, visible:L.visible, blob:L.blob, auto:!!L.auto, core:L.coreBlob || null, completed:!!L.completed}; })};
+    layers:layers.map(function(L){ return {name:L.name, role:L.role, visible:L.visible, blob:L.blob, auto:!!L.auto, core:L.coreBlob || null, completed:!!L.completed, kind:L.kind || null, part:L.part == null ? null : L.part}; })};
   idb().then(function(db){ db.transaction("kv", "readwrite").objectStore("kv").put(rec, "last"); }).catch(function(){});
 }
 function loadProject(){
@@ -1932,6 +1934,77 @@ function partKind(name, i, k, which){
 var PART_ROLE = {bg:"bg", backhair:"backhair", fronthair:"fronthair", body:"body", head:"face", legs:"lower", bottom:"lower", top:"jacket", arms:"armnear", sleeves:"armnear"};
 var PART_JA = {bg:"背景", backhair:"後ろ髪", fronthair:"前髪", body:"胴", head:"頭（顔）", legs:"脚", bottom:"ズボン・スカート", top:"シャツ・上着", arms:"腕", sleeves:"袖"};
 var PART_RANK = {bg:0, backhair:1, legs:2, body:3, bottom:4, top:5, head:6, arms:7, sleeves:8, fronthair:9};      // 奥から手前へ。2回ぶんを1つにまとめるときの目安
+// 1枚のレイヤーを、絵がつながっているかたまりごとに分ける（大きいかたまりが2つ以上あるときだけ）。小さいかけらは、近いほうのかたまりに付ける
+function islandsOf(L){
+  var W = L.w, H = L.h, c = document.createElement("canvas"); c.width = W; c.height = H;
+  var g = c.getContext("2d", {willReadFrequently:true}); g.drawImage(L.img, 0, 0, W, H);
+  var id = g.getImageData(0, 0, W, H), d = id.data, n = W*H, lab = new Int32Array(n).fill(-1), comps = [], st = new Int32Array(n), i, p, sp;
+  for(i=0;i<n;i++){ if(lab[i] >= 0 || d[i*4+3] < 16) continue;
+    var ci = comps.length, area = 0, sx = 0, sy = 0; sp = 0; st[sp++] = i; lab[i] = ci;
+    while(sp){ p = st[--sp]; var x = p % W, y = (p - x) / W; area++; sx += x; sy += y;
+      for(var dy=-1;dy<=1;dy++){ var yy = y + dy; if(yy < 0 || yy >= H) continue; for(var dx=-1;dx<=1;dx++){ var xx = x + dx; if(xx < 0 || xx >= W) continue; var q = yy*W + xx; if(lab[q] < 0 && d[q*4+3] >= 16){ lab[q] = ci; st[sp++] = q; } } } }
+    comps.push({area:area, cx:sx/area, cy:sy/area}); }
+  var total = comps.reduce(function(a, b){ return a + b.area; }, 0); if(!total) return Promise.resolve(null);
+  var big = comps.map(function(o, k){ o.k = k; return o; }).filter(function(o){ return o.area >= total * 0.12; }).sort(function(a, b){ return b.area - a.area; }).slice(0, 2);
+  if(big.length < 2) return Promise.resolve(null);
+  var owner = comps.map(function(o){ var best = 0, bd = 1e18; big.forEach(function(b2, bi){ var dd = (o.cx-b2.cx)*(o.cx-b2.cx) + (o.cy-b2.cy)*(o.cy-b2.cy); if(o.k === b2.k) dd = -1; if(dd < bd){ bd = dd; best = bi; } }); return best; });
+  big.sort(function(a, b){ return a.cx - b.cx; });                                  // 画面の左にあるほうを先に
+  return Promise.all(big.map(function(b2){
+    var c2 = document.createElement("canvas"); c2.width = W; c2.height = H; var g2 = c2.getContext("2d"), o2 = g2.createImageData(W, H), e = o2.data, bi = big.indexOf(b2), kk = [];
+    comps.forEach(function(o, k){ if(big[owner[k]] === b2 || o.k === b2.k) kk[k] = 1; });
+    big.forEach(function(b3){ if(b3 !== b2) kk[b3.k] = 0; });
+    for(var q=0;q<n;q++){ var l = lab[q]; if(l >= 0 && kk[l]){ e[q*4] = d[q*4]; e[q*4+1] = d[q*4+1]; e[q*4+2] = d[q*4+2]; e[q*4+3] = d[q*4+3]; } }
+    g2.putImageData(o2, 0, 0);
+    return new Promise(function(res){ c2.toBlob(function(bl){ res({blob:bl, cx:b2.cx / W}); }, "image/png"); });
+  }));
+}
+// つながっていない腕・脚・袖を左右に分けて、深度マップがあれば奥行きの順に並べ直す
+function splitLimbs(list, dblob, notes){
+  var targets = list.filter(function(L){ return L.kind === "arms" || L.kind === "legs" || L.kind === "sleeves"; });
+  if(!targets.length) return Promise.resolve(list);
+  var JA = {arms:"腕", legs:"脚", sleeves:"袖"}, did = [];
+  return Promise.all(targets.map(function(L){ return islandsOf(L).then(function(parts){
+    if(!parts) return null;
+    return Promise.all(parts.map(function(pt, k){ var side = pt.cx < 0.5 ? "画面の左" : "画面の右"; if((parts[0].cx < 0.5) === (parts[1].cx < 0.5)) side = k ? "画面の右寄り" : "画面の左寄り";
+      return addLayer(pt.blob, JA[L.kind] + "（" + side + "）", L.role, true).then(function(N){ N.kind = L.kind; N.part = k; N.cx = pt.cx; return N; }); })).then(function(news){ did.push(JA[L.kind]); return {old:L, news:news}; });
+  }); })).then(function(res){
+    var out = []; list.forEach(function(L){ var r = res.filter(function(o){ return o && o.old === L; })[0]; if(r){ freeLayer(L); r.news.forEach(function(N){ out.push(N); }); } else out.push(L); });
+    if(!did.length) return out;
+    notes.push(did.join("・") + "のレイヤーを、つながっていない所で左右に分けました（追加の料金はかかっていません）。");
+    if(!dblob) return out;
+    return loadImage(dblob).then(function(o){ var moved = limbOrder(out, o.img); URL.revokeObjectURL(o.url); if(moved.length) notes.push("深度マップの奥行きから、" + moved.join("、") + "。"); return out; }, function(){ return out; });
+  });
+}
+// 腕と袖：胴の手前か奥かを、深度マップから決める。奥なら、胴のレイヤーのすぐ下へ移す。左右の脚は、奥のほうを下にする
+function limbOrder(list, dimg){
+  var A = list[0].w / list[0].h, W = A >= 1 ? 256 : Math.max(8, Math.round(256 * A)), H = A >= 1 ? Math.max(8, Math.round(256 / A)) : 256, N = W*H, i;
+  var dd = sdPixels(dimg, W, H).data, lum = new Float32Array(N); for(i=0;i<N;i++){ var v = (dd[i*4]*0.299 + dd[i*4+1]*0.587 + dd[i*4+2]*0.114) / 255; lum[i] = depthFlip ? 1 - v : v; }
+  var masks = new Map(); list.forEach(function(L){ var a = sdPixels(L.img, W, H).data, m = new Uint8Array(N); for(var q=0;q<N;q++) if(a[q*4+3] >= 128) m[q] = 1; masks.set(L, m); });
+  function med(arr){ if(arr.length < 12) return null; arr.sort(function(a, b){ return a - b; }); return arr[arr.length >> 1]; }
+  var solidL = list.filter(function(L){ return L.kind !== "bg" && L.kind !== "backhair"; }), moved = [];
+  function exclusive(unit){ var out = [], um = unit.map(function(L){ return masks.get(L); }), others = solidL.filter(function(L){ return unit.indexOf(L) < 0; }).map(function(L){ return masks.get(L); });
+    for(var q=0;q<N;q++){ var on = false, k; for(k=0;k<um.length;k++) if(um[k][q]){ on = true; break; } if(!on) continue; var hit = false; for(k=0;k<others.length;k++) if(others[k][q]){ hit = true; break; } if(!hit) out.push(lum[q]); } return med(out); }
+  // 腕と、その腕に重なっている袖を、ひと組として扱う
+  var arms = list.filter(function(L){ return L.kind === "arms" && L.part != null; }), sleeves = list.filter(function(L){ return L.kind === "sleeves"; }), units = arms.map(function(a){ return [a]; });
+  sleeves.forEach(function(sl){ var sm = masks.get(sl), best = -1, bo = 0; units.forEach(function(u, k){ var am = masks.get(u[0]), ov = 0; for(var q=0;q<N;q++) if(sm[q] && am[q]) ov++; if(ov > bo){ bo = ov; best = k; } }); if(best >= 0 && sl.part != null) units[best].push(sl); });
+  var torso = list.filter(function(L){ return L.kind === "body" || L.kind === "top"; }), bodyL = list.filter(function(L){ return L.kind === "body"; })[0];
+  if(torso.length && bodyL) units.forEach(function(u){
+    var tm = torso.map(function(L){ return masks.get(L); }), um = u.map(function(L){ return masks.get(L); }), ov = [], x0 = W, x1 = 0, y0 = H, y1 = 0, ua = 0, q, k;
+    for(q=0;q<N;q++){ var inU = false, inT = false; for(k=0;k<um.length;k++) if(um[k][q]) inU = true; if(!inU) continue; ua++; for(k=0;k<tm.length;k++) if(tm[k][q]) inT = true;
+      if(inT){ ov.push(lum[q]); var x = q % W, y = (q - x) / W; if(x < x0) x0 = x; if(x > x1) x1 = x; if(y < y0) y0 = y; if(y > y1) y1 = y; } }
+    if(ov.length < Math.max(12, ua * 0.015)) return;                                  // 胴とほとんど重なっていない腕は、そのまま
+    var zu = exclusive(u), dov = med(ov), pad = Math.max(4, Math.round(Math.max(x1 - x0, y1 - y0) * 0.25)), tv = [], allU = arms.concat(sleeves).map(function(L){ return masks.get(L); });
+    for(var yy=Math.max(0, y0-pad); yy<=Math.min(H-1, y1+pad); yy++) for(var xx=Math.max(0, x0-pad); xx<=Math.min(W-1, x1+pad); xx++){ q = yy*W + xx; var t = false, bl = false; for(k=0;k<tm.length;k++) if(tm[k][q]) t = true; if(!t) continue; for(k=0;k<allU.length;k++) if(allU[k][q]) bl = true; if(!bl) tv.push(lum[q]); }
+    var zt = med(tv); if(zu == null || zt == null || dov == null) return;
+    if(zu < zt && Math.abs(dov - zt) < Math.abs(dov - zu)){                          // 腕が胴より奥にあり、重なっている所で見えているのは胴のほう
+      u.forEach(function(L){ list.splice(list.indexOf(L), 1); }); var at = list.indexOf(bodyL); u.forEach(function(L, k2){ list.splice(at + k2, 0, L); });
+      moved.push(u[0].name + (u.length > 1 ? "と袖" : "") + "を胴の奥へ移しました"); }
+  });
+  var legs = list.filter(function(L){ return L.kind === "legs" && L.part != null; });
+  if(legs.length === 2){ var z0 = exclusive([legs[0]]), z1 = exclusive([legs[1]]), i0 = list.indexOf(legs[0]), i1 = list.indexOf(legs[1]);
+    if(z0 != null && z1 != null && Math.abs(z0 - z1) > 0.02 && ((z0 > z1) === (i0 < i1))){ list[i0] = legs[1]; list[i1] = legs[0]; moved.push("左右の脚を、奥のほうが下になるように入れ替えました"); } }
+  return moved;
+}
 function opaqueAll(img){                       // 透明な所がまったく無い絵か（重ねると下が全部隠れてしまう）
   var c = document.createElement("canvas"); c.width = 64; c.height = 64; var g = c.getContext("2d", {willReadFrequently:true}); g.drawImage(img, 0, 0, 64, 64);
   var d = g.getImageData(0, 0, 64, 64).data; for(var i=3;i<d.length;i+=4) if(d[i] < 250) return false; return true;
@@ -1980,7 +2053,10 @@ function runPrompt(){
     var solid = list.filter(function(L, i){ return i > 0 && opaqueAll(L.img); });
     if(solid.length) notes.push("透明になっていないレイヤーが" + solid.length + "枚あります（" + solid.map(function(L){ return L.name; }).join("、") + "）。重ねると下が隠れるので、「表示」を切り替えて確かめてください。");
     bonesUser = null; $("sHead").value = 100; source = {blob:prep.blob, ratio:prep.ratio};
-    return setDepth(dblob).then(function(){ setLayers(list, prep.crop); showSeg(null); });
+    var lim = (two && $("limbSplit").checked) ? splitLimbs(list, dblob, notes).catch(function(){ return list; }) : Promise.resolve(list);
+    return lim.then(function(nl){ list = nl;
+      if(two) order = "重ねる順番は奥から、" + list.map(function(L){ return L.name.split(/[：:&]/)[0].trim().slice(0, 14); }).join(" → ") + " です（1回目・2回目とも、返ってきた順をもとに、奥行きの順に1つにまとめています）。";
+      return setDepth(dblob); }).then(function(){ setLayers(list, prep.crop); showSeg(null); });
   }).then(function(){ return ensurePatches(); }).then(function(){
     busy(false); showCost();
     $("status").textContent = "分けました（" + layers.length + "枚・" + Math.round((Date.now()-t0)/1000) + "秒）。" + (order || "重ねる順番は、Nano Bananaが返した順のままです（並べ替えていません）。") + "役割は動き方を決めるだけで、順番には影響しません。";
@@ -2014,6 +2090,8 @@ function runPrompt(){
   $("split").addEventListener("change", function(){ store.set("ls.split", $("split").value); show(); });
   $("think").addEventListener("change", function(){ store.set("ls.think", $("think").value); });
   $("cprompt").addEventListener("change", function(){ var v = $("cprompt").value; store.set("ls.cpr1c", v.trim() && v.trim() !== DEFAULT_CPROMPT ? v : ""); });
+  if(store.get("ls.limbSplit") === "0") $("limbSplit").checked = false;
+  $("limbSplit").addEventListener("change", function(){ store.set("ls.limbSplit", $("limbSplit").checked ? "1" : "0"); });
   $("cpReset").addEventListener("click", function(){ $("cprompt").value = DEFAULT_CPROMPT; store.set("ls.cpr1c", ""); $("cprompt2").value = DEFAULT_CPROMPT2; store.set("ls.cpr2c", ""); showPrice(); });
   showPrice();
   window.__splitShow = show;
@@ -2593,6 +2671,11 @@ function buildMeshes(){
       else if(other && other.role !== L.role && armSide.get(other) === side) side = side === "R" ? "L" : "R";    // 手前の腕・奥の腕の2枚なら、左右に振り分ける
       armSide.set(L, side);
     }
+    // 脚のレイヤーが片脚だけなら、その脚の骨だけに付ける（反対の脚の動きに引っ張られないように）
+    var legSide = "";
+    if(L.role === "lower" && sk.idx.legR1 != null && sk.idx.legL1 != null && !clothKind(L)){ var qR = 0, qL = 0;
+      for(i=0;i<n;i++){ var pq = [pos[i*2], pos[i*2+1]], c1 = chainWeights(pq, sk, ["legR1","legR2"]), c2 = chainWeights(pq, sk, ["legL1","legL2"]); if(c1 && c2){ if(c1.d <= c2.d) qR++; else qL++; } }
+      if(Math.min(qR, qL) <= n * (L.part != null ? 0.45 : 0.2)) legSide = qR >= qL ? "R" : "L"; }      // 左右に切り分けたレイヤーは片脚と分かっているので、多いほうに決める（網はふちが少し外へ広がるので、反対の脚に近い頂点も混ざる）
     var far = 1.6;
     if(r.hair) for(i=0;i<n;i++){ var dh = Math.hypot(pos[i*2]-sk.hc[0], pos[i*2+1]-sk.hc[1]) / sk.Rh; if(dh > far) far = dh; }
     for(i=0;i<n;i++){
@@ -2608,7 +2691,7 @@ function buildMeshes(){
         if(L.role !== "lower" || !sk.idx.legR1 && !sk.idx.legL1) add(["spine1","spine2","chest"], "root", [-0.6, 0.15], sk.sw * 0.5);
         if(!headSplit) add(["head"], "chest", [-0.15, 0.3], sk.Rh * 1.1);
         if(!armLayers.length || L.role === "jacket"){ add(["armR1","armR2"], "chest", [-0.25, 0.2], sk.sw * 0.2); add(["armL1","armL2"], "chest", [-0.25, 0.2], sk.sw * 0.2); }
-        if(L.role === "lower" || !lowerSplit){ add(["legR1","legR2"], "root", [-0.15, 0.45], sk.sw * 0.3); add(["legL1","legL2"], "root", [-0.15, 0.45], sk.sw * 0.3); }
+        if(L.role === "lower" || !lowerSplit){ if(legSide !== "L") add(["legR1","legR2"], "root", [-0.15, 0.45], sk.sw * 0.3); if(legSide !== "R") add(["legL1","legL2"], "root", [-0.15, 0.45], sk.sw * 0.3); }
         if(!cands.length) ws = [[0, 1]];
         else { cands.sort(function(a, b){ return b.s - a.s; }); var top = cands.slice(0, 2), tsum = top[0].s + (top[1] ? top[1].s : 0) || 1; ws = [];
           top.forEach(function(c){ var f = (tsum > 1e-9 ? c.s / tsum : (c === top[0] ? 1 : 0)); c.w.forEach(function(o){ ws.push([o[0], o[1] * f]); }); }); if(tsum <= 1e-9) ws = top[0].w; }
@@ -2634,7 +2717,7 @@ function buildMeshes(){
     if(hang && NC){ cm = new Float32Array(n * NC); var want = ck === "sleeves" ? "arm" : "leg", anyC = false;
       for(i=0;i<n;i++){ if(hang[i] <= 0) continue; for(k=0;k<NC;k++){ var cp = sk.caps[k]; if(cp.kind !== want) continue; var bb0 = sk.bones[cp.bi], sgi = segInfo([pos[i*2], pos[i*2+1]], bb0.a, bb0.b), tq = Math.max(0, Math.min(1, sgi[1])), lim = Math.min(sgi[0], cp.ra + (cp.rb - cp.ra) * tq) * 0.85; if(lim > 1e-4){ cm[i*NC+k] = lim; anyC = true; } } }
       if(!anyC) cm = null; }
-    var m = {L:L, n:n, pos:pos, cur:new Float32Array(n*2), uv:new Float32Array(shape.u), tri:new Uint16Array(shape.tri), edge:new Uint16Array(ed), bi:bi, bw:bw, hw:hw, bu:bu, sf:sf, miss:shape.miss, cloth:ck, hang:hang, cb:cb, cx:hang ? new Float32Array(n*2) : null, cv:hang ? new Float32Array(n*2) : null, cInit:false, z:null, hd:hd, cm:cm, color:MESH_COLORS[ci++ % MESH_COLORS.length], side:side,
+    var m = {L:L, n:n, pos:pos, cur:new Float32Array(n*2), uv:new Float32Array(shape.u), tri:new Uint16Array(shape.tri), edge:new Uint16Array(ed), bi:bi, bw:bw, hw:hw, bu:bu, sf:sf, miss:shape.miss, cloth:ck, hang:hang, cb:cb, cx:hang ? new Float32Array(n*2) : null, cv:hang ? new Float32Array(n*2) : null, cInit:false, z:null, hd:hd, cm:cm, color:MESH_COLORS[ci++ % MESH_COLORS.length], side:side, legSide:legSide,
       vb:gl.createBuffer(), tb:gl.createBuffer(), ib:gl.createBuffer(), eb:gl.createBuffer()};
     gl.bindBuffer(gl.ARRAY_BUFFER, m.vb); gl.bufferData(gl.ARRAY_BUFFER, m.cur, gl.DYNAMIC_DRAW);
     gl.bindBuffer(gl.ARRAY_BUFFER, m.tb); gl.bufferData(gl.ARRAY_BUFFER, m.uv, gl.STATIC_DRAW);
@@ -2910,7 +2993,7 @@ function meshReport(res){
   var ul = $("meshList"); ul.textContent = ""; meshSolo = null;
   meshes.forEach(function(m){ var r = ROLE[m.L.role] || ROLE["static"]; if(r.g === 0 || !m.L.visible) return;
     var li = document.createElement("li"), chip = document.createElement("span"); chip.style.cssText = "display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:rgb(" + m.color.map(function(v){ return Math.round(v*255); }).join(",") + ")";
-    li.append(chip, m.L.name.split(/[（(：:]/)[0].slice(0, 14) + (m.side ? (m.side === "B" ? "（両腕）" : m.side === "R" ? "（右腕）" : "（左腕）") : "") + (m.hang ? "・服" : "") + "：頂点" + m.n + "・三角" + (m.tri.length/3) + (m.miss > 0.012 ? "・覆い残し" + (m.miss*100).toFixed(1) + "%" : "")); li.style.cursor = "pointer"; li.setAttribute("role", "button"); li.tabIndex = 0;
+    li.append(chip, m.L.name.split(/[（(：:]/)[0].slice(0, 14) + (m.side ? (m.side === "B" ? "（両腕）" : m.side === "R" ? "（右腕）" : "（左腕）") : m.legSide ? (m.legSide === "R" ? "（右脚）" : "（左脚）") : "") + (m.hang ? "・服" : "") + "：頂点" + m.n + "・三角" + (m.tri.length/3) + (m.miss > 0.012 ? "・覆い残し" + (m.miss*100).toFixed(1) + "%" : "")); li.style.cursor = "pointer"; li.setAttribute("role", "button"); li.tabIndex = 0;
     var pick = function(){ meshSolo = meshSolo === m ? null : m; Array.prototype.forEach.call(ul.children, function(c){ c.style.fontWeight = ""; c.style.opacity = meshSolo ? "0.5" : ""; }); if(meshSolo){ li.style.fontWeight = "700"; li.style.opacity = ""; } };
     li.addEventListener("click", pick); li.addEventListener("keydown", function(ev){ if(ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); pick(); } });
     ul.append(li); });
@@ -3233,7 +3316,7 @@ loadProject().then(function(rec){
   bonesUser = rec.bones || null; depthFlip = !!rec.depthFlip; source = rec.source || null; if(rec.headScale) $("sHead").value = rec.headScale;
   joints = rec.joints || null; if(joints && (rec.jointsSrc || source)) kpSetSource(rec.jointsSrc || source.blob).then(kpDraw).catch(function(){});
   return setDepth(rec.depth || null).then(function(){ return Promise.all(rec.layers.map(function(l){ return addLayer(l.blob, l.name, l.role, l.visible); })); })
-    .then(function(list){ list.forEach(function(L, i){ L.auto = !!rec.layers[i].auto; L.coreBlob = rec.layers[i].core || null; L.completed = !!rec.layers[i].completed; }); setLayers(list, rec.crop); return ensurePatches(); }).catch(function(){ return clearAll(); });
+    .then(function(list){ list.forEach(function(L, i){ L.auto = !!rec.layers[i].auto; L.coreBlob = rec.layers[i].core || null; L.completed = !!rec.layers[i].completed; if(rec.layers[i].kind) L.kind = rec.layers[i].kind; if(rec.layers[i].part != null) L.part = rec.layers[i].part; }); setLayers(list, rec.crop); return ensurePatches(); }).catch(function(){ return clearAll(); });
 }).then(function(){ if(gl) requestAnimationFrame(frame); if(gl && layers.length && joints && store.get("ls.mesh") === "1"){ try{ meshBuildNow(); }catch(e){} } });
 window.__studio = {state:function(){ return {rig:rig, n:layers.length, sample:!layers.length, crop:crop, depth:!!depth, roles:layers.map(function(L){ return L.role; }), zreal:layers.map(function(L){ return !!L.zreal; })}; }, motion:M};
 })();
