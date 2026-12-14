@@ -178,7 +178,11 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
       </div>
     </div>
     <label class="check"><input id="wantDepth" type="checkbox" checked>奥行き（深度マップ）も作る（1枚ぶん追加。メッシュに奥行きが付いて、顔や体の向きを変えられます）</label>
-    <label class="check"><input id="wantClean" type="checkbox" checked>一段目：人物より手前にある物（手に持った物・エフェクト・文字など）を GPT に消してもらい、人物と背景だけの絵にしてから分ける（1枚ぶん追加）</label>
+    <label class="check"><input id="wantClean" type="checkbox" checked>一段目：影、人物より手前にある物（エフェクト・文字など）、小道具（手に持った物）を消してもらい、人物と背景だけの絵にしてから分ける（1枚ぶん追加）</label>
+    <div id="cleanSet" style="display:flex;flex-direction:column;gap:10px">
+      <div class="field"><label for="aiClean">一段目を頼むAI</label><select id="aiClean"><option value="nano" selected>Nano Banana 3</option><option value="gpt">GPT（OpenAI の画像モデル）</option></select></div>
+      <div class="field"><label for="cleanPrompt">一段目に送るプロンプト（影・手前の物・小道具を消す）</label><textarea id="cleanPrompt" spellcheck="false" style="min-height:140px"></textarea></div>
+    </div>
     <label class="check"><input id="wantBody" type="checkbox" checked>服の下の体を描かせる（1枚ぶん追加。服の範囲だけをマスクにして、Nano Bananaに体を描き足させます。マスクの外は元の絵のままです）</label>
     <p class="hint">色分けと関節の点の読み取り（解析）は、いつも Nano Banana 3 です。服の下の体を描くAIは、場所ごとに選べます。同じAIを選んだ場所は、まとめて1回で頼みます（ぜんぶ同じなら1回）。</p>
     <div class="grid">
@@ -193,7 +197,6 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
         <div class="field"><label for="gptModel">モデル</label><input id="gptModel" type="text" spellcheck="false" value="gpt-image-2"></div>
         <div class="field"><label for="gptQuality">画質（低いほど安い）</label><select id="gptQuality"><option value="low" selected>low（いちばん安い）</option><option value="medium">medium</option><option value="high">high</option></select></div>
       </div>
-      <div class="field"><label for="cleanPrompt">GPT に送るプロンプト（一段目：人物と背景だけにする）</label><textarea id="cleanPrompt" spellcheck="false" style="min-height:140px"></textarea></div>
       <div class="field"><label for="gptPrompt">GPT に送るプロンプト（服の下の体）</label><textarea id="gptPrompt" spellcheck="false" style="min-height:160px"></textarea></div>
       <p class="hint">キーは、このページのコードには入っていません。入力欄に入れたものを、このブラウザから送り先へ直接送ります。上の「この端末のブラウザにキーを保存する」を入れているときだけ、この端末に保存します。</p>
     </div>
@@ -347,7 +350,7 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
     </details>
     <details id="cleanBox" hidden>
       <summary>一段目：人物と背景だけにした絵を見る</summary>
-      <p class="hint">GPT が、手に持った物やエフェクトを消して返した絵です。このあとの色分け・関節の点・深度・切り抜きは、すべてこの絵をもとにします。GPT は絵ぜんたいを描き直すので、元の絵と細かい所が変わることがあります。変わりすぎるときは、上の「一段目」のチェックを外してください。</p>
+      <p class="hint">一段目のAIが、影・手前の物・小道具を消して返した絵です。このあとの色分け・関節の点・深度・切り抜きは、すべてこの絵をもとにします。AIは絵ぜんたいを描き直すので、元の絵と細かい所が変わることがあります。変わりすぎるときは、上の「一段目」のチェックを外してください。</p>
       <img id="cleanImg" alt="人物と背景だけにした絵" style="display:block;max-width:100%;border-radius:10px;border:1px solid var(--line)">
     </details>
     <details id="fillBox" hidden>
@@ -1148,9 +1151,11 @@ function showPrice(){
   }
   if(isSeg()){
     var sb = segProblem(segParts()); if(sb){ el.textContent = sb; return; }
-    var cnt = 1 + ($("wantDepth").checked ? 1 : 0) + ($("wantClosed").checked ? 1 : 0), sp = PRICE[$("size").value] * (1 + ($("wantClosed").checked ? 1 : 0)) + ($("wantDepth").checked ? PRICE["1K"] : 0);
+    var ncl = ($("wantClean").checked && $("aiClean").value !== "gpt") ? 1 : 0, nbd = ($("wantBody").checked && ["aiTop", "aiSleeves", "aiBottom"].some(function(id){ return $(id).value === "nano"; })) ? 1 : 0, nother = ($("wantClean").checked && !ncl) || ($("wantBody").checked && ["aiTop", "aiSleeves", "aiBottom"].some(function(id){ return $(id).value === "gpt" || $(id).value === "novelai"; }));
+    // Nano Banana に頼む枚数：色分け1＋関節の点1（1K）＋深度（1K）＋目を閉じた絵＋一段目＋服の下の体
+    var cnt = 2 + ($("wantDepth").checked ? 1 : 0) + ($("wantClosed").checked ? 1 : 0) + ncl + nbd, sp = PRICE[$("size").value] * (1 + ($("wantClosed").checked ? 1 : 0) + ncl + nbd) + PRICE["1K"] * (1 + ($("wantDepth").checked ? 1 : 0));
     el.append("1回の目安 "); b = document.createElement("b"); b.textContent = "約" + Math.round(sp * 150) + "円"; el.append(b);
-    el.append("（" + cnt + "枚ぶん・$" + sp.toFixed(3) + "）＋考える分。1ドル150円で換算。");
+    el.append("（Nano Banana " + cnt + "枚ぶん・$" + sp.toFixed(3) + "）＋考える分。1ドル150円で換算。" + (nother ? "GPT や NovelAI に頼む分は、ここには入っていません。" : ""));
     return;
   }
   var groups = planGroups(), bad = planProblem(groups);
@@ -1524,17 +1529,28 @@ var GPT_PROMPT = "Edit ONLY the masked area of this illustration (the transparen
   + "The body wears simple, intact, opaque base underwear, drawn in the same style. Legs that wear tights or socks outside the mask keep wearing them inside the mask.\n"
   + "Wherever the masked area contains NO body (for example the space between the legs under a skirt, or the loose part of a garment that stands away from the body), fill it with flat pure green #00FF00: one solid color with a hard edge, no shading.\n"
   + "Do not change the pose. Do not paint new clothing, hair, background, text or objects in the masked area: only body (with underwear) or flat green.";
-var CLEAN_PROMPT = "Edit this illustration so that only the main character and the background remain.\n\n"
-  + "- Remove everything that is in front of the character, or that is neither the character nor the background: objects held in the hands (weapons, bags, food, phones, flowers, instruments and so on), floating objects, visual effects (sparkles, glows, magic, motion lines, particles, petals, smoke), speech bubbles, text, logos, frames and signatures.\n"
-  + "- Where such a thing covered the character, repaint the character underneath it: the clothing and body simply continue, and a hand that was holding something is redrawn empty, in a natural relaxed shape that fits the arm.\n"
+var CLEAN_PROMPT = "This illustration is going to be split into parts (hair, face, body, arms, legs, clothing) and animated as a puppet. To prepare it for that, remove the shadows, the things in the foreground and the props, so that only the character and the background remain.\n\n"
+  + "- Props: remove objects held in the hands or carried (weapons, bags, food, phones, flowers, instruments and so on).\n"
+  + "- Foreground: remove everything that is in front of the character or floating around it: visual effects (sparkles, glows, magic, motion lines, particles, petals, smoke), speech bubbles, text, logos, frames and signatures.\n"
+  + "- Shadows: remove cast shadows: the character's shadow on the ground, floor or wall, and any shadow thrown by the things you removed. Keep the character's own painted shading (the shading that is part of how the skin, hair and clothing are colored).\n"
+  + "- Where a removed thing covered the character, repaint the character underneath it: the clothing and body simply continue, and a hand that was holding something is redrawn empty, in a natural relaxed shape that fits the arm.\n"
   + "- Where it covered the background, continue the background.\n"
-  + "- Keep everything else exactly as it is: the same character, face, expression, hair, pose, proportions, clothing, colors, line work, shading and illustration style, and the same framing and canvas. Do not redraw, restyle, move, crop or resize the character or the background.";
+  + "- Keep everything else exactly as it is: the same character, face, expression, hair, pose, proportions, clothing, colors, line work and illustration style, and the same framing and canvas. Do not redraw, restyle, move, crop or resize the character or the background.";
 var cleanLast = null, cleanUrl = "";
 function showClean(blob){ if(cleanUrl) URL.revokeObjectURL(cleanUrl); cleanLast = blob || null; cleanUrl = blob ? URL.createObjectURL(blob) : ""; $("cleanBox").hidden = !blob; if(blob){ $("cleanImg").src = cleanUrl; $("cleanBox").open = true; } else { $("cleanImg").removeAttribute("src"); $("cleanBox").open = false; } }
-// 一段目：GPT に、人物と背景だけの絵にしてもらう（マスクなしの編集）。うまくいったら、その絵を「元の絵」として、このあとの全部に使う
-function cleanStage(p, notes){
+// 一段目：影・手前の物・小道具を消して、人物と背景だけの絵にしてもらう（マスクなしの編集）。うまくいったら、その絵を「元の絵」として、このあとの全部に使う
+function cleanStage(p, notes, gkey, sizeKey){
   showClean(null);
   if(!$("wantClean").checked) return Promise.resolve(p);
+  if($("aiClean").value !== "gpt"){                       // Nano Banana：絵と文だけを送り、返ってきた1枚を、送った絵と同じ大きさにそろえて使う
+    var sw, sh2;
+    return loadImage(p.blob).then(function(o){ sw = o.img.naturalWidth; sh2 = o.img.naturalHeight; URL.revokeObjectURL(o.url);
+      return callImages(gkey, p, $("cleanPrompt").value.trim() || CLEAN_PROMPT, sizeKey, ctrl.signal, {think:"LOW"}); })
+    .then(function(imgs){ return loadImage(imgs[0]); }).then(function(o){
+      var c = document.createElement("canvas"); c.width = sw; c.height = sh2; var g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, sw, sh2); g.drawImage(o.img, 0, 0, sw, sh2); URL.revokeObjectURL(o.url);
+      return canvasToBlob(c, "image/jpeg", 0.95); }).then(function(jb){ return blobToB64(jb).then(function(b64){ doneCalls++; var nb = b64toBlob(b64, "image/jpeg"); showClean(nb); return {b64:b64, blob:nb, ratio:p.ratio, crop:p.crop}; }); })
+    .then(null, function(err){ doneCalls++; if(err && err.name === "AbortError") throw err; notes.push("一段目（影・手前の物・小道具を消す）はできませんでした：" + ((err && err.message) || err) + "　元の絵のまま続けました。"); return p; });
+  }
   var key = $("gptKey").value.trim(); if(!key){ notes.push("GPT の API キーが入っていないので、一段目（手前の物を消す）は飛ばしました。"); doneCalls++; return Promise.resolve(p); }
   if($("remember").checked) store.set("ls.gptKey", key);
   function cvs(w, h){ var c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
@@ -3694,11 +3710,12 @@ function meshStale(){ if(!meshOn) return; clearTimeout(meshTimer); if(!layers.le
     sels.forEach(function(id){ var v = store.get("ls." + id); if(v === "gpt" || v === "novelai" || v === "nano" || v === "none") $(id).value = v; });
     var t = store.get("ls.naiKey"); if(t) $("naiKey").value = t; var md = store.get("ls.naiModel"); if(md) $("naiModel").value = md; var gk = store.get("ls.gptKey"); if(gk) $("gptKey").value = gk;
     [["gptBase", "ls.gptBase"], ["gptModel", "ls.gptModel"], ["gptQuality", "ls.gptQuality"]].forEach(function(e){ var v = store.get(e[1]); if(v) $(e[0]).value = v; $(e[0]).addEventListener("change", function(){ store.set(e[1], $(e[0]).value.trim()); }); });
-    function sh(){ var used = {}; sels.forEach(function(id){ used[$(id).value] = 1; }); $("gptBox").style.display = (used.gpt || $("wantClean").checked) ? "flex" : "none"; $("naiBox").style.display = used.novelai ? "flex" : "none"; $("nanoPrBox").style.display = used.nano ? "" : "none"; } sh();
-    sels.forEach(function(id){ $(id).addEventListener("change", function(){ store.set("ls." + id, $(id).value); sh(); }); });
-    (function(){ var wc = store.get("ls.wantClean"); if(wc === "1" || wc === "0") $("wantClean").checked = wc === "1"; sh(); $("wantClean").addEventListener("change", function(){ store.set("ls.wantClean", $("wantClean").checked ? "1" : "0"); sh(); }); })();
+    function sh(){ var used = {}; sels.forEach(function(id){ used[$(id).value] = 1; }); $("gptBox").style.display = (used.gpt || ($("wantClean").checked && $("aiClean").value === "gpt")) ? "flex" : "none"; $("cleanSet").style.display = $("wantClean").checked ? "flex" : "none"; $("naiBox").style.display = used.novelai ? "flex" : "none"; $("nanoPrBox").style.display = used.nano ? "" : "none"; } sh();
+    sels.forEach(function(id){ $(id).addEventListener("change", function(){ store.set("ls." + id, $(id).value); sh(); showPrice(); }); }); $("wantBody").addEventListener("change", showPrice);
+    (function(){ var wc = store.get("ls.wantClean"); if(wc === "1" || wc === "0") $("wantClean").checked = wc === "1"; sh(); $("wantClean").addEventListener("change", function(){ store.set("ls.wantClean", $("wantClean").checked ? "1" : "0"); sh(); showPrice(); });
+      var ac = store.get("ls.aiClean"); if(ac === "nano" || ac === "gpt") $("aiClean").value = ac; sh(); $("aiClean").addEventListener("change", function(){ store.set("ls.aiClean", $("aiClean").value); sh(); showPrice(); }); showPrice(); })();
     $("naiModel").addEventListener("change", function(){ store.set("ls.naiModel", $("naiModel").value.trim()); });
-    var prs = [["naiPrompt", "ls.naiPrompt", function(){ return NAI_PROMPT; }], ["naiNeg", "ls.naiNeg", function(){ return NAI_NEG; }], ["bodyPrompt", "ls.bodyPrompt", function(){ return BODY_PROMPT; }], ["gptPrompt", "ls.gptPrompt", function(){ return GPT_PROMPT; }], ["cleanPrompt", "ls.cleanPrompt", function(){ return CLEAN_PROMPT; }]];
+    var prs = [["naiPrompt", "ls.naiPrompt", function(){ return NAI_PROMPT; }], ["naiNeg", "ls.naiNeg", function(){ return NAI_NEG; }], ["bodyPrompt", "ls.bodyPrompt", function(){ return BODY_PROMPT; }], ["gptPrompt", "ls.gptPrompt", function(){ return GPT_PROMPT; }], ["cleanPrompt", "ls.cleanPrompt2", function(){ return CLEAN_PROMPT; }]];
     prs.forEach(function(e){ $(e[0]).value = store.get(e[1]) || e[2](); $(e[0]).addEventListener("change", function(){ var v = $(e[0]).value; store.set(e[1], v.trim() && v.trim() !== e[2]() ? v : ""); }); });
     $("fillPrReset").addEventListener("click", function(){ prs.forEach(function(e){ $(e[0]).value = e[2](); store.set(e[1], ""); }); }); })();
   $("cutEdit").addEventListener("click", function(){ clearFail(); if(!cutMode && !(rig && meshOn && meshes && skel)){ fail("先に「メッシュを作る」を押してください。"); return; } cutMode = !cutMode; cutStroke = null; if(cutMode) btnMode = false; btnInfoSync(); cutInfoSync(); if(cutMode) $("stage").scrollIntoView({block:"start", behavior:"smooth"}); });
@@ -3791,7 +3808,7 @@ function runSeg(){
   usageLog = []; $("cost").hidden = true;
   ctrl = new AbortController(); doneCalls = 0; allCalls = 2 + ($("wantClean").checked ? 1 : 0) + (wantDepth ? 1 : 0) + (wantClosed ? 1 : 0) + ($("wantBody").checked ? 1 : 0); busy(true);
   function settle(p){ return p.then(function(v){ doneCalls++; return {ok:true, v:v}; }, function(e){ doneCalls++; return {ok:false, e:e}; }); }
-  prepare(file, sizeKey).then(function(p){ return cleanStage(p, notes); }).then(function(p){
+  prepare(file, sizeKey).then(function(p){ return cleanStage(p, notes, key, sizeKey); }).then(function(p){
     prep = p;
     if(fm === "st" && !stOk) notes.push("See-throughにつながっていないので、隠れた所は色を伸ばしただけになっています。");
     if(fm === "st" && stOk){ stRun = stGenerate(p.blob, function(t){ stNote = t; }, ctrl.signal).then(function(v){ return {ok:true, v:v}; }, function(e){ return {ok:false, e:e}; }); }
