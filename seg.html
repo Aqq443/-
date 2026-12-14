@@ -179,6 +179,13 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
     </div>
     <label class="check"><input id="wantDepth" type="checkbox" checked>奥行き（深度マップ）も作る（1枚ぶん追加。メッシュに奥行きが付いて、顔や体の向きを変えられます）</label>
     <label class="check"><input id="wantBody" type="checkbox" checked>服の下の体を描かせる（1枚ぶん追加。服の範囲だけをマスクにして、Nano Bananaに体を描き足させます。マスクの外は元の絵のままです）</label>
+    <div class="field"><label for="fillAi">服の下の体を描くAI</label>
+      <select id="fillAi"><option value="novelai" selected>NovelAI（インペイント）</option><option value="nano">Nano Banana 3（マスクつきの編集）</option></select></div>
+    <div id="naiBox" style="display:flex;flex-direction:column;gap:10px">
+      <div class="field"><label for="naiKey">NovelAI の API トークン（pst- で始まるもの）</label><input id="naiKey" type="password" autocomplete="off" spellcheck="false" placeholder="pst-..."></div>
+      <div class="field"><label for="naiModel">NovelAI のモデル</label><input id="naiModel" type="text" spellcheck="false" value="nai-diffusion-4-5-full-inpainting"></div>
+      <p class="hint">トークンは、このページのコードには入っていません。入力欄に入れたものを、このブラウザから NovelAI へ直接送ります。上の「この端末のブラウザにキーを保存する」を入れているときだけ、この端末のブラウザに保存します。絵は、無料の範囲（約100万画素、64の倍数）に縮めて送ります。</p>
+    </div>
     <label class="check"><input id="wantClosed" type="checkbox">閉じ目をAIに描かせる（1枚ぶん追加。オフなら、いまある目から無料で合成します）</label>
     <div class="field">
       <label for="plan">パーツの一覧（1行＝1パーツ）</label>
@@ -1447,7 +1454,49 @@ var BODY_PROMPT = "[Task: Masked Edit — Paint the Body That Is Under the Cloth
   + "- Do not move, resize or redraw anything outside the white area. Do not change the pose.\n"
   + "- Do not paint new clothing, hair, background, shadows on the green, text or objects inside the white area: only body (with underwear) or flat green.\n"
   + "- No cut surfaces or seams where the new body meets the visible skin.";
+// NovelAI のインペイント（別のAIに差し替えられるように、マスクから絵を作る所だけを分けてある）。
+// 絵は 64 の倍数・約100万画素以下に縮め、マスクは 8×8 のます目にそろえて送る。白＝描き直す所。返事は ZIP（中に PNG が1枚）
+var NAI_PROMPT = "underwear only, plain white underwear, bare shoulders, bare arms, bare legs, navel, skin, same pose, same art style, flat color, clean lineart, no outerwear, green background, simple background";
+var NAI_NEG = "nsfw, nude, completely nude, nipples, lowres, bad anatomy, bad hands, extra limbs, shirt, jacket, dress, skirt, pants, sleeves, gloves, socks, shoes, text, watermark";
+function naiUnzipFirst(buf){                       // ZIP の中の最初のファイルを取り出す（無圧縮か deflate）。ZIP でなければ、中から PNG を探す
+  var u = new Uint8Array(buf), dv = new DataView(buf), n = u.length, i;
+  function pngScan(){ for(var a=0;a<n-8;a++) if(u[a] === 0x89 && u[a+1] === 0x50 && u[a+2] === 0x4E && u[a+3] === 0x47){ for(var b=n-8;b>a;b--) if(u[b] === 0x49 && u[b+1] === 0x45 && u[b+2] === 0x4E && u[b+3] === 0x44) return Promise.resolve(new Blob([u.slice(a, b + 8)], {type:"image/png"})); } return Promise.reject(new Error("NovelAI の返事の中に、絵が見つかりませんでした。")); }
+  if(n < 30 || dv.getUint32(0, true) !== 0x04034b50) return pngScan();
+  var method = dv.getUint16(8, true), csize = dv.getUint32(18, true), start = 30 + dv.getUint16(26, true) + dv.getUint16(28, true);
+  for(i=n-22;i>=0 && i>n-70000;i--) if(dv.getUint32(i, true) === 0x06054b50){ var cd = dv.getUint32(i + 16, true); if(cd + 46 <= n && dv.getUint32(cd, true) === 0x02014b50) csize = dv.getUint32(cd + 20, true); break; }      // 大きさは、末尾の目次のほうが確か
+  if(!csize || start + csize > n) return pngScan();
+  var data = u.slice(start, start + csize);
+  if(method === 0) return Promise.resolve(new Blob([data], {type:"image/png"}));
+  if(method !== 8 || typeof DecompressionStream === "undefined") return pngScan();
+  return new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).blob().then(function(b){ return new Blob([b], {type:"image/png"}); });
+}
+function naiInfill(token, baseImg, cw, chh, dil, W, H, signal){
+  function cvs(w, h){ var c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
+  var sc = Math.min(1, Math.sqrt(1048576 / (cw * chh))), w = Math.max(64, Math.floor(cw * sc / 64) * 64), h = Math.max(64, Math.floor(chh * sc / 64) * 64);
+  var bc = cvs(w, h), bg = bc.getContext("2d"); bg.fillStyle = "#fff"; bg.fillRect(0, 0, w, h); bg.drawImage(baseImg, 0, 0, w, h);
+  // マスク：8×8 のます目ごとに、少しでも白があれば、そのます目をぜんぶ白にする
+  var m0 = cvs(W, H), g0 = m0.getContext("2d"), id = g0.createImageData(W, H), q; for(q=0;q<W*H;q++){ var v = dil[q] ? 255 : 0; id.data[q*4] = v; id.data[q*4+1] = v; id.data[q*4+2] = v; id.data[q*4+3] = 255; } g0.putImageData(id, 0, 0);
+  var bw = w / 8, bh = h / 8, m1 = cvs(bw, bh), g1 = m1.getContext("2d", {willReadFrequently:true}); g1.imageSmoothingEnabled = true; g1.drawImage(m0, 0, 0, bw, bh); var d1 = g1.getImageData(0, 0, bw, bh);
+  for(q=0;q<bw*bh;q++){ var on = d1.data[q*4] > 6 ? 255 : 0; d1.data[q*4] = on; d1.data[q*4+1] = on; d1.data[q*4+2] = on; d1.data[q*4+3] = 255; } g1.putImageData(d1, 0, 0);
+  var m2 = cvs(w, h), g2 = m2.getContext("2d"); g2.imageSmoothingEnabled = false; g2.drawImage(m1, 0, 0, w, h);
+  var model = ($("naiModel").value.trim() || "nai-diffusion-4-5-full-inpainting"), seed = Math.floor(Math.random() * 4294967295);
+  return Promise.all([canvasToBlob(bc, "image/png").then(blobToB64), canvasToBlob(m2, "image/png").then(blobToB64)]).then(function(b){
+    var body = {input:NAI_PROMPT, model:model, action:"infill", parameters:{params_version:/diffusion-5/.test(model) ? 4 : 3, width:w, height:h, scale:5, sampler:"k_euler_ancestral", steps:28, n_samples:1, ucPreset:0, qualityToggle:true, autoSmea:false,
+      dynamic_thresholding:false, controlnet_strength:1, legacy:false, add_original_image:true, cfg_rescale:0, noise_schedule:"karras", legacy_v3_extend:false, skip_cfg_above_sigma:null, use_coords:false, legacy_uc:false, normalize_reference_strength_multiple:true,
+      inpaintImg2ImgStrength:1, seed:seed, extra_noise_seed:seed, strength:0.7, noise:0, image:b[0], mask:b[1], characterPrompts:[],
+      v4_prompt:{caption:{base_caption:NAI_PROMPT, char_captions:[]}, use_coords:false, use_order:true}, v4_negative_prompt:{caption:{base_caption:NAI_NEG, char_captions:[]}, legacy_uc:false}, negative_prompt:NAI_NEG, deliberate_euler_ancestral_bug:false, prefer_brownian:true}};
+    return fetch("https://image.novelai.net/ai/generate-image", {method:"POST", signal:signal, headers:{"Content-Type":"application/json", "Authorization":"Bearer " + token}, body:JSON.stringify(body)}).catch(function(e){
+      if(e && e.name === "AbortError") throw e;
+      throw new Error("NovelAI に届きませんでした。ブラウザから直接は呼べない設定（CORS）になっているか、通信が切れた可能性があります。（" + ((e && e.message) || e) + "）"); });
+  }).then(function(res){
+    if(!res.ok) return res.text().then(function(t){ throw new Error("NovelAI が断りました（" + res.status + "）：" + String(t || "").slice(0, 240)); });
+    return res.arrayBuffer().then(naiUnzipFirst);
+  });
+}
 function bodyUnder(key, prep, sizeKey, parts, items, notes){
+  var useNai = $("fillAi").value === "novelai", naiTok = $("naiKey").value.trim();
+  if(useNai && !naiTok){ notes.push("NovelAI のトークンが入っていないので、服の下の体は描いていません。"); doneCalls++; return Promise.resolve(items); }
+  if(useNai && $("remember").checked) store.set("ls.naiKey", naiTok);
   var pal = PALETTE.slice(0, SEG_DEFS.length).map(function(h){ return [parseInt(h.slice(1,3),16), parseInt(h.slice(3,5),16), parseInt(h.slice(5,7),16)]; });
   function cvs(w, h){ var c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
   var S = {};
@@ -1461,10 +1510,15 @@ function bodyUnder(key, prep, sizeKey, parts, items, notes){
     for(pass=0;pass<rad;pass++){ tmp.set(dil); for(y=0;y<H;y++) for(x=0;x<W;x++){ i = y*W+x; if(tmp[i]) continue; if((x > 0 && tmp[i-1]) || (x < W-1 && tmp[i+1]) || (y > 0 && tmp[i-W]) || (y < H-1 && tmp[i+W])) dil[i] = 1; } }
     function maskCanvas(alphaOnly){ var c0 = cvs(W, H), g0 = c0.getContext("2d"), id = g0.createImageData(W, H); for(var q=0;q<n;q++){ var v = dil[q] ? 255 : 0; id.data[q*4] = v; id.data[q*4+1] = v; id.data[q*4+2] = v; id.data[q*4+3] = alphaOnly ? v : 255; } g0.putImageData(id, 0, 0);
       var c1 = cvs(cw, chh), g1 = c1.getContext("2d"); g1.imageSmoothingEnabled = false; g1.drawImage(c0, 0, 0, cw, chh); return c1; }
-    S.im = im; S.cw = cw; S.chh = chh; S.W = W; S.H = H; S.lab = lab; S.isCl = isCl; S.alpha = maskCanvas(true); S.urls = [o[0].url, o[1].url];
+    S.im = im; S.cw = cw; S.chh = chh; S.W = W; S.H = H; S.lab = lab; S.isCl = isCl; S.dil = dil; S.alpha = maskCanvas(true); S.urls = [o[0].url, o[1].url];
+    if(useNai){                                    // NovelAI には「体が無い所は緑」と頼めないので、先に背景を緑一色にした絵を渡す（服の中の、体が無い所も、まわりに合わせて緑で描かれやすくなる）
+      var gb = cvs(cw, chh), gq = gb.getContext("2d"); gq.drawImage(im, 0, 0);
+      var gm = cvs(W, H), gmq = gm.getContext("2d"), gid = gmq.createImageData(W, H); for(i=0;i<n;i++){ if(lab[i] === 0 && !dil[i]){ gid.data[i*4+1] = 255; gid.data[i*4+3] = 255; } } gmq.putImageData(gid, 0, 0);
+      gq.imageSmoothingEnabled = false; gq.drawImage(gm, 0, 0, cw, chh); S.greenBase = gb; return "nai"; }
     return canvasToBlob(maskCanvas(false), "image/png").then(blobToB64);
   }).then(function(mb64){
     if(S.skip) return null;
+    if(useNai) return naiInfill(naiTok, S.greenBase, S.cw, S.chh, S.dil, S.W, S.H, ctrl.signal).then(function(bl){ return loadImage(bl); });
     return callImages(key, prep, BODY_PROMPT, sizeKey, ctrl.signal, {think:"LOW", maskB64:mb64}).then(function(imgs){ return loadImage(imgs[0]); });
   }).then(function(e){
     if(S.skip || !e) return items;
@@ -1485,18 +1539,23 @@ function bodyUnder(key, prep, sizeKey, parts, items, notes){
     var ds = []; if(armS.length) for(i=0;i<n;i+=7) if(lab[i] === 6) ds.push(dseg(i % W, Math.floor(i / W), armS));      // 見えている腕の太さから、腕の半径を見積もる
     ds.sort(function(a, b){ return a - b; }); var Ra = ds.length > 20 ? Math.max(0.07*sw, Math.min(0.2*sw, ds[Math.floor(ds.length*0.75)] * 1.15)) : 0.13*sw, Rl = 0.24*sw;
     var ax = (J.neck && J.pelvis) ? [J.pelvis[0]-J.neck[0], J.pelvis[1]-J.neck[1]] : [0, 1], al = Math.hypot(ax[0], ax[1]) || 1, pv = J.pelvis || (J.hipR && J.hipL ? [(J.hipR[0]+J.hipL[0])/2, (J.hipR[1]+J.hipL[1])/2] : null);
+    // NovelAI は「体が無い所は緑」という頼み方ができないので、骨からの近さで体の範囲を決める：胴は両肩と両股関節を結んだ四角（少し広げる）、腕と脚は骨のまわり
+    var quad = (J.shoulderR && J.shoulderL && J.hipR && J.hipL) ? [J.shoulderR, J.shoulderL, J.hipL, J.hipR] : null, qe = quad ? [[quad[0],quad[1]],[quad[1],quad[2]],[quad[2],quad[3]],[quad[3],quad[0]]] : [];
+    if(J.neck && quad) qe.push([J.neck, [(quad[0][0]+quad[1][0])/2, (quad[0][1]+quad[1][1])/2]]);
+    function inQuad(px, py){ if(!quad) return true; var c = false; for(var a=0,b=3;a<4;b=a++){ var xa = quad[a][0], ya = quad[a][1], xb = quad[b][0], yb = quad[b][1]; if(((ya > py) !== (yb > py)) && (px < (xb-xa) * (py-ya) / (yb-ya) + xa)) c = !c; } return c || dseg(px, py, qe) < 0.2 * sw; }
     var mc2 = cvs(W, H), g2 = mc2.getContext("2d"), id2 = g2.createImageData(W, H), d2 = id2.data, nb = 0, na = 0, nl = 0, ng = 0;
     for(i=0;i<n;i++){ var v = lab[i];
       if(isCl[i]){ var r = E[i*4], g = E[i*4+1], b = E[i*4+2];
         if(g > 150 && r < 120 && b < 120 && g - Math.max(r, b) > 60){ v = 0; ng++; }                    // 緑＝体が無い所
         else { var px = i % W, py = Math.floor(i / W);
-          if(armS.length && dseg(px, py, armS) < Ra){ v = 6; na++; }
-          else if(legS.length && pv && ((px-pv[0])*ax[0] + (py-pv[1])*ax[1]) / al > -0.05*sw && dseg(px, py, legS) < Rl){ v = 2; nl++; }
-          else { v = 3; nb++; } } }
+          if(armS.length && dseg(px, py, armS) < (useNai ? Ra * 1.15 : Ra)){ v = 6; na++; }
+          else if(legS.length && pv && ((px-pv[0])*ax[0] + (py-pv[1])*ax[1]) / al > -0.05*sw && dseg(px, py, legS) < (useNai ? 0.2*sw : Rl)){ v = 2; nl++; }
+          else if(!useNai || inQuad(px, py)){ v = 3; nb++; }
+          else { v = 0; ng++; } } }
       var q3 = v === 0 ? [0,0,0] : pal[v-1]; d2[i*4] = q3[0]; d2[i*4+1] = q3[1]; d2[i*4+2] = q3[2]; d2[i*4+3] = 255; }
     g2.putImageData(id2, 0, 0);
     S.urls.concat([e.url]).forEach(function(u){ URL.revokeObjectURL(u); });
-    if(nb + na + nl < 50){ notes.push("服の下に、体がほとんど描かれませんでした（ぜんぶ緑で返ってきました）。体・腕・脚は、見えている所だけのままです。"); return items; }
+    if(nb + na + nl < 50){ notes.push("服の下に、体がほとんど描かれませんでした（" + (useNai ? "骨の近くに、描き直した所がありませんでした" : "ぜんぶ緑で返ってきました") + "）。体・腕・脚は、見えている所だけのままです。"); return items; }
     return Promise.all([canvasToBlob(mc2, "image/png"), canvasToBlob(comp, "image/png")]).then(function(bs){ return buildFromSeg(bs[0], bs[1], parts); }).then(function(items2){
       var skin = {"Body":1, "Arms":1, "Legs":1}, out = items.filter(function(it){ return !skin[it.name]; }).concat(items2.filter(function(it){ return skin[it.name]; }));
       out.sort(function(a, b2){ return a.ord - b2.ord; });
@@ -3531,6 +3590,10 @@ function meshStale(){ if(!meshOn) return; clearTimeout(meshTimer); if(!layers.le
     $(id).addEventListener("change", function(){ store.set("ls." + id, $(id).checked ? "1" : "0"); }); });
   $("meshEye").addEventListener("click", function(){ var on = !($("meshWire").checked || $("meshBone").checked);
     ["meshWire","meshBone"].forEach(function(id){ $(id).checked = on; store.set("ls." + id, on ? "1" : "0"); }); });
+  (function(){ var v = store.get("ls.fillAi"); if(v === "novelai" || v === "nano") $("fillAi").value = v; var t = store.get("ls.naiKey"); if(t) $("naiKey").value = t; var md = store.get("ls.naiModel"); if(md) $("naiModel").value = md;
+    function sh(){ $("naiBox").style.display = $("fillAi").value === "novelai" ? "flex" : "none"; } sh();
+    $("fillAi").addEventListener("change", function(){ store.set("ls.fillAi", $("fillAi").value); sh(); });
+    $("naiModel").addEventListener("change", function(){ store.set("ls.naiModel", $("naiModel").value.trim()); }); })();
   $("cutEdit").addEventListener("click", function(){ clearFail(); if(!cutMode && !(rig && meshOn && meshes && skel)){ fail("先に「メッシュを作る」を押してください。"); return; } cutMode = !cutMode; cutStroke = null; if(cutMode) btnMode = false; btnInfoSync(); cutInfoSync(); if(cutMode) $("stage").scrollIntoView({block:"start", behavior:"smooth"}); });
   $("cutClear").addEventListener("click", function(){ if(!cuts.length) return; cuts = []; saveProject(); if(meshOn) meshBuildNow(); cutInfoSync(); });
   (function(){ var v = store.get("ls.clothStick"); if(v === "1" || v === "0") $("clothStick").checked = v === "1"; })();
