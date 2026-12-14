@@ -351,11 +351,11 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
       <img id="cleanImg" alt="人物と背景だけにした絵" style="display:block;max-width:100%;border-radius:10px;border:1px solid var(--line)">
     </details>
     <details id="fillBox" hidden>
-      <summary>服の下の体：送った絵・マスク・返ってきた絵を見る</summary>
-      <p class="hint">上から順に、AIに送った絵、マスク（白＝描き直してもらう所、黒＝そのまま残す所）、返ってきた絵です。NovelAI のときは、送る絵の背景を緑一色にしてあります。返ってきた絵のうち、使っているのはマスクの白い所だけで、緑の所は抜いています。</p>
+      <summary>服の下の体：送った絵・マスク・描き足された部分を見る</summary>
+      <p class="hint">上から順に、AIに送った絵、マスク（白＝描き直してもらう所、黒＝そのまま残す所）、描き足された部分です。3枚目は、返ってきた絵のうち実際に使っている所だけ（マスクの白い所から、緑の「体が無い所」を抜いた残り）を出しています。ほかは透明です。場所ごとに別のAIを選んだときは、1枚目と2枚目は最後に送った分、3枚目は全部を合わせたものです。NovelAI のときは、送る絵の背景を緑一色にしてあります。</p>
       <img id="fillImgA" alt="AIに送った絵" style="display:block;max-width:100%;border-radius:10px;border:1px solid var(--line)">
       <img id="fillImgB" alt="AIに送ったマスク" style="display:block;max-width:100%;border-radius:10px;border:1px solid var(--line)">
-      <img id="fillImgC" alt="AIから返ってきた絵" style="display:block;max-width:100%;border-radius:10px;border:1px solid var(--line)">
+      <img id="fillImgC" alt="描き足された部分だけの絵" style="display:block;max-width:100%;border-radius:10px;border:1px solid var(--line)">
     </details>
     <ul class="layers" id="layers"></ul>
     <div class="row">
@@ -1615,6 +1615,7 @@ function bodyUnder(key, prep, sizeKey, parts, items, notes){
     var te = cvs(S.cw, S.chh), tg = te.getContext("2d"); tg.drawImage(e.img, 0, 0, S.cw, S.chh); tg.globalCompositeOperation = "destination-in"; tg.drawImage(S.alpha, 0, 0);
     var tid = tg.getImageData(0, 0, S.cw, S.chh), td = tid.data; for(i=0;i<td.length;i+=4){ if(td[i+3] && td[i+1] > 150 && td[i] < 120 && td[i+2] < 120 && td[i+1] - Math.max(td[i], td[i+2]) > 60) td[i+3] = 0; }      // 緑（体が無い所）は重ねない：元の絵のまま残す（ふちに緑がにじまないように）
     tg.putImageData(tid, 0, 0); cg.drawImage(te, 0, 0);
+    if(!state.gen) state.gen = cvs(S.cw, S.chh); state.gen.getContext("2d").drawImage(te, 0, 0);      // 見せる用：描き足された部分だけ（マスクの中で、緑を抜いた残り）を集めておく
     var ec = cvs(W, H), eg = ec.getContext("2d", {willReadFrequently:true}); eg.drawImage(e.img, 0, 0, W, H); var E = eg.getImageData(0, 0, W, H).data;
     // 骨：関節の点を、色分けの絵の画素の位置に直す
     var J = {}, sj = segJoints || {}; Object.keys(sj).forEach(function(k2){ J[k2] = [sj[k2][0]*W, sj[k2][1]*H]; });
@@ -1648,7 +1649,7 @@ function bodyUnder(key, prep, sizeKey, parts, items, notes){
   }
   var chain = Promise.resolve();
   order.forEach(function(grp){ chain = chain.then(function(){ return one(grp); }).then(null, function(err){ if(err && err.name === "AbortError") throw err; notes.push("服の下の体（" + names[grp.ai] + "）は描けませんでした：" + ((err && err.message) || err)); }); });
-  return chain.then(function(){ showFill(dbg.a, dbg.b, dbg.c); doneCalls++;
+  return chain.then(function(){ return state.gen ? canvasToBlob(state.gen, "image/png") : dbg.c; }).then(function(gb){ showFill(dbg.a, dbg.b, gb); doneCalls++;
     if(!state.changed) return items;
     return buildFromSeg(state.map, state.src, parts).then(function(items2){
       var skin = {"Body":1, "Arms":1, "Legs":1}, out = items.filter(function(it){ return !skin[it.name]; }).concat(items2.filter(function(it){ return skin[it.name]; }));
