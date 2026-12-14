@@ -286,6 +286,7 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
       </div>
       <div class="row" style="flex-wrap:wrap"><button type="button" class="pill" id="btnEdit" aria-pressed="false">ボタンを置く</button><button type="button" class="pill" id="btnClear">ボタンを全部消す</button><span id="btnInfo" class="hint" style="margin:0"></span></div>
       <p class="hint">「ボタンを置く」を押してから、上の絵のボタンを1つずつタップすると、そこに印が付きます（印をもう一度タップすると消えます）。置き終わったら「置くのを終わる」を押します。上の服が、ボタンの並びに沿って左右に分かれ、絵のボタンを軽くタップするたびに、外したり留めたりできます。外した所は自然に少し開き、引っ張るともっと開きます。</p>
+      <p class="hint">服のふち（すそ・袖口・ボタンを外した合わせ目）のすぐ内側をつまんで、服の内側へ向かって引くと、ふちからめくれて裏が見えます。上へめくった分は、離すと落ちて元に戻ります。横へめくった分はそのまま残り、その服を軽くタップすると戻ります。裏地は、表の絵の色を落として暗くしたものです。</p>
       <div class="slider"><label for="meshBoneSel">骨を手で曲げる</label><select id="meshBoneSel"></select></div>
       <div class="slider"><label for="meshBoneAng">曲げる角度</label><input id="meshBoneAng" type="range" min="-80" max="80" value="0"></div>
       <div class="row"><button type="button" class="pill" id="meshBoneReset">曲げたのを全部戻す</button></div>
@@ -2802,6 +2803,8 @@ function buildMeshes(){
       if(useBust) bu[i] = bustWeight(p, sk);
       sf[i] = !L.visible ? 0 : r.hair ? 0.1 + 0.9 * hw[i] : softAt(p, sk, r);
     }
+    for(i=0;i<shape.tri.length;i+=3){ var q0 = shape.tri[i], q1 = shape.tri[i+1], q2 = shape.tri[i+2];      // 三角形の頂点の並ぶ向きを全部そろえる（めくれて裏返った三角形を見分けるため）
+      if((pos[q1*2]-pos[q0*2]) * (pos[q2*2+1]-pos[q0*2+1]) - (pos[q1*2+1]-pos[q0*2+1]) * (pos[q2*2]-pos[q0*2]) < 0){ shape.tri[i+1] = q2; shape.tri[i+2] = q1; } }
     var es = new Set(), ed = [];
     for(i=0;i<shape.tri.length;i+=3) for(k=0;k<3;k++){ var a = shape.tri[i+k], b = shape.tri[i+(k+1)%3], key = a < b ? a*65536 + b : b*65536 + a; if(!es.has(key)){ es.add(key); ed.push(a, b); } }
     var hd = new Float32Array(n);                 // 頭の骨にどれだけ付いているか（顔の向きを変えるときに使う）
@@ -2921,12 +2924,17 @@ function initMeshGL(){
   if(meshProg) return;
   var vs = "attribute vec2 aP; attribute vec2 aT; uniform float uA, uZoom, uPoint; uniform vec4 uCrop; varying vec2 vUV;"
     + "void main(){ vec2 n = (vec2(aP.x / uA, aP.y) - uCrop.xy) / (uCrop.zw - uCrop.xy); vec2 c = (n * 2.0 - 1.0) * uZoom; gl_Position = vec4(c.x, -c.y, 0.0, 1.0); gl_PointSize = uPoint; vUV = aT; }";
-  var fs = "precision mediump float; varying vec2 vUV; uniform sampler2D uTex; uniform float uAlpha, uFlat; uniform vec4 uColor; void main(){ gl_FragColor = uFlat > 0.5 ? uColor : texture2D(uTex, vUV) * uAlpha; }";
+  var fs = "precision mediump float; varying vec2 vUV; uniform sampler2D uTex; uniform float uAlpha, uFlat, uBack, uFace; uniform vec4 uColor;"
+    + "void main(){ if(uFlat > 0.5){ gl_FragColor = uColor; return; }"
+    + "  bool bk = uBack != 0.0 && (gl_FrontFacing == (uBack < 0.0));"                      // 服だけ：三角形が裏返っていたら、布の裏側
+    + "  if((uFace > 0.5 && uFace < 1.5 && bk) || (uFace > 1.5 && !bk)) discard;"            // uFace 1＝表だけ描く、2＝裏だけ描く
+    + "  vec4 c = texture2D(uTex, vUV); if(bk){ float l = dot(c.rgb, vec3(0.3, 0.59, 0.11)); c.rgb = mix(c.rgb, vec3(l), 0.45) * 0.6; }"   // 裏地：色を落として暗く
+    + "  gl_FragColor = c * uAlpha; }";
   function sh(type, src){ var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if(!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
   meshProg = gl.createProgram(); gl.attachShader(meshProg, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(meshProg, sh(gl.FRAGMENT_SHADER, fs));
   gl.bindAttribLocation(meshProg, 0, "aP"); gl.bindAttribLocation(meshProg, 1, "aT"); gl.linkProgram(meshProg);
   if(!gl.getProgramParameter(meshProg, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(meshProg));
-  ["uA","uZoom","uPoint","uCrop","uTex","uAlpha","uFlat","uColor"].forEach(function(n){ MU[n] = gl.getUniformLocation(meshProg, n); });
+  ["uA","uZoom","uPoint","uCrop","uTex","uAlpha","uFlat","uColor","uBack","uFace"].forEach(function(n){ MU[n] = gl.getUniformLocation(meshProg, n); });
   MU.line = gl.createBuffer();
 }
 function boneMats(){                           // いまの姿勢での、骨ごとの変形（2×3行列）
@@ -3002,10 +3010,32 @@ function meshNeighbors(m){                       // 頂点ごとの、辺でつ�
   for(i=0;i<E.length;i+=2){ nb[fill[E[i]]++] = E[i+1]; nb[fill[E[i+1]]++] = E[i]; }
   m.nbS = cnt; m.nb = nb;
 }
+// ───────── めくる：服の、留まっていないふち（すそ・袖口・ボタンを外した合わせ目）のすぐ内側をつまんで、布の内側へ向かって引くと、
+// ふちから折り返して、裏が見える。折り目は、つまんだ所と指のちょうど間にできる（＝折り目を軸にした鏡うつし）。
+// 上へめくった分は、離すと重力で落ちて元に戻る。横や下へめくった分はそのまま残り、その服を軽くタップすると戻る
+function inMesh(m, x, y){ var P = m.pos, T = m.tri;
+  for(var i=0;i<T.length;i+=3){ var a = T[i]*2, b = T[i+1]*2, c = T[i+2]*2, den = (P[b+1]-P[c+1])*(P[a]-P[c]) + (P[c]-P[b])*(P[a+1]-P[c+1]); if(Math.abs(den) < 1e-12) continue;
+    var w0 = ((P[b+1]-P[c+1])*(x-P[c]) + (P[c]-P[b])*(y-P[c+1])) / den, w1 = ((P[c+1]-P[a+1])*(x-P[c]) + (P[a]-P[c])*(y-P[c+1])) / den; if(w0 >= 0 && w1 >= 0 && w0 + w1 <= 1) return true; }
+  return false; }
+function foldStart(pl){
+  var m = pl.m; if(!m.cloth || !m.cb || pl.poke || !skel) return; var Rh = skel.Rh, tl = Math.hypot(pl.T[0], pl.T[1]); if(tl < 1e-6) return;
+  var u = [pl.T[0] / tl, pl.T[1] / tl], g = pl.g, a = -1, sq, i;
+  for(sq=0.04*Rh; sq<=0.37*Rh; sq+=0.04*Rh) if(!inMesh(m, g[0] - u[0]*sq, g[1] - u[1]*sq)){ a = sq; break; }      // 引く向きの反対側に、すぐ布のふちがあるか
+  if(a < 0) return;
+  var e0 = [g[0] - u[0]*a, g[1] - u[1]*a], bi0 = -1, bd = 1e9; for(i=0;i<m.n;i++){ var d = Math.hypot(m.pos[i*2]-e0[0], m.pos[i*2+1]-e0[1]); if(d < bd){ bd = d; bi0 = i; } }
+  if(bi0 < 0 || m.cb[bi0] < 0.5) return;                                                                      // 体に留まっているふち（肩・腰）は、めくれない
+  if(m.bt){ var ln = m.bt.ln, hE = e0[0]*ln.u[0] + e0[1]*ln.u[1], lE = e0[0]*ln.t[0] + e0[1]*ln.t[1]; if(Math.abs(lE - ln.at(hE)) < ln.rb + 0.15*Rh && btGap(m.bt, hE) < 0.04*Rh) return; }   // ボタンが留まっている合わせ目も、めくれない
+  var px = -u[1], py = u[0], Rl = 1.0 * Rh, Fmax = 4 * Rh;                                                    // 折り返しは、まっすぐ先にある「体に留まっている所」の手前まで（横にある留まった所は、動かさないだけ）
+  for(i=0;i<m.n;i++){ if(m.cb[i] >= 0.3) continue; var dx = m.pos[i*2]-e0[0], dy = m.pos[i*2+1]-e0[1], c = dx*u[0] + dy*u[1]; if(Math.abs(dx*px + dy*py) < 0.4 * Rh && c > 0 && c - 0.1*Rh < Fmax) Fmax = c - 0.1*Rh; }
+  if(Fmax < a + 0.1*Rh) return;
+  var gd = skel.grav.d; m.fold = pl.fold = {u:u, e0:e0, a:a, F:0, v:0, held:true, Fmax:Fmax, Rl:Rl, up:u[0]*gd[0] + u[1]*gd[1] < -0.2, clear:false};
+  if(pl.slide && pl.slide.sl){ pl.slide.sl.held = false; pl.slide = null; }
+}
 function pullStep(dt){
   for(var i=pulls.length-1;i>=0;i--){ var pl = pulls[i], D = pl.D, V = pl.V;
     if(pl.held){                                   // つまんでいる間：指についていく。伸びすぎて網が裏返らないように、遠くでは頭打ち
       var tx = pl.T[0], ty = pl.T[1], k = 1 - Math.exp(-dt*28);
+      if(pl.fold){ var FO = pl.fold, tp = Math.max(0, tx*FO.u[0] + ty*FO.u[1]), wantF = Math.min(FO.Fmax, (FO.a + tp / 2) * sstep(0.05 * skel.Rh, 0.35 * skel.Rh, tp)); FO.F += (wantF - FO.F) * k; tx = 0; ty = 0; }      // めくっている間：その場の引っ張りはしない
       if(pl.slide && pl.slide.sl){                 // 重力の向きの分は、服ぜんたいのずれに回す（限度を超えた分と、横の分だけが、その場の引っ張りになる）
         var SLp = pl.slide.sl, gdp = skel.grav.d, wantS = Math.max(SLp.sMin, Math.min(SLp.sMax, pl.s0 + tx*gdp[0] + ty*gdp[1])), usedS = wantS - pl.s0;
         SLp.s += (wantS - SLp.s) * k; SLp.v = 0; tx -= gdp[0] * usedS; ty -= gdp[1] * usedS; }
@@ -3049,8 +3079,11 @@ function pullEnd(e){
   if(!meshGrab || (e && e.pointerId !== meshGrab.id)) return;
   var pl = meshGrab.pl, r = ROLE[pl.m.L.role] || ROLE["static"]; meshGrab = null; pl.held = false;
   if(pl.slide && pl.slide.sl){ pl.slide.sl.held = false; pl.slide.sl.v = 0; }
+  if(pl.fold) pl.fold.held = false;
   var tapB = (pl.moved < pl.R0 * 0.15 && performance.now() - pl.t0 < 350 && buttons.length && skel) ? btnNear(pl.q0, skel.Rh * 0.25) : -1;
   if(tapB >= 0){ buttons[tapB].on = buttons[tapB].on === false; pl.D = [0, 0]; pl.V = [0, 0]; saveProject(); return; }      // ボタンの上を軽くタップ：外す／留める
+  var fms = (pl.moved < pl.R0 * 0.15 && performance.now() - pl.t0 < 350 && !pl.fold) ? pl.ms.filter(function(x){ return x.fold; }) : [];
+  if(fms.length){ fms.forEach(function(x){ x.fold.clear = true; }); pl.D = [0, 0]; pl.V = [0, 0]; return; }      // めくったままの服（上の服なら袖の上でもよい）を軽くタップ：元に戻す
   if(pl.moved < pl.R0 * 0.15 && performance.now() - pl.t0 < 350){          // 軽いタップ：ぷにっとへこんで戻る。胸の上なら、胸のばねも揺らす
     pl.poke = true; pl.D = [0, 0]; pl.V = [-11, 0];
     if(skel && skel.bust.length && bustWeight(pl.g, skel) > 0.15) M.bv[1] += 10;
@@ -3101,6 +3134,8 @@ function drawMesh(){
     if(pulls.length){ act = pulls.filter(function(q){ return q.ms.indexOf(m) >= 0; }); if(!act.length) act = null; }
     var kfA = 1 - Math.exp(-pdt * 12), kfD = 1 - Math.exp(-pdt * 3.5), wnd = S.wind || 0, wAbs = Math.abs(wnd) * 0.25;
     // 服ぜんたいのずれ：持ち上げた分は、離すと重力で落ちて、元の位置（0）でそのまま止まる。下の服を下げた分は、その場に残る。上の服を下へ引いた分は、すっと戻る
+    var FO2 = m.fold, foF = 0;
+    if(FO2){ if(!FO2.held && (FO2.up || FO2.clear)){ FO2.v += (gAcc * 0.35 - 4 * FO2.v) * pdt; FO2.F -= FO2.v * pdt; if(FO2.F <= 0){ m.fold = null; FO2 = null; } } if(FO2) foF = FO2.F; }
     var SL = m.sl, slS = 0, slF = 1, BT = m.bt;
     if(BT && BT.fr !== now){ BT.fr = now; btProfile(BT, pdt); }
     if(SL){
@@ -3113,6 +3148,8 @@ function drawMesh(){
     for(i=0;i<n;i++){
       var x = P[i*2], y = P[i*2+1];
       if(slS !== 0){ var dhS = SL.kind === "bottom" ? m.slw[i] * (slS + (m.slh[i] - SL.top0) * (slF - 1)) : slS * Math.max(0, Math.min(1, (m.slh[i] - SL.hA) / (SL.hG - SL.hA))); x += gdx * dhS; y += gdy * dhS; }
+      if(foF > 0){ var fx0 = x - FO2.e0[0], fy0 = y - FO2.e0[1], fl = fy0*FO2.u[0] - fx0*FO2.u[1], fc = fx0*FO2.u[0] + fy0*FO2.u[1], fF = foF * Math.exp(-fl*fl / (FO2.Rl*FO2.Rl)); if(fc < 0) fc = 0;
+        if(fc < fF){ var fd = 2 * (fF - fc) * sstep(0.15, 0.6, CBA ? CBA[i] : 0); x += FO2.u[0] * fd; y += FO2.u[1] * fd; } }      // めくれ：折り目より先（ふち側）を、折り目を軸に鏡うつしにする
       if(BT){ var dbt = btGap(BT, m.bhh[i]) * m.bf[i]; if(dbt !== 0){ x += BT.ln.t[0] * dbt; y += BT.ln.t[1] * dbt; } }      // 外したボタンの所：合わせ目から左右へ開く（わきに近いほど動かない）
       if(r.hair && m.hw[i] > 0){ var w = m.hw[i]; x += (swing*w + Math.sin(S.t*1.9 + y*11.0) * S.wave * w) * sk.Rh; y -= Math.abs(swing) * w * 0.07 * sk.Rh; }
       if(m.bu[i] > 0){ x += S.bo[0] * sk.Rh * m.bu[i]; y += S.bo[1] * sk.Rh * m.bu[i]; }
@@ -3165,7 +3202,11 @@ function drawMesh(){
     if(HG) m.cInit = true;
     gl.bindBuffer(gl.ARRAY_BUFFER, m.vb); gl.bufferSubData(gl.ARRAY_BUFFER, 0, C); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, m.tb); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0);
-    if(showTex){ gl.uniform1f(MU.uFlat, 0); gl.uniform1f(MU.uAlpha, alpha); gl.bindTexture(gl.TEXTURE_2D, m.tex || L.tex); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.ib); gl.drawElements(gl.TRIANGLES, m.tri.length, gl.UNSIGNED_SHORT, 0); }
+    if(showTex){ gl.uniform1f(MU.uFlat, 0); gl.uniform1f(MU.uAlpha, alpha); gl.bindTexture(gl.TEXTURE_2D, m.tex || L.tex); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.ib);
+      if(m.cloth){                                   // 服：先に表、あとから裏を描く（めくれた所が、めくれていない所の上に重なるように）
+        gl.uniform1f(MU.uBack, -1); gl.uniform1f(MU.uFace, 1); gl.drawElements(gl.TRIANGLES, m.tri.length, gl.UNSIGNED_SHORT, 0);
+        gl.uniform1f(MU.uFace, 2); gl.drawElements(gl.TRIANGLES, m.tri.length, gl.UNSIGNED_SHORT, 0); gl.uniform1f(MU.uBack, 0); gl.uniform1f(MU.uFace, 0);
+      } else gl.drawElements(gl.TRIANGLES, m.tri.length, gl.UNSIGNED_SHORT, 0); }
     m.drawn = true;
   });
   // 網の線は、絵をぜんぶ描いたあとに上から重ねる（手前のレイヤーに隠れないように）
@@ -3264,6 +3305,7 @@ function meshStale(){ if(!meshOn) return; clearTimeout(meshTimer); if(!layers.le
   cv.addEventListener("pointermove", function(e){
     if(!meshGrab || e.pointerId !== meshGrab.id || !rig) return;
     var q = stageToQ(e), pl = meshGrab.pl; pl.T = [q[0] - pl.q0[0], q[1] - pl.q0[1]]; pl.moved = Math.max(pl.moved, Math.hypot(pl.T[0], pl.T[1]));
+    if(!pl.foldTried && skel && pl.moved > skel.Rh * 0.12){ pl.foldTried = true; foldStart(pl); }
   });
   cv.addEventListener("pointerup", pullEnd); cv.addEventListener("pointercancel", pullEnd); cv.addEventListener("lostpointercapture", pullEnd);
   // スマホ：キャラクターをつまんだときだけ、ページの縦送りを止める（背景の上は、いままでどおり送れる）
