@@ -185,7 +185,12 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
       <div class="field"><label for="naiKey">NovelAI の API トークン（pst- で始まるもの）</label><input id="naiKey" type="password" autocomplete="off" spellcheck="false" placeholder="pst-..."></div>
       <div class="field"><label for="naiModel">NovelAI のモデル</label><input id="naiModel" type="text" spellcheck="false" value="nai-diffusion-4-5-full-inpainting"></div>
       <p class="hint">トークンは、このページのコードには入っていません。入力欄に入れたものを、このブラウザから NovelAI へ直接送ります。上の「この端末のブラウザにキーを保存する」を入れているときだけ、この端末のブラウザに保存します。絵は、無料の範囲（約100万画素、64の倍数）に縮めて送ります。</p>
+      <div class="field"><label for="naiPrompt">NovelAI に送るプロンプト</label><textarea id="naiPrompt" spellcheck="false" style="min-height:90px"></textarea></div>
+      <div class="field"><label for="naiNeg">NovelAI に送る除外したい要素（ネガティブプロンプト）</label><textarea id="naiNeg" spellcheck="false" style="min-height:70px"></textarea></div>
     </div>
+    <div class="field" id="nanoPrBox"><label for="bodyPrompt">Nano Banana に送るプロンプト（服の下の体）</label><textarea id="bodyPrompt" spellcheck="false" style="min-height:160px"></textarea></div>
+    <div class="row"><button type="button" class="pill" id="fillPrReset">服の下の体のプロンプトを最初に戻す</button></div>
+    <p class="hint">書き換えた内容は、この端末のブラウザに保存されます。体が無い所は緑一色（#00FF00）で返ってくる前提で抜いているので、緑の指定（NovelAI は「green background」、Nano Banana は「flat pure green #00FF00」のくだり）は残しておいてください。</p>
     <label class="check"><input id="wantClosed" type="checkbox">閉じ目をAIに描かせる（1枚ぶん追加。オフなら、いまある目から無料で合成します）</label>
     <div class="field">
       <label for="plan">パーツの一覧（1行＝1パーツ）</label>
@@ -323,6 +328,13 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
       <img id="segImg" alt="Nano Bananaが返した、色分けと関節の点の絵" style="display:block;max-width:100%;border-radius:10px;border:1px solid var(--line)">
       <img id="segImg2" alt="読み取ったパーツの分かれ方" style="display:block;max-width:100%;border-radius:10px;border:1px solid var(--line)">
       <div class="row"><a class="pill" id="segSave" download="色分け.png" style="border:1px solid var(--line);color:var(--ink);text-decoration:none">色分けの絵を保存</a></div>
+    </details>
+    <details id="fillBox" hidden>
+      <summary>服の下の体：送った絵・マスク・返ってきた絵を見る</summary>
+      <p class="hint">上から順に、AIに送った絵、マスク（白＝描き直してもらう所、黒＝そのまま残す所）、返ってきた絵です。NovelAI のときは、送る絵の背景を緑一色にしてあります。返ってきた絵のうち、使っているのはマスクの白い所だけで、緑の所は抜いています。</p>
+      <img id="fillImgA" alt="AIに送った絵" style="display:block;max-width:100%;border-radius:10px;border:1px solid var(--line)">
+      <img id="fillImgB" alt="AIに送ったマスク" style="display:block;max-width:100%;border-radius:10px;border:1px solid var(--line)">
+      <img id="fillImgC" alt="AIから返ってきた絵" style="display:block;max-width:100%;border-radius:10px;border:1px solid var(--line)">
     </details>
     <ul class="layers" id="layers"></ul>
     <div class="row">
@@ -985,7 +997,7 @@ function idb(){ return new Promise(function(res, rej){ try{
 }catch(e){ rej(e); } }); }
 function saveProject(){
   if(!layers.length) return;
-  var rec = {crop:crop, bones:bonesUser, headScale:$("sHead").value, depth:depth ? depth.blob : null, depthFlip:depthFlip, source:source, buttons:buttons.map(function(b){ return {x:b.x, y:b.y, on:b.on !== false}; }), cuts:cuts, seg:segLast, segClean:segLastClean, joints:joints, jointsSrc:(joints && kpSrc) ? kpSrc.blob : null,
+  var rec = {crop:crop, bones:bonesUser, headScale:$("sHead").value, depth:depth ? depth.blob : null, depthFlip:depthFlip, source:source, buttons:buttons.map(function(b){ return {x:b.x, y:b.y, on:b.on !== false}; }), cuts:cuts, seg:segLast, segClean:segLastClean, fill:fillDbg, joints:joints, jointsSrc:(joints && kpSrc) ? kpSrc.blob : null,
     layers:layers.map(function(L){ return {name:L.name, role:L.role, visible:L.visible, blob:L.blob, auto:!!L.auto, core:L.coreBlob || null, completed:!!L.completed, kind:L.kind || null, part:L.part == null ? null : L.part}; })};
   idb().then(function(db){ db.transaction("kv", "readwrite").objectStore("kv").put(rec, "lastSeg"); }).catch(function(){});
 }
@@ -1470,7 +1482,7 @@ function naiUnzipFirst(buf){                       // ZIP の中の最初のフ�
   if(method !== 8 || typeof DecompressionStream === "undefined") return pngScan();
   return new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).blob().then(function(b){ return new Blob([b], {type:"image/png"}); });
 }
-function naiInfill(token, baseImg, cw, chh, dil, W, H, signal){
+function naiInfill(token, baseImg, cw, chh, dil, W, H, signal, dbg){
   function cvs(w, h){ var c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
   var sc = Math.min(1, Math.sqrt(1048576 / (cw * chh))), w = Math.max(64, Math.floor(cw * sc / 64) * 64), h = Math.max(64, Math.floor(chh * sc / 64) * 64);
   var bc = cvs(w, h), bg = bc.getContext("2d"); bg.fillStyle = "#fff"; bg.fillRect(0, 0, w, h); bg.drawImage(baseImg, 0, 0, w, h);
@@ -1480,11 +1492,12 @@ function naiInfill(token, baseImg, cw, chh, dil, W, H, signal){
   for(q=0;q<bw*bh;q++){ var on = d1.data[q*4] > 6 ? 255 : 0; d1.data[q*4] = on; d1.data[q*4+1] = on; d1.data[q*4+2] = on; d1.data[q*4+3] = 255; } g1.putImageData(d1, 0, 0);
   var m2 = cvs(w, h), g2 = m2.getContext("2d"); g2.imageSmoothingEnabled = false; g2.drawImage(m1, 0, 0, w, h);
   var model = ($("naiModel").value.trim() || "nai-diffusion-4-5-full-inpainting"), seed = Math.floor(Math.random() * 4294967295);
-  return Promise.all([canvasToBlob(bc, "image/png").then(blobToB64), canvasToBlob(m2, "image/png").then(blobToB64)]).then(function(b){
-    var body = {input:NAI_PROMPT, model:model, action:"infill", parameters:{params_version:/diffusion-5/.test(model) ? 4 : 3, width:w, height:h, scale:5, sampler:"k_euler_ancestral", steps:28, n_samples:1, ucPreset:0, qualityToggle:true, autoSmea:false,
+  var prP = $("naiPrompt").value.trim() || NAI_PROMPT, prN = $("naiNeg").value.trim() || NAI_NEG;
+  return Promise.all([canvasToBlob(bc, "image/png"), canvasToBlob(m2, "image/png")]).then(function(bl){ if(dbg){ dbg.a = bl[0]; dbg.b = bl[1]; } return Promise.all([blobToB64(bl[0]), blobToB64(bl[1])]); }).then(function(b){
+    var body = {input:prP, model:model, action:"infill", parameters:{params_version:/diffusion-5/.test(model) ? 4 : 3, width:w, height:h, scale:5, sampler:"k_euler_ancestral", steps:28, n_samples:1, ucPreset:0, qualityToggle:true, autoSmea:false,
       dynamic_thresholding:false, controlnet_strength:1, legacy:false, add_original_image:true, cfg_rescale:0, noise_schedule:"karras", legacy_v3_extend:false, skip_cfg_above_sigma:null, use_coords:false, legacy_uc:false, normalize_reference_strength_multiple:true,
       inpaintImg2ImgStrength:1, seed:seed, extra_noise_seed:seed, strength:0.7, noise:0, image:b[0], mask:b[1], characterPrompts:[],
-      v4_prompt:{caption:{base_caption:NAI_PROMPT, char_captions:[]}, use_coords:false, use_order:true}, v4_negative_prompt:{caption:{base_caption:NAI_NEG, char_captions:[]}, legacy_uc:false}, negative_prompt:NAI_NEG, deliberate_euler_ancestral_bug:false, prefer_brownian:true}};
+      v4_prompt:{caption:{base_caption:prP, char_captions:[]}, use_coords:false, use_order:true}, v4_negative_prompt:{caption:{base_caption:prN, char_captions:[]}, legacy_uc:false}, negative_prompt:prN, deliberate_euler_ancestral_bug:false, prefer_brownian:true}};
     return fetch("https://image.novelai.net/ai/generate-image", {method:"POST", signal:signal, headers:{"Content-Type":"application/json", "Authorization":"Bearer " + token}, body:JSON.stringify(body)}).catch(function(e){
       if(e && e.name === "AbortError") throw e;
       throw new Error("NovelAI に届きませんでした。ブラウザから直接は呼べない設定（CORS）になっているか、通信が切れた可能性があります。（" + ((e && e.message) || e) + "）"); });
@@ -1499,7 +1512,8 @@ function bodyUnder(key, prep, sizeKey, parts, items, notes){
   if(useNai && $("remember").checked) store.set("ls.naiKey", naiTok);
   var pal = PALETTE.slice(0, SEG_DEFS.length).map(function(h){ return [parseInt(h.slice(1,3),16), parseInt(h.slice(3,5),16), parseInt(h.slice(5,7),16)]; });
   function cvs(w, h){ var c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
-  var S = {};
+  var S = {}, dbg = {a:null, b:null, c:null};
+  showFill(null);
   return Promise.all([loadImage(prep.blob), loadImage(segCleanBlob)]).then(function(o){
     var im = o[0].img, mp = o[1].img, cw = im.naturalWidth, chh = im.naturalHeight, W = mp.naturalWidth, H = mp.naturalHeight, n = W*H, i, k;
     var mc = cvs(W, H), mg = mc.getContext("2d", {willReadFrequently:true}); mg.drawImage(mp, 0, 0); var M = mg.getImageData(0, 0, W, H).data, lab = new Uint8Array(n), isCl = new Uint8Array(n), any = 0;
@@ -1515,11 +1529,11 @@ function bodyUnder(key, prep, sizeKey, parts, items, notes){
       var gb = cvs(cw, chh), gq = gb.getContext("2d"); gq.drawImage(im, 0, 0);
       var gm = cvs(W, H), gmq = gm.getContext("2d"), gid = gmq.createImageData(W, H); for(i=0;i<n;i++){ if(lab[i] === 0 && !dil[i]){ gid.data[i*4+1] = 255; gid.data[i*4+3] = 255; } } gmq.putImageData(gid, 0, 0);
       gq.imageSmoothingEnabled = false; gq.drawImage(gm, 0, 0, cw, chh); S.greenBase = gb; return "nai"; }
-    return canvasToBlob(maskCanvas(false), "image/png").then(blobToB64);
+    return canvasToBlob(maskCanvas(false), "image/png").then(function(mbl){ dbg.a = prep.blob; dbg.b = mbl; return blobToB64(mbl); });
   }).then(function(mb64){
     if(S.skip) return null;
-    if(useNai) return naiInfill(naiTok, S.greenBase, S.cw, S.chh, S.dil, S.W, S.H, ctrl.signal).then(function(bl){ return loadImage(bl); });
-    return callImages(key, prep, BODY_PROMPT, sizeKey, ctrl.signal, {think:"LOW", maskB64:mb64}).then(function(imgs){ return loadImage(imgs[0]); });
+    if(useNai) return naiInfill(naiTok, S.greenBase, S.cw, S.chh, S.dil, S.W, S.H, ctrl.signal, dbg).then(function(bl){ dbg.c = bl; return loadImage(bl); });
+    return callImages(key, prep, $("bodyPrompt").value.trim() || BODY_PROMPT, sizeKey, ctrl.signal, {think:"LOW", maskB64:mb64}).then(function(imgs){ dbg.c = imgs[0]; return loadImage(imgs[0]); });
   }).then(function(e){
     if(S.skip || !e) return items;
     var W = S.W, H = S.H, n = W*H, lab = S.lab, isCl = S.isCl, i;
@@ -1560,7 +1574,7 @@ function bodyUnder(key, prep, sizeKey, parts, items, notes){
       var skin = {"Body":1, "Arms":1, "Legs":1}, out = items.filter(function(it){ return !skin[it.name]; }).concat(items2.filter(function(it){ return skin[it.name]; }));
       out.sort(function(a, b2){ return a.ord - b2.ord; });
       return out; });
-  }).then(function(v){ doneCalls++; return v; }, function(err){ doneCalls++; if(err && err.name === "AbortError") throw err; notes.push("服の下の体は描けませんでした：" + ((err && err.message) || err)); return items; });
+  }).then(function(v){ doneCalls++; showFill(dbg.a, dbg.b, dbg.c); return v; }, function(err){ doneCalls++; showFill(dbg.a, dbg.b, dbg.c); if(err && err.name === "AbortError") throw err; notes.push("服の下の体は描けませんでした：" + ((err && err.message) || err)); return items; });
 }
 function buildFromSeg(segBlob, srcBlob, parts){
   return Promise.all([loadImage(segBlob), loadImage(srcBlob)]).then(function(o){
@@ -1707,12 +1721,18 @@ function completeLayer(L, btn){
 var SD_NEG = "face, eyes, mouth, 1girl, 1boy, nsfw, nude, background, scenery, text, watermark, signature, lowres, blurry, jpeg artifacts, realistic, 3d";
 var sdCnModel = "", sdCkpt = "", sdBusy = false, sdStop = false, sdSampler = "Euler a";
 var LAYER_ONLY = true;                        // お試し版：レイヤー分けだけ。深度・閉じ目のAI・隠れた所の描き足しは出さない
-var segUrl = "", segUrl2 = "", segLast = null, segLastClean = null;
+var segUrl = "", segUrl2 = "", segLast = null, segLastClean = null, fillDbg = null, fillUrls = [];
+function showFill(a, b, c){                        // 服の下の体：送った絵・マスク・返ってきた絵
+  fillUrls.forEach(function(u){ URL.revokeObjectURL(u); }); fillUrls = []; fillDbg = (a || b || c) ? {a:a || null, b:b || null, c:c || null} : null;
+  $("fillBox").hidden = !fillDbg; if(!fillDbg){ $("fillBox").open = false; }
+  [["fillImgA", a], ["fillImgB", b], ["fillImgC", c]].forEach(function(e){ var el = $(e[0]); if(e[1]){ var u = URL.createObjectURL(e[1]); fillUrls.push(u); el.src = u; el.hidden = false; } else { el.removeAttribute("src"); el.hidden = true; } });
+  if(fillDbg) $("fillBox").open = true;
+}
 function showSeg(blob, clean){
   if(segUrl) URL.revokeObjectURL(segUrl); if(segUrl2) URL.revokeObjectURL(segUrl2);
   segLast = blob || null; segLastClean = (blob && clean) || null;
   segUrl = blob ? URL.createObjectURL(blob) : ""; segUrl2 = segLastClean ? URL.createObjectURL(segLastClean) : "";
-  $("segBox").hidden = !blob; if(!blob){ $("segBox").open = false; $("segImg").removeAttribute("src"); $("segImg2").removeAttribute("src"); return; }
+  $("segBox").hidden = !blob; if(!blob){ $("segBox").open = false; $("segImg").removeAttribute("src"); $("segImg2").removeAttribute("src"); showFill(null); return; }
   $("segBox").open = true; $("segImg").src = segUrl; $("segSave").href = segUrl;
   if(segUrl2){ $("segImg2").src = segUrl2; $("segImg2").hidden = false; } else { $("segImg2").removeAttribute("src"); $("segImg2").hidden = true; }
 }
@@ -3591,7 +3611,10 @@ function meshStale(){ if(!meshOn) return; clearTimeout(meshTimer); if(!layers.le
   $("meshEye").addEventListener("click", function(){ var on = !($("meshWire").checked || $("meshBone").checked);
     ["meshWire","meshBone"].forEach(function(id){ $(id).checked = on; store.set("ls." + id, on ? "1" : "0"); }); });
   (function(){ var v = store.get("ls.fillAi"); if(v === "novelai" || v === "nano") $("fillAi").value = v; var t = store.get("ls.naiKey"); if(t) $("naiKey").value = t; var md = store.get("ls.naiModel"); if(md) $("naiModel").value = md;
-    function sh(){ $("naiBox").style.display = $("fillAi").value === "novelai" ? "flex" : "none"; } sh();
+    function sh(){ var nv = $("fillAi").value === "novelai"; $("naiBox").style.display = nv ? "flex" : "none"; $("nanoPrBox").style.display = nv ? "none" : ""; } sh();
+    [["naiPrompt", "ls.naiPrompt", function(){ return NAI_PROMPT; }], ["naiNeg", "ls.naiNeg", function(){ return NAI_NEG; }], ["bodyPrompt", "ls.bodyPrompt", function(){ return BODY_PROMPT; }]].forEach(function(e){
+      $(e[0]).value = store.get(e[1]) || e[2](); $(e[0]).addEventListener("change", function(){ var v = $(e[0]).value; store.set(e[1], v.trim() && v.trim() !== e[2]() ? v : ""); }); });
+    $("fillPrReset").addEventListener("click", function(){ $("naiPrompt").value = NAI_PROMPT; $("naiNeg").value = NAI_NEG; $("bodyPrompt").value = BODY_PROMPT; store.set("ls.naiPrompt", ""); store.set("ls.naiNeg", ""); store.set("ls.bodyPrompt", ""); });
     $("fillAi").addEventListener("change", function(){ store.set("ls.fillAi", $("fillAi").value); sh(); });
     $("naiModel").addEventListener("change", function(){ store.set("ls.naiModel", $("naiModel").value.trim()); }); })();
   $("cutEdit").addEventListener("click", function(){ clearFail(); if(!cutMode && !(rig && meshOn && meshes && skel)){ fail("先に「メッシュを作る」を押してください。"); return; } cutMode = !cutMode; cutStroke = null; if(cutMode) btnMode = false; btnInfoSync(); cutInfoSync(); if(cutMode) $("stage").scrollIntoView({block:"start", behavior:"smooth"}); });
@@ -3906,6 +3929,7 @@ loadProject().then(function(rec){
   if(!rec || !rec.layers || !rec.layers.length) return clearAll();
   bonesUser = rec.bones || null; depthFlip = !!rec.depthFlip; source = rec.source || null; if(rec.headScale) $("sHead").value = rec.headScale;
   if(rec.seg) showSeg(rec.seg, rec.segClean || null);
+  if(rec.fill) showFill(rec.fill.a, rec.fill.b, rec.fill.c);
   buttons = (rec.buttons || []).map(function(b){ return {x:+b.x, y:+b.y, on:b.on !== false}; }); cuts = (rec.cuts || []).filter(function(c){ return c && c.pts && c.pts.length >= 2; });
   joints = rec.joints || null; if(joints && (rec.jointsSrc || source)) kpSetSource(rec.jointsSrc || source.blob).then(kpDraw).catch(function(){});
   return setDepth(rec.depth || null).then(function(){ return Promise.all(rec.layers.map(function(l){ return addLayer(l.blob, l.name, l.role, l.visible); })); })
