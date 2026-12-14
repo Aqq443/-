@@ -285,6 +285,7 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
         <label class="check"><input id="meshTouch" type="checkbox" checked>さわって動かす</label>
       </div>
       <div class="row" style="flex-wrap:wrap"><button type="button" class="pill" id="btnEdit" aria-pressed="false">ボタンを置く</button><button type="button" class="pill" id="btnClear">ボタンを全部消す</button><span id="btnInfo" class="hint" style="margin:0"></span></div>
+      <p class="hint">関節の点を Nano Banana に打たせると、上の服の前を留めているボタンにも印が付き、ここに取り込まれます（追加の料金はありません。前に作った関節の点には入っていないので、もう一度「関節の点を打たせる」をしてください）。ずれていたり足りなかったりしたら、下の「ボタンを置く」で直せます。</p>
       <p class="hint">「ボタンを置く」を押してから、上の絵のボタンを1つずつタップすると、そこに印が付きます（印をもう一度タップすると消えます）。置き終わったら「置くのを終わる」を押します。上の服が、ボタンの並びに沿って左右に分かれ、絵のボタンを軽くタップするたびに、外したり留めたりできます。外した所は自然に少し開き、引っ張るともっと開きます。</p>
       <p class="hint">服のふち（すそ・袖口・ボタンを外した合わせ目）のすぐ内側をつまんで、服の内側へ向かって引くと、ふちからめくれて裏が見えます。上へめくった分は、離すと落ちて元に戻ります。横へめくった分はそのまま残り、その服を軽くタップすると戻ります。裏地は、表の絵の色を落として暗くしたものです。</p>
       <div class="slider"><label for="meshBoneSel">骨を手で曲げる</label><select id="meshBoneSel"></select></div>
@@ -2153,7 +2154,7 @@ var KP_GROUPS = [["Head & Face", ["headTop","eyeR","eyeL","nose","mouth","chin"]
 function kpDefaultPrompt(){
   var by = {}; KP.forEach(function(k){ by[k[0]] = k; });
   return "[Task: High-Precision Anatomical Landmark Map (Joint Keypoints) Drawn Directly on the Reference Image]\n"
-    + "Target: Output ONE image: the reference illustration itself, reproduced exactly as it is, with small ringed marker dots drawn on top of it — one marker per anatomical landmark of the main character, each centered on the exact pixel position of that landmark, plus two markers on the background that show the direction of gravity. The markers will be read by software to build a skeleton, so position accuracy and exact colors matter more than anything else.\n\n"
+    + "Target: Output ONE image: the reference illustration itself, reproduced exactly as it is, with small ringed marker dots drawn on top of it — one marker per anatomical landmark of the main character, each centered on the exact pixel position of that landmark, plus two markers on the background that show the direction of gravity, plus one marker on every front button of the top garment (if it has buttons). The markers will be read by software to build a skeleton, so position accuracy and exact colors matter more than anything else.\n\n"
     + "[Global Canvas & Registration Rules]\n"
     + "- Keep the Reference Untouched: The output must be the same picture, pixel-aligned with the reference: identical canvas dimensions, aspect ratio, framing, scale and position. Do NOT redraw, restyle, recolor, relight, blur, sharpen, crop, shift, zoom, rotate or mirror the illustration. Leaving the artwork in place is what guarantees that every marker sits exactly on its landmark.\n"
     + "- The Only Change: The added markers. Nothing else may be added, removed or altered.\n"
@@ -2165,7 +2166,7 @@ function kpDefaultPrompt(){
     + "- Black Outline: A thin pure black (#000000) outline around the white ring.\n"
     + "- Edges: Hard, clean edges. No glow, no blur, no transparency.\n"
     + "- Position: The CENTER of the core is the landmark position.\n"
-    + "- Color: Use exactly the hex color assigned to each landmark below for the core. Use each color at most once. Do not use any other core color.\n"
+    + "- Color: Use exactly the hex color assigned to each landmark below for the core. Use each color at most once — the only exception is the Button color, which is repeated on every button. Do not use any other core color.\n"
     + "- No Overlap: Markers must not cover each other. If two landmarks fall almost on the same spot, keep both at their true positions and draw those two markers at about half size so both stay fully visible.\n\n"
     + "[CRITICAL LEFT / RIGHT RULE — CHARACTER'S OWN SIDES]\n"
     + "- \"Right\" and \"Left\" ALWAYS mean the character's own anatomical right and left, NEVER the viewer's.\n"
@@ -2186,6 +2187,12 @@ function kpDefaultPrompt(){
     + "- Distance: Gravity End is 20% of the image height away from Gravity Start when gravity lies in the picture plane.\n"
     + "- Depth (gravity is three-dimensional): If the camera looks down or up at the scene, so that gravity also points away from or toward the viewer, shorten the distance in proportion to the part of gravity that lies in the picture plane (for example 10% of the image height when gravity is tilted 60° out of the picture plane). Never closer than 5% of the image height, so the two markers stay separate.\n"
     + "- Keep both gravity markers at least 5% of the image height away from every body marker.\n\n"
+    + "[FRONT BUTTONS — ONE MARKER PER BUTTON, ALL IN THE SAME COLOR]\n"
+    + "- If the character's top garment (shirt, blouse, jacket, coat, cardigan, vest) closes at the front with buttons (or snaps or toggles), put one marker on EVERY button of that front closure, centered on the button, all with the core color " + kpHex(BTN_COLOR) + ". This is the only color used more than once.\n"
+    + "- Mark only the buttons of the front closure, from the collar down to the hem, including buttons that are unfastened. Do NOT mark cuff, pocket, shoulder or purely decorative buttons.\n"
+    + "- A button hidden behind a tie, ribbon, arm or hair: mark it where it sits on the closure line, continuing the spacing of the visible buttons.\n"
+    + "- If two garments have front buttons (for example a shirt under a jacket), mark only the outer garment's buttons.\n"
+    + "- No front buttons (T-shirt, pullover, zipper, dress without buttons): draw no button markers.\n\n"
     + "[Procedure — Work in This Order Before Drawing]\n"
     + "1. Read the pose: which way the character faces, how the head, chest and pelvis are tilted or twisted, and which body parts are foreshortened, cropped or hidden.\n"
     + "2. Trace the body midline first: Chin → Neck Center → Waist → Pelvis Center. It follows the curve and lean of the actual spine, not a straight vertical line.\n"
@@ -2193,12 +2200,13 @@ function kpDefaultPrompt(){
     + "4. Follow each arm outward from its shoulder along the visible limb to the elbow (the bend) and the wrist; follow each leg from its hip to the knee and the ankle.\n"
     + "5. Place the Hair Whorl and the face landmarks on the head, then the two bust tops and the two under-bust points, relative to the points already fixed.\n"
     + "6. Decide the direction of gravity in the scene and choose the positions of Gravity Start and Gravity End.\n"
-    + "7. Only then draw the markers, and re-check each one against its definition below.\n\n"
+    + "7. Find the front buttons of the top garment, if it has any.\n"
+    + "8. Only then draw the markers, and re-check each one against its definition below.\n\n"
     + "[Landmark Specifications — Color = Landmark]\n\n"
     + KP_GROUPS.map(function(g){ return "Group: [" + g[0] + "]\n" + g[1].map(function(id){ return "- " + kpHex(by[id][3]) + " = " + by[id][2]; }).join("\n"); }).join("\n\n") + "\n\n"
     + "[Final Verification]\n"
     + "- Confirm the illustration under the markers is unchanged and perfectly aligned with the reference (same framing, nothing shifted or redrawn).\n"
-    + "- Confirm every marker is a colored core + white ring + thin black outline, and there are at most " + KP.length + " markers, every core color used at most once, no unlisted core color.\n"
+    + "- Confirm every marker is a colored core + white ring + thin black outline, and there are at most " + KP.length + " landmark markers (plus one marker per front button), every core color used at most once except the Button color, no unlisted core color.\n"
     + "- Confirm the torso midline dots appear in anatomical order along the body axis: Hair Whorl → Chin → Neck Center → Waist → Pelvis Center.\n"
     + "- Confirm the Hair Whorl sits on the scalp at the crown of the head, not on the tip of the hair silhouette or an accessory.\n"
     + "- Confirm each Under Bust point lies below its own Bust Top (same side), and the two Under Bust points lie on one under-bust line across the ribcage, above the Waist.\n"
@@ -2210,6 +2218,7 @@ function kpDefaultPrompt(){
 function kpPrompt(){ var el = document.getElementById("kpPrompt"), v = el ? el.value.trim() : ""; return v || kpDefaultPrompt(); }
 var joints = null, kpSrc = null, kpSel = "", kpCtrl = null, kpRawUrl = "", kpUrls = [];
 var kpNote = "", kpSpread = null;
+var BTN_COLOR = [64, 64, 192], kpBtnBest = [];        // ボタンの印の色（この色だけ、ボタンの数だけ何個でも打たれる）と、読み取れたボタンの位置
 function kpMerge(runs){                              // 何回かの結果を点ごとにまとめる：まん中の位置と、回ごとの食い違い（絵の高さに対する割合）
   var out = {}, spread = {};
   KP.forEach(function(k){
@@ -2231,6 +2240,7 @@ function kpDecode(img, srcImg){
     if(bd <= 45*45){ gray++; continue; }
     var best = -1, bv = 62*62;
     for(k=0;k<KP.length;k++){ var q = KP[k][3], dv = (r-q[0])*(r-q[0]) + (gg-q[1])*(gg-q[1]) + (b-q[2])*(b-q[2]); if(dv < bv){ bv = dv; best = k; } }
+    var dvb = (r-BTN_COLOR[0])*(r-BTN_COLOR[0]) + (gg-BTN_COLOR[1])*(gg-BTN_COLOR[1]) + (b-BTN_COLOR[2])*(b-BTN_COLOR[2]); if(dvb < bv){ bv = dvb; best = KP.length; }      // ボタンの印
     lab[i] = best;
   }
   var flat = gray > n * 0.6;                           // 灰色一色の地に点だけ、という絵（前の方式）にも対応
@@ -2246,7 +2256,7 @@ function kpDecode(img, srcImg){
     for(dy=-4;dy<=4;dy+=2){ var yy = py0 + dy; if(yy < 0 || yy >= H) continue; for(dx=-4;dx<=4;dx+=2){ var xx = px0 + dx; if(xx < 0 || xx >= W) continue; var o3 = (yy*W+xx)*4, v = Math.abs(d[o1]-sd[o3]) + Math.abs(d[o1+1]-sd[o3+1]) + Math.abs(d[o1+2]-sd[o3+2]); if(v < m) m = v; } }
     return m;
   }
-  var seen = new Uint8Array(n), found = {}, plain = {}, minArea = Math.max(6, Math.round(n * 0.000006)), maxD = Math.max(16, H * 0.05);
+  var seen = new Uint8Array(n), found = {}, plain = {}, btnF = [], minArea = Math.max(6, Math.round(n * 0.000006)), maxD = Math.max(16, H * 0.05);
   for(i=0;i<n;i++){
     if(lab[i] < 0 || seen[i]) continue;
     var L = lab[i], st = [i], pix = [], cnt = 0, sx = 0, sy = 0, inner = 0, x0 = W, x1 = 0, y0 = H, y1 = 0; seen[i] = 1;
@@ -2267,13 +2277,15 @@ function kpDecode(img, srcImg){
       if(ok) hit++; if(isNew) fresh++; }
     var ring = hit / A >= 0.7, ringNew = fresh / A >= 0.45, diff = false, dval = 0;            // ringNew：その輪（白い輪か黒いふち）は元の絵には無かった
     if(sd){ var ds = 0, stp = Math.max(1, Math.floor(pix.length / 400)), dn = 0; for(k=0;k<pix.length;k+=stp){ ds += nd(pix[k]); dn++; } dval = ds / dn / 3; diff = dval > 45; }   // 元の絵には無かった色か
-    var id = KP[L][0], score = cnt * (diff ? 2 : 1), rec = {s:score, x:(cx + 0.5)/W, y:(cy + 0.5)/H};
+    var id = L < KP.length ? KP[L][0] : "button", score = cnt * (diff ? 2 : 1), rec = {s:score, x:(cx + 0.5)/W, y:(cy + 0.5)/H};
+    if(id === "button"){ if(flat || (sd ? (ring && (dval > 30 || ringNew)) : ring)) btnF.push([rec.x, rec.y]); continue; }      // ボタンは、輪つきの丸をぜんぶ拾う
     // 輪つきの丸：元の絵に無かったもの（丸の色が違う／輪やふちが新しい）だけを点とする。輪なしの丸は、輪つきがほとんど無いときだけの予備
     if(flat || (sd ? (ring && (dval > 30 || ringNew)) : ring)){ if(!found[id] || found[id].s < score) found[id] = rec; }
     else if(sd && diff && !ring){ if(!plain[id] || plain[id].s < score) plain[id] = rec; }
   }
   if(Object.keys(found).length < 3 || Object.keys(plain).length >= Object.keys(found).length) Object.keys(plain).forEach(function(id){ if(!found[id]) found[id] = plain[id]; });   // 輪が描かれなかった絵
   var out = {}; Object.keys(found).forEach(function(id){ out[id] = [found[id].x, found[id].y]; });
+  if(btnF.length > kpBtnBest.length) kpBtnBest = btnF;
   return out;
 }
 function kpDraw(){
@@ -2324,6 +2336,7 @@ function kpSetSource(blob){
   return loadImage(blob).then(function(o){ kpSrc = {blob:blob, img:o.img, url:o.url}; });
 }
 function kpRun(auto){
+  kpBtnBest = [];
   auto = auto === true; var kpOk = false;
   if(!auto) clearFail();
   var key = $("key").value.trim(), file = $("file").files[0];
@@ -2353,9 +2366,10 @@ function kpRun(auto){
     var nfound = Object.keys(out).length;
     if(!nfound) throw new Error("返ってきた絵から点を読み取れませんでした。「Nano Bananaが返した点の絵を見る」で、元の絵の上に白い輪つきの色の丸が打たれているか確かめてください。");
     joints = out; kpSel = "";
+    var nbBtn = kpBtnBest.length; if(nbBtn){ buttons = kpBtnBest.map(function(q){ return {x:q[0], y:q[1], on:true}; }); btnMode = false; }      // ボタンの印が打たれていたら、ボタンの位置を置き換える
     return kpSetSource(prep.blob).then(function(){
-      kpDraw(); saveProject();
-      st.textContent = KP.length + "点のうち" + nfound + "点を読み取りました（" + Math.round((Date.now()-t0)/1000) + "秒）。" + (nfound < KP.length ? "「（なし）」の点は、絵の外にあるか、読み取れなかったものです。" : "") + (okRuns > 1 ? " " + okRuns + "回ぶんのまん中の位置です。" + (function(){ var w = KP.filter(function(k){ return kpSpread && kpSpread[k[0]] && kpSpread[k[0]].max > 0.03; }).map(function(k){ return k[1]; }); return w.length ? "回ごとの食い違いが大きい点：" + w.join("、") + "。" : "どの点も、回ごとの食い違いは小さめでした。"; })() : "") + (kpNote ? " " + kpNote : ""); kpOk = true;
+      kpDraw(); saveProject(); if(nbBtn && meshOn){ try{ meshBuildNow(); }catch(e){} }
+      st.textContent = KP.length + "点のうち" + nfound + "点を読み取りました（" + Math.round((Date.now()-t0)/1000) + "秒）。" + (nbBtn ? "ボタンを" + nbBtn + "個見つけました。" : "") + (nfound < KP.length ? "「（なし）」の点は、絵の外にあるか、読み取れなかったものです。" : "") + (okRuns > 1 ? " " + okRuns + "回ぶんのまん中の位置です。" + (function(){ var w = KP.filter(function(k){ return kpSpread && kpSpread[k[0]] && kpSpread[k[0]].max > 0.03; }).map(function(k){ return k[1]; }); return w.length ? "回ごとの食い違いが大きい点：" + w.join("、") + "。" : "どの点も、回ごとの食い違いは小さめでした。"; })() : "") + (kpNote ? " " + kpNote : ""); kpOk = true;
     });
   }).catch(function(e){
     st.textContent = "";
@@ -2375,9 +2389,9 @@ function kpRun(auto){
   cv2.addEventListener("pointermove", function(ev){ if(!drag) return; var p = at(ev); joints[drag] = [Math.min(1, Math.max(0, p[0])), Math.min(1, Math.max(0, p[1]))]; kpDraw(); });
   function end(){ if(!drag) return; drag = ""; kpSel = ""; kpDraw(); saveProject(); meshStale(); }
   cv2.addEventListener("pointerup", end); cv2.addEventListener("pointercancel", end);
-  $("kpPrompt").value = store.get("ls.kpPrompt7") || kpDefaultPrompt();
-  $("kpPrompt").addEventListener("change", function(){ var v = $("kpPrompt").value; store.set("ls.kpPrompt7", v.trim() && v.trim() !== kpDefaultPrompt() ? v : ""); });
-  $("kpPromptReset").addEventListener("click", function(){ $("kpPrompt").value = kpDefaultPrompt(); store.set("ls.kpPrompt7", ""); });
+  $("kpPrompt").value = store.get("ls.kpPrompt8") || kpDefaultPrompt();
+  $("kpPrompt").addEventListener("change", function(){ var v = $("kpPrompt").value; store.set("ls.kpPrompt8", v.trim() && v.trim() !== kpDefaultPrompt() ? v : ""); });
+  $("kpPromptReset").addEventListener("click", function(){ $("kpPrompt").value = kpDefaultPrompt(); store.set("ls.kpPrompt8", ""); });
   if(/^(MINIMAL|MEDIUM|HIGH)$/.test(store.get("ls.kpThink") || "")) $("kpThink").value = store.get("ls.kpThink");
   $("kpThink").addEventListener("change", function(){ store.set("ls.kpThink", $("kpThink").value); });
   $("kpGo").addEventListener("click", kpRun);
@@ -2847,7 +2861,6 @@ function buildMeshes(){
       } else { var hA = J0.neck[0]*gq[0] + J0.neck[1]*gq[1]; ["shoulderR","shoulderL"].forEach(function(nm){ if(J0[nm]){ var hs0 = J0[nm][0]*gq[0] + J0[nm][1]*gq[1]; if(hs0 > hA) hA = hs0; } });
         for(i=0;i<n;i++) if(hh0[i] > hHi) hHi = hh0[i];
         if(hHi - hA > 0.6 * sk.Rh) sl = {kind:"top", s:0, v:0, held:false, fr:-1, hA:hA, hG:hHi, sMin:-0.75 * (hHi - hA), sMax:0.15 * sk.Rh}; } }
-    if(part && sl){ if(part.bt.sl) sl = part.bt.sl; else part.bt.sl = sl; }      // 左右の2枚は、ずり上げの量を共有する（片方だけ上がらないように）
     var bhh = null, bf = null;
     if(part){ bhh = new Float32Array(n); bf = new Float32Array(n); var lnP = part.bt.ln;
       for(i=0;i<n;i++){ var hP = pos[i*2]*lnP.u[0] + pos[i*2+1]*lnP.u[1], dP2 = Math.abs(pos[i*2]*lnP.t[0] + pos[i*2+1]*lnP.t[1] - lnP.at(hP)); bhh[i] = hP; bf[i] = part.side * Math.max(0, 1 - dP2 / part.bt.W);
@@ -2913,6 +2926,18 @@ function meshDepths(ms, sk){
     m.z = out;
   });
   sk.zHead = hn ? hs / hn : 0; sk.depthOK = true;
+  // 顔の向きを変えるときに使う、頭の奥行き（zh）。深度マップの細かいでこぼこや段差をそのまま使うと、指の位置によって顔の一部がつぶれるので、
+  // (1) 顔の肌は、丸い頭の形（ドーム）と半分ずつ混ぜる (2) 頭の中でならす (3) それでも残る傾きの急な所から、回してよい角度の上限（headG）を決める
+  var grd = [];
+  ms.forEach(function(m){ m.zh = null; if(!m.z || !m.hd) return; var n = m.n, r = ROLE[m.L.role] || ROLE["static"], zh = new Float32Array(n), z2 = new Float32Array(n), anyH = false, q, it, e;
+    for(q=0;q<n;q++){ var v = sk.Rh * Math.tanh((m.z[q] - sk.zHead) / sk.Rh);
+      if(m.hd[q] > 0){ anyH = true; if(!r.hair && !m.cloth){ var ddx = (m.pos[q*2] - sk.hc[0]) / (1.15 * sk.Rh), ddy = (m.pos[q*2+1] - sk.hc[1]) / (1.15 * sk.Rh); v = 0.5 * v + 0.5 * sk.Rh * 0.55 * (Math.sqrt(Math.max(0, 1 - ddx*ddx - ddy*ddy)) - 0.5); } }
+      zh[q] = v; }
+    if(!anyH) return; if(!m.nbS) meshNeighbors(m); var NS = m.nbS, NB = m.nb, tmp;
+    for(it=0;it<8;it++){ for(q=0;q<n;q++){ if(m.hd[q] <= 0){ z2[q] = zh[q]; continue; } var s0 = NS[q], s1 = NS[q+1], sm = 0; for(var kk=s0;kk<s1;kk++) sm += zh[NB[kk]]; z2[q] = s1 > s0 ? 0.5 * zh[q] + 0.5 * sm / (s1 - s0) : zh[q]; } tmp = zh; zh = z2; z2 = tmp; }
+    m.zh = zh;
+    for(e=0;e<m.edge.length;e+=2){ var ea = m.edge[e], eb = m.edge[e+1]; if(m.hd[ea] > 0.5 && m.hd[eb] > 0.5){ var el = Math.hypot(m.pos[ea*2]-m.pos[eb*2], m.pos[ea*2+1]-m.pos[eb*2+1]); if(el > 1e-6) grd.push(Math.abs(zh[ea] - zh[eb]) / el); } } });
+  grd.sort(function(a, b){ return a - b; }); sk.headG = grd.length ? grd[Math.floor(grd.length * 0.95)] : 0;
   // 重力が絵の面から傾いているとき、奥向きか手前向きか：頭が脚より手前なら、上から見下ろした絵（重力は奥向き）。脚が手前なら、下から見上げた絵（重力は手前向き）
   var ls = 0, ln = 0, py0 = sk.J.pelvis[1]; ms.forEach(function(m){ if(!m.z || m.cloth) return; var r = ROLE[m.L.role] || ROLE["static"]; if(r.hair) return; for(var q=0;q<m.n;q++) if(m.pos[q*2+1] > py0 + sk.Rh){ ls += m.z[q]; ln++; } });
   var gz = Math.sqrt(Math.max(0, 1 - sk.grav.k * sk.grav.k));
@@ -3030,6 +3055,7 @@ function foldStart(pl){
   if(Fmax < a + 0.1*Rh) return;
   var gd = skel.grav.d; m.fold = pl.fold = {u:u, e0:e0, a:a, F:0, v:0, held:true, Fmax:Fmax, Rl:Rl, up:u[0]*gd[0] + u[1]*gd[1] < -0.2, clear:false};
   if(pl.slide && pl.slide.sl){ pl.slide.sl.held = false; pl.slide = null; }
+  if(pl.slidePeer){ pl.slidePeer.sl.held = false; pl.slidePeer = null; }
 }
 function pullStep(dt){
   for(var i=pulls.length-1;i>=0;i--){ var pl = pulls[i], D = pl.D, V = pl.V;
@@ -3038,7 +3064,7 @@ function pullStep(dt){
       if(pl.fold){ var FO = pl.fold, tp = Math.max(0, tx*FO.u[0] + ty*FO.u[1]), wantF = Math.min(FO.Fmax, (FO.a + tp / 2) * sstep(0.05 * skel.Rh, 0.35 * skel.Rh, tp)); FO.F += (wantF - FO.F) * k; tx = 0; ty = 0; }      // めくっている間：その場の引っ張りはしない
       if(pl.slide && pl.slide.sl){                 // 重力の向きの分は、服ぜんたいのずれに回す（限度を超えた分と、横の分だけが、その場の引っ張りになる）
         var SLp = pl.slide.sl, gdp = skel.grav.d, wantS = Math.max(SLp.sMin, Math.min(SLp.sMax, pl.s0 + tx*gdp[0] + ty*gdp[1])), usedS = wantS - pl.s0;
-        SLp.s += (wantS - SLp.s) * k; SLp.v = 0; tx -= gdp[0] * usedS; ty -= gdp[1] * usedS; }
+        SLp.s += (wantS - SLp.s) * k; SLp.v = 0; tx -= gdp[0] * usedS; ty -= gdp[1] * usedS; if(pl.slidePeer){ pl.slidePeer.sl.s = SLp.s; pl.slidePeer.sl.v = 0; } }
       var tl = Math.hypot(tx, ty), mx = pl.R0 * 1.8;
       if(tl > 1e-6){ var sc = mx * Math.tanh(tl / mx) / tl; tx *= sc; ty *= sc; }
       var nx = D[0] + (tx - D[0])*k, ny = D[1] + (ty - D[1])*k; V[0] = (nx - D[0]) / Math.max(dt, 1e-3); V[1] = (ny - D[1]) / Math.max(dt, 1e-3); D[0] = nx; D[1] = ny;
@@ -3059,7 +3085,7 @@ function pullStep(dt){
       var W = st.w, W2 = st.w2, NS = mm.nbS, NB = mm.nb, v, it, tmp;
       for(v=0;v<nv;v++){ var vx = P[v*2]-gx, vy = P[v*2+1]-gy; W[v] = Math.exp(-(vx*vx + vy*vy) / R2) * SF[v] * gn; }
       // 合わせ目の向こう側の布：ボタンが留まっている高さでは一緒に動き、外してある高さではついてこない（片方だけ引いて開けられる）
-      if(mm.bt && mm !== pl.m && pl.m.bt === mm.bt) for(v=0;v<nv;v++){ var og = btGap(mm.bt, mm.bhh[v]) / (0.08 * skel.Rh); W[v] *= og >= 1 ? 0 : 1 - og; }
+      if(mm.bt && mm !== pl.m && pl.m.bt === mm.bt) for(v=0;v<nv;v++){ var og = btGap(mm.bt, mm.bhh[v]) / (0.03 * skel.Rh); W[v] *= og >= 1 ? 0 : 1 - og; }
       for(it=0;it<4;it++){ for(v=0;v<nv;v++){ var s0 = NS[v], s1 = NS[v+1], sum = 0; for(var j=s0;j<s1;j++) sum += W[NB[j]]; var hv = s1 > s0 ? 0.5*W[v] + 0.5*sum/(s1-s0) : W[v]; W2[v] = hv < W[v] ? hv : W[v]; } tmp = W; W = W2; W2 = tmp; }
       st.w = W; st.w2 = W2;
       // 折り重なり止め：引く向きは全部の頂点で同じなので、三角形の面積は引く量に対してまっすぐ（1次式）に変わる。
@@ -3079,6 +3105,7 @@ function pullEnd(e){
   if(!meshGrab || (e && e.pointerId !== meshGrab.id)) return;
   var pl = meshGrab.pl, r = ROLE[pl.m.L.role] || ROLE["static"]; meshGrab = null; pl.held = false;
   if(pl.slide && pl.slide.sl){ pl.slide.sl.held = false; pl.slide.sl.v = 0; }
+  if(pl.slidePeer){ pl.slidePeer.sl.held = false; pl.slidePeer.sl.v = 0; pl.slidePeer = null; }
   if(pl.fold) pl.fold.held = false;
   var tapB = (pl.moved < pl.R0 * 0.15 && performance.now() - pl.t0 < 350 && buttons.length && skel) ? btnNear(pl.q0, skel.Rh * 0.25) : -1;
   if(tapB >= 0){ buttons[tapB].on = buttons[tapB].on === false; pl.D = [0, 0]; pl.V = [0, 0]; saveProject(); return; }      // ボタンの上を軽くタップ：外す／留める
@@ -3110,6 +3137,8 @@ function drawMesh(){
   var gdx = sk.grav.d[0], gdy = sk.grav.d[1], gk = sk.grav.k, gAcc = 89 * sk.Rh * gk, lMin = 0.15 * sk.Rh, hFit = 0.15 * sk.Rh;
   // 向き：指やマウスの位置（S.ax, S.ay）に合わせて、体を少し、頭をもう少し回す。奥行きのある頂点ほど大きくずれる
   var zk = +$("meshDepth").value / 100, Z3 = !!sk.depthOK && zk > 0, yB = S.axB * 0.14, pB = S.ayB * 0.09 - S.breath * 0.012, yH = S.ax * 0.24, pH = S.ay * 0.17 - S.breath * 0.015;      // 体は頭より少し遅れて向く。息を吸うと、胸と顔が少し起きる
+  // 顔がつぶれない角度まで：奥行きの傾きがいちばん急な所でも、隣の点を追い越さない（布を折りたたむようにならない）ように、頭を回す角度を抑える
+  if(Z3 && sk.headG > 0){ var hMax = 0.55 / (sk.headG * zk), hNow = Math.max(Math.abs(Math.sin(yH)) + Math.abs(Math.sin(yB)), Math.abs(Math.sin(pH)) + Math.abs(Math.sin(pB))); if(hNow > hMax){ yH *= hMax / hNow; pH *= hMax / hNow; } }
   var cyB = Math.cos(yB), syB = Math.sin(yB), cpB = Math.cos(pB), spB = Math.sin(pB), cyH = Math.cos(yH), syH = Math.sin(yH), cpH = Math.cos(pH), spH = Math.sin(pH);
   var bcx = (sk.J.neck[0] + sk.J.pelvis[0]) / 2, bcy = (sk.J.neck[1] + sk.J.pelvis[1]) / 2, hT = sk.idx.head != null ? mats[sk.idx.head] : null;
   var hcx = hT ? hT[0]*sk.hc[0] + hT[2]*sk.hc[1] + hT[4] : sk.hc[0], hcy = hT ? hT[1]*sk.hc[0] + hT[3]*sk.hc[1] + hT[5] : sk.hc[1];
@@ -3195,8 +3224,9 @@ function drawMesh(){
         for(i=0;i<n;i++){ C[i*2] += K[i*2] * CB[i]; C[i*2+1] += K[i*2+1] * CB[i]; } }
     }
     if(ZV) for(i=0;i<n;i++){                         // 奥行きつきの回転：体の軸のまわりに体ぜんたいを、頭の中心のまわりに頭を回す
-      var ox2 = C[i*2], oy2 = C[i*2+1], zz = ZV[i] * zk; ox2 = bcx + (ox2 - bcx) * cyB + zz * syB; oy2 = bcy + (oy2 - bcy) * cpB + zz * spB;
-      var hwt = HD[i]; if(hwt > 0){ var zh = sk.Rh * Math.tanh((ZV[i] - sk.zHead) / sk.Rh) * zk; ox2 += ((ox2 - hcx) * (cyH - 1) + zh * syH) * hwt; oy2 += ((oy2 - hcy) * (cpH - 1) + zh * spH) * hwt; }
+      var ox2 = C[i*2], oy2 = C[i*2+1], zr = ZV[i]; if(m.zh && HD[i] > 0) zr += (sk.zHead + m.zh[i] - zr) * HD[i];      // 頭の所は、体を回すときも、ならした奥行きを使う（深度マップの段差で顔がつぶれないように）
+      var zz = zr * zk; ox2 = bcx + (ox2 - bcx) * cyB + zz * syB; oy2 = bcy + (oy2 - bcy) * cpB + zz * spB;
+      var hwt = HD[i]; if(hwt > 0){ var zh = (m.zh ? m.zh[i] : sk.Rh * Math.tanh((ZV[i] - sk.zHead) / sk.Rh)) * zk; ox2 += ((ox2 - hcx) * (cyH - 1) + zh * syH) * hwt; oy2 += ((oy2 - hcy) * (cpH - 1) + zh * spH) * hwt; }
       C[i*2] = ox2; C[i*2+1] = oy2;
     }
     if(HG) m.cInit = true;
@@ -3298,7 +3328,10 @@ function meshStale(){ if(!meshOn) return; clearTimeout(meshTimer); if(!layers.le
     if(h.m.cloth) R0 = skel.Rh * 0.65;
     var pl = {m:h.m, ms:pullGroup(h.m), wm:new Map(), cloth:!!h.m.cloth, baked:false, g:h.g, q0:q, D:[0,0], V:[0,0], T:[0,0], held:true, poke:false, k:1, gain:sstep(0.02, 0.45, h.s), t0:performance.now(), moved:0, R0:R0, R2:R0*R0};
     if(h.m.sl){ var SL0 = h.m.sl, gd0 = skel.grav.d; pl.slide = h.m; pl.s0 = SL0.s; SL0.held = true; SL0.v = 0;
-      if(SL0.kind === "top" && SL0.s === 0){ SL0.hG = Math.max(SL0.hA + 0.3 * skel.Rh, h.g[0]*gd0[0] + h.g[1]*gd0[1]); SL0.sMin = -0.75 * (SL0.hG - SL0.hA); } }      // 上の服：つまんだ高さから下が、そのまま持ち上がる
+      if(SL0.kind === "top" && SL0.s === 0){ SL0.hG = Math.max(SL0.hA + 0.3 * skel.Rh, h.g[0]*gd0[0] + h.g[1]*gd0[1]); SL0.sMin = -0.75 * (SL0.hG - SL0.hA); }      // 上の服：つまんだ高さから下が、そのまま持ち上がる
+      // 左右に分かれた服：つまんだ高さのボタンが留まっていれば、反対側も一緒に上がる。外してあれば、つまんだ側だけが動く
+      if(h.m.bt){ var lnS = h.m.bt.ln, peer = meshes.filter(function(x){ return x.bt === h.m.bt && x !== h.m && x.sl; })[0];
+        if(peer && btGap(h.m.bt, h.g[0]*lnS.u[0] + h.g[1]*lnS.u[1]) < 0.03 * skel.Rh && Math.abs(peer.sl.s - SL0.s) < 0.02 * skel.Rh){ pl.slidePeer = peer; peer.sl.held = true; peer.sl.v = 0; peer.sl.hG = SL0.hG; peer.sl.sMin = SL0.sMin; } } }
     pulls.push(pl); if(pulls.length > 5) pulls.shift();
     meshGrab = {id:e.pointerId, pl:pl}; try{ cv.setPointerCapture(e.pointerId); }catch(err){}
   });
