@@ -2767,7 +2767,23 @@ function buildMeshes(){
     if(hang && NC && ck !== "sleeves"){ cm = new Float32Array(n * NC); var want = "leg", anyC = false;
       for(i=0;i<n;i++){ if(hang[i] <= 0) continue; for(k=0;k<NC;k++){ var cp = sk.caps[k]; if(cp.kind !== want) continue; var bb0 = sk.bones[cp.bi], sgi = segInfo([pos[i*2], pos[i*2+1]], bb0.a, bb0.b), tq = Math.max(0, Math.min(1, sgi[1])), lim = Math.min(sgi[0], cp.ra + (cp.rb - cp.ra) * tq) * 0.85; if(lim > 1e-4){ cm[i*NC+k] = lim; anyC = true; } } }
       if(!anyC) cm = null; }
-    var m = {L:L, n:n, pos:pos, cur:new Float32Array(n*2), uv:new Float32Array(shape.u), tri:new Uint16Array(shape.tri), edge:new Uint16Array(ed), bi:bi, bw:bw, hw:hw, bu:bu, sf:sf, miss:shape.miss, cloth:ck, hang:hang, cb:cb, cl:cl, cq:cq, cr:cr, cf:hang ? new Float32Array(n) : null, cx:hang ? new Float32Array(n*2) : null, cv:hang ? new Float32Array(n*2) : null, cInit:false, z:null, hd:hd, cm:cm, ca:ca, color:MESH_COLORS[ci++ % MESH_COLORS.length], side:side, legSide:legSide,
+    // 服をまるごと動かす（sl）：重力の向きに沿って、服がずれた量 s を服ごとに1つ持つ（下向きが正）。
+    //  下の服（ズボン・スカート）：腰で止まっているだけなので、下へ引くと服ぜんたいがずり落ち、離してもその場に残る。足首より下へは行かず、そこでたまって縮む。上へはほとんど上がらない
+    //  上の服：肩にかかっているので、すそを持ち上げると、つまんだ所から下がそのまま上がり、肩までの間が縮む。離すと重力で落ちて、元の位置で止まる。下へはほとんど伸びない
+    var sl = null;
+    if(hang && (ck === "bottom" || ck === "top")){ var gq = sk.grav.d, hh0 = new Float32Array(n), ww0 = new Float32Array(n), hLo = 1e9, hHi = -1e9, J0 = sk.J;
+      for(i=0;i<n;i++) hh0[i] = pos[i*2]*gq[0] + pos[i*2+1]*gq[1];
+      if(ck === "bottom"){ var par0 = new Int32Array(n), fnd0 = function(x){ while(par0[x] !== x){ par0[x] = par0[par0[x]]; x = par0[x]; } return x; }, mainC = -1, bdP = 1e9;
+        for(i=0;i<n;i++) par0[i] = i; for(i=0;i<ed.length;i+=2){ var u0 = fnd0(ed[i]), u1 = fnd0(ed[i+1]); if(u0 !== u1) par0[u0] = u1; }
+        for(i=0;i<n;i++){ var dP = Math.hypot(pos[i*2]-J0.pelvis[0], pos[i*2+1]-J0.pelvis[1]); if(dP < bdP){ bdP = dP; mainC = fnd0(i); } }
+        for(i=0;i<n;i++) if(fnd0(i) === mainC){ ww0[i] = 1; if(hh0[i] < hLo) hLo = hh0[i]; if(hh0[i] > hHi) hHi = hh0[i]; }      // 靴や靴下のような離れた部品は動かさない
+        var hAnk = -1e9; ["ankleR","ankleL"].forEach(function(nm){ if(J0[nm]){ var ha = J0[nm][0]*gq[0] + J0[nm][1]*gq[1]; if(ha > hAnk) hAnk = ha; } });
+        var floor0 = hAnk > -1e8 ? Math.max(hHi, hAnk) : hHi + 3 * sk.Rh;
+        if(hHi - hLo > 0.3 * sk.Rh) sl = {kind:"bottom", s:0, v:0, held:false, h:hh0, w:ww0, top0:hLo, bottom0:hHi, floor:floor0, sMin:-0.25 * sk.Rh, sMax:floor0 - hLo - 0.15 * (hHi - hLo)};
+      } else { var hA = J0.neck[0]*gq[0] + J0.neck[1]*gq[1]; ["shoulderR","shoulderL"].forEach(function(nm){ if(J0[nm]){ var hs0 = J0[nm][0]*gq[0] + J0[nm][1]*gq[1]; if(hs0 > hA) hA = hs0; } });
+        for(i=0;i<n;i++) if(hh0[i] > hHi) hHi = hh0[i];
+        if(hHi - hA > 0.6 * sk.Rh) sl = {kind:"top", s:0, v:0, held:false, h:hh0, w:null, hA:hA, hG:hHi, sMin:-0.75 * (hHi - hA), sMax:0.15 * sk.Rh}; } }
+    var m = {L:L, n:n, pos:pos, sl:sl, cur:new Float32Array(n*2), uv:new Float32Array(shape.u), tri:new Uint16Array(shape.tri), edge:new Uint16Array(ed), bi:bi, bw:bw, hw:hw, bu:bu, sf:sf, miss:shape.miss, cloth:ck, hang:hang, cb:cb, cl:cl, cq:cq, cr:cr, cf:hang ? new Float32Array(n) : null, cx:hang ? new Float32Array(n*2) : null, cv:hang ? new Float32Array(n*2) : null, cInit:false, z:null, hd:hd, cm:cm, ca:ca, color:MESH_COLORS[ci++ % MESH_COLORS.length], side:side, legSide:legSide,
       vb:gl.createBuffer(), tb:gl.createBuffer(), ib:gl.createBuffer(), eb:gl.createBuffer()};
     gl.bindBuffer(gl.ARRAY_BUFFER, m.vb); gl.bufferData(gl.ARRAY_BUFFER, m.cur, gl.DYNAMIC_DRAW);
     gl.bindBuffer(gl.ARRAY_BUFFER, m.tb); gl.bufferData(gl.ARRAY_BUFFER, m.uv, gl.STATIC_DRAW);
@@ -2919,7 +2935,11 @@ function meshNeighbors(m){                       // 頂点ごとの、辺でつ�
 function pullStep(dt){
   for(var i=pulls.length-1;i>=0;i--){ var pl = pulls[i], D = pl.D, V = pl.V;
     if(pl.held){                                   // つまんでいる間：指についていく。伸びすぎて網が裏返らないように、遠くでは頭打ち
-      var tx = pl.T[0], ty = pl.T[1], tl = Math.hypot(tx, ty), mx = pl.R0 * 1.8, k = 1 - Math.exp(-dt*28);
+      var tx = pl.T[0], ty = pl.T[1], k = 1 - Math.exp(-dt*28);
+      if(pl.slide && pl.slide.sl){                 // 重力の向きの分は、服ぜんたいのずれに回す（限度を超えた分と、横の分だけが、その場の引っ張りになる）
+        var SLp = pl.slide.sl, gdp = skel.grav.d, wantS = Math.max(SLp.sMin, Math.min(SLp.sMax, pl.s0 + tx*gdp[0] + ty*gdp[1])), usedS = wantS - pl.s0;
+        SLp.s += (wantS - SLp.s) * k; SLp.v = 0; tx -= gdp[0] * usedS; ty -= gdp[1] * usedS; }
+      var tl = Math.hypot(tx, ty), mx = pl.R0 * 1.8;
       if(tl > 1e-6){ var sc = mx * Math.tanh(tl / mx) / tl; tx *= sc; ty *= sc; }
       var nx = D[0] + (tx - D[0])*k, ny = D[1] + (ty - D[1])*k; V[0] = (nx - D[0]) / Math.max(dt, 1e-3); V[1] = (ny - D[1]) / Math.max(dt, 1e-3); D[0] = nx; D[1] = ny;
     } else {                                       // 離したあと：ばねで揺れながら戻る
@@ -2956,6 +2976,7 @@ function pullStep(dt){
 function pullEnd(e){
   if(!meshGrab || (e && e.pointerId !== meshGrab.id)) return;
   var pl = meshGrab.pl, r = ROLE[pl.m.L.role] || ROLE["static"]; meshGrab = null; pl.held = false;
+  if(pl.slide && pl.slide.sl){ pl.slide.sl.held = false; pl.slide.sl.v = 0; }
   if(pl.moved < pl.R0 * 0.15 && performance.now() - pl.t0 < 350){          // 軽いタップ：ぷにっとへこんで戻る。胸の上なら、胸のばねも揺らす
     pl.poke = true; pl.D = [0, 0]; pl.V = [-11, 0];
     if(skel && skel.bust.length && bustWeight(pl.g, skel) > 0.15) M.bv[1] += 10;
@@ -3005,10 +3026,18 @@ function drawMesh(){
     var n = m.n, P = m.pos, C = m.cur, i, k, swing = r.hair ? S.sw[r.hair-1] * hairK : 0, act = null, HG = m.hang, CM = m.cm, CBA = m.cb, fixed = r.g === 0 || r.g === 3;
     if(pulls.length){ act = pulls.filter(function(q){ return q.ms.indexOf(m) >= 0; }); if(!act.length) act = null; }
     var kfA = 1 - Math.exp(-pdt * 12), kfD = 1 - Math.exp(-pdt * 3.5), wnd = S.wind || 0, wAbs = Math.abs(wnd) * 0.25;
+    // 服ぜんたいのずれ：持ち上げた分は、離すと重力で落ちて、元の位置（0）でそのまま止まる。下の服を下げた分は、その場に残る。上の服を下へ引いた分は、すっと戻る
+    var SL = m.sl, slS = 0, slF = 1;
+    if(SL){
+      if(!SL.held){ if(SL.s < 0){ SL.v += (gAcc * 0.4 - 5 * SL.v) * pdt; SL.s += SL.v * pdt; if(SL.s >= 0){ SL.s = 0; SL.v = 0; } }
+        else if(SL.kind === "top" && SL.s > 0){ SL.s *= Math.exp(-pdt * 10); if(SL.s < 1e-4) SL.s = 0; SL.v = 0; }
+        else SL.v = 0; }
+      slS = SL.s; if(SL.kind === "bottom" && SL.bottom0 + slS > SL.floor) slF = Math.max(0.15, (SL.floor - SL.top0 - slS) / (SL.bottom0 - SL.top0)); }
     var ZV = Z3 ? m.z : null, HD = m.hd;
     var px = (r.g === 2 && !ZV) ? S.ax * sk.Rh * (r.z || 0) * 0.16 : 0, py = (r.g === 2 && !ZV) ? S.ay * sk.Rh * (r.z || 0) * 0.16 : 0;   // 奥行きが無いとき：顔のパーツを、役割ごとの決まった量だけずらす
     for(i=0;i<n;i++){
       var x = P[i*2], y = P[i*2+1];
+      if(slS !== 0){ var dhS = SL.kind === "bottom" ? SL.w[i] * (slS + (SL.h[i] - SL.top0) * (slF - 1)) : slS * Math.max(0, Math.min(1, (SL.h[i] - SL.hA) / (SL.hG - SL.hA))); x += gdx * dhS; y += gdy * dhS; }
       if(r.hair && m.hw[i] > 0){ var w = m.hw[i]; x += (swing*w + Math.sin(S.t*1.9 + y*11.0) * S.wave * w) * sk.Rh; y -= Math.abs(swing) * w * 0.07 * sk.Rh; }
       if(m.bu[i] > 0){ x += S.bo[0] * sk.Rh * m.bu[i]; y += S.bo[1] * sk.Rh * m.bu[i]; }
       x += px; y += py;
@@ -3138,6 +3167,8 @@ function meshStale(){ if(!meshOn) return; clearTimeout(meshTimer); if(!layers.le
     var rr = ROLE[h.m.L.role] || ROLE["static"], R0 = skel.Rh * (rr.hair ? 0.7 : 0.5);
     if(h.m.cloth) R0 = skel.Rh * 0.65;
     var pl = {m:h.m, ms:pullGroup(h.m), wm:new Map(), cloth:!!h.m.cloth, baked:false, g:h.g, q0:q, D:[0,0], V:[0,0], T:[0,0], held:true, poke:false, k:1, gain:sstep(0.02, 0.45, h.s), t0:performance.now(), moved:0, R0:R0, R2:R0*R0};
+    if(h.m.sl){ var SL0 = h.m.sl, gd0 = skel.grav.d; pl.slide = h.m; pl.s0 = SL0.s; SL0.held = true; SL0.v = 0;
+      if(SL0.kind === "top" && SL0.s === 0){ SL0.hG = Math.max(SL0.hA + 0.3 * skel.Rh, h.g[0]*gd0[0] + h.g[1]*gd0[1]); SL0.sMin = -0.75 * (SL0.hG - SL0.hA); } }      // 上の服：つまんだ高さから下が、そのまま持ち上がる
     pulls.push(pl); if(pulls.length > 5) pulls.shift();
     meshGrab = {id:e.pointerId, pl:pl}; try{ cv.setPointerCapture(e.pointerId); }catch(err){}
   });
