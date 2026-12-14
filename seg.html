@@ -310,9 +310,10 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
     <div class="row"><h2>レイヤー（下が手前）</h2><span class="name" id="layerCount" style="margin-left:auto"></span></div>
     <p class="hint">役割を変えると動き方が変わります。重なりがおかしいときは「奥へ」「手前へ」で並べ替えてください。</p>
     <details id="segBox" hidden>
-      <summary>Nano Bananaが返した色分けの絵を見る</summary>
-      <p class="hint">この色のかたまりどおりに、元の絵を切り抜いています。分かれ方がおかしいときは、まずここを見てください。</p>
-      <img id="segImg" alt="パーツごとに色分けされた絵" style="display:block;max-width:100%;border-radius:10px;border:1px solid var(--line)">
+      <summary>色分けの絵（カラーマップ）を見る</summary>
+      <p class="hint">上が、Nano Bananaが返した絵そのもの（元の絵が薄く残り、パーツの色と関節の点が重なっているはずです）。下が、そこから読み取ったパーツの分かれ方です（赤＝後ろ髪、緑＝脚、青＝体の肌、黄＝下の服、紫＝上の服、水色＝腕、だいだい＝袖、青紫＝前髪、黒＝背景）。下の絵のかたまりどおりに、元の絵を切り抜いています。分かれ方がおかしいときは、まずここを見てください。プロジェクトと一緒に保存されるので、開き直しても見られます。</p>
+      <img id="segImg" alt="Nano Bananaが返した、色分けと関節の点の絵" style="display:block;max-width:100%;border-radius:10px;border:1px solid var(--line)">
+      <img id="segImg2" alt="読み取ったパーツの分かれ方" style="display:block;max-width:100%;border-radius:10px;border:1px solid var(--line)">
       <div class="row"><a class="pill" id="segSave" download="色分け.png" style="border:1px solid var(--line);color:var(--ink);text-decoration:none">色分けの絵を保存</a></div>
     </details>
     <ul class="layers" id="layers"></ul>
@@ -976,7 +977,7 @@ function idb(){ return new Promise(function(res, rej){ try{
 }catch(e){ rej(e); } }); }
 function saveProject(){
   if(!layers.length) return;
-  var rec = {crop:crop, bones:bonesUser, headScale:$("sHead").value, depth:depth ? depth.blob : null, depthFlip:depthFlip, source:source, buttons:buttons.map(function(b){ return {x:b.x, y:b.y, on:b.on !== false}; }), cuts:cuts, joints:joints, jointsSrc:(joints && kpSrc) ? kpSrc.blob : null,
+  var rec = {crop:crop, bones:bonesUser, headScale:$("sHead").value, depth:depth ? depth.blob : null, depthFlip:depthFlip, source:source, buttons:buttons.map(function(b){ return {x:b.x, y:b.y, on:b.on !== false}; }), cuts:cuts, seg:segLast, segClean:segLastClean, joints:joints, jointsSrc:(joints && kpSrc) ? kpSrc.blob : null,
     layers:layers.map(function(L){ return {name:L.name, role:L.role, visible:L.visible, blob:L.blob, auto:!!L.auto, core:L.coreBlob || null, completed:!!L.completed, kind:L.kind || null, part:L.part == null ? null : L.part}; })};
   idb().then(function(db){ db.transaction("kv", "readwrite").objectStore("kv").put(rec, "lastSeg"); }).catch(function(){});
 }
@@ -1366,6 +1367,8 @@ function segPrompt(parts){
     + "- Over the ghost, tint every listed part of the main character with its assigned color at about 70% opacity, so the ghost lines remain faintly visible through the color.\n"
     + "- One uniform color per part: no shading, no gradients, no outlines between parts, no texture of the original.\n"
     + "- Each pixel gets the color of the part that is VISIBLE (in front) at that pixel. Follow the exact outlines of the reference.\n"
+    + "- Outlines and shadows belong to the part they are drawn on, and are tinted with that part's color just like the rest of it: the contour line of the shirt is shirt, a shadow that the hair casts on the face is face (it lies on the skin). Dark lines and dark shaded areas must NOT be left untinted.\n"
+    + "- Neighboring parts meet edge to edge with a hard boundary: no gap, no uncolored strip, and no blended or anti-aliased transition between two tints (a mixed color would be read as a third part).\n"
     + SEG_DEFS.slice(0, parts.length).map(function(d, i){ return "- " + PALETTE[i] + " = " + d[0] + ": " + d[1]; }).join("\n") + "\n"
     + "- Every pixel of the character belongs to exactly one listed part. If a listed part does not exist in the image, do not use its color.\n"
     + "- Everything that is not a listed part (background, text, effects, furniture, other characters) gets NO color at all: only the pale gray ghost.\n\n"
@@ -1397,10 +1400,36 @@ function segClean(img, pts){
       if(x0 > 0 && !seen[p-1] && cls[p-1] === 0){ seen[p-1] = 1; st.push(p-1); } if(x0 < W-1 && !seen[p+1] && cls[p+1] === 0){ seen[p+1] = 1; st.push(p+1); }
       if(y0 > 0 && !seen[p-W] && cls[p-W] === 0){ seen[p-W] = 1; st.push(p-W); } if(y0 < H-1 && !seen[p+W] && cls[p+W] === 0){ seen[p+W] = 1; st.push(p+W); } }
     if(!edge && comp.length <= lim) comp.forEach(function(q){ cls[q] = 255; }); }
+  // 境目のごみ取り：パーツの境目は、色が混ざって別のパーツの色に見えたり（赤と青の間が紫になる、など）、輪郭線や影に色が乗らずに背景あつかいになったりする。
+  //  (1) どのパーツも、ふちを2画素ぶん削る（細い線のようなかたまりは、まるごと消える）
+  //  (2) 小さな飛び地（そのパーツのいちばん大きいかたまりにくらべて、ごく小さいもの）も消す
+  //  (3) 消した所は「未定」にして、まわりの残ったかたまりから埋め直す。先に体や服の側から4画素ぶん広げてから、背景も含めて全部を広げる
+  //      （キャラクターの輪郭線が、背景の側に取り残されないように）
+  var pass, tmpC = new Uint8Array(n), x1, y1;
+  for(pass=0;pass<2;pass++){ tmpC.set(cls);
+    for(y1=0;y1<H;y1++) for(x1=0;x1<W;x1++){ i = y1*W+x1; var c0 = tmpC[i]; if(c0 === 255) continue;
+      if((x1 > 0 && tmpC[i-1] !== c0) || (x1 < W-1 && tmpC[i+1] !== c0) || (y1 > 0 && tmpC[i-W] !== c0) || (y1 < H-1 && tmpC[i+W] !== c0)) cls[i] = 255; } }
+  var seen2 = new Uint8Array(n), comps = [], biggest = {}, st2 = [];
+  for(i=0;i<n;i++){ if(cls[i] === 255 || seen2[i]) continue; var cv0 = cls[i], list = [], cnt2 = 0, edge2 = false; seen2[i] = 1; st2.push(i);
+    while(st2.length){ var p2 = st2.pop(), xa = p2 % W, ya = (p2 - xa) / W; cnt2++; if(list.length < 6000) list.push(p2); if(xa === 0 || ya === 0 || xa === W-1 || ya === H-1) edge2 = true;
+      if(xa > 0 && !seen2[p2-1] && cls[p2-1] === cv0){ seen2[p2-1] = 1; st2.push(p2-1); } if(xa < W-1 && !seen2[p2+1] && cls[p2+1] === cv0){ seen2[p2+1] = 1; st2.push(p2+1); }
+      if(ya > 0 && !seen2[p2-W] && cls[p2-W] === cv0){ seen2[p2-W] = 1; st2.push(p2-W); } if(ya < H-1 && !seen2[p2+W] && cls[p2+W] === cv0){ seen2[p2+W] = 1; st2.push(p2+W); } }
+    comps.push({v:cv0, n:cnt2, list:list, edge:edge2}); if(!biggest[cv0] || cnt2 > biggest[cv0]) biggest[cv0] = cnt2; }
+  comps.forEach(function(cp){ var small = cp.n < Math.max(60, n * 0.0005) || (cp.v !== 0 && cp.n < biggest[cp.v] * 0.03); if(cp.v === 0 && cp.edge) small = false;
+    if(small && cp.n <= cp.list.length) cp.list.forEach(function(q){ cls[q] = 255; }); });
+  function growFrom(keepBg, steps){ var cur = [], nxt, sN, p3, xb, yb;
+    for(p3=0;p3<n;p3++){ if(cls[p3] === 255 || (!keepBg && cls[p3] === 0)) continue; xb = p3 % W; yb = (p3 - xb) / W;
+      if((xb > 0 && cls[p3-1] === 255) || (xb < W-1 && cls[p3+1] === 255) || (yb > 0 && cls[p3-W] === 255) || (yb < H-1 && cls[p3+W] === 255)) cur.push(p3); }
+    for(sN=0; sN<steps && cur.length; sN++){ nxt = [];
+      for(var qi=0;qi<cur.length;qi++){ p3 = cur[qi]; xb = p3 % W; yb = (p3 - xb) / W; var cv = cls[p3];
+        if(xb > 0 && cls[p3-1] === 255){ cls[p3-1] = cv; nxt.push(p3-1); } if(xb < W-1 && cls[p3+1] === 255){ cls[p3+1] = cv; nxt.push(p3+1); }
+        if(yb > 0 && cls[p3-W] === 255){ cls[p3-W] = cv; nxt.push(p3-W); } if(yb < H-1 && cls[p3+W] === 255){ cls[p3+W] = cv; nxt.push(p3+W); } }
+      cur = nxt; } }
+  growFrom(false, 4); growFrom(true, 1e9);
   for(i=0;i<n;i++){ var v = cls[i], q3 = v === 0 ? [0,0,0] : v === 255 ? [128,128,128] : pal[v-1]; d[i*4] = q3[0]; d[i*4+1] = q3[1]; d[i*4+2] = q3[2]; d[i*4+3] = 255; }
   g.putImageData(id, 0, 0); return canvasToBlob(c, "image/png");
 }
-var segJoints = null, segBtns = [];
+var segJoints = null, segBtns = [], segCleanBlob = null;
 function buildFromSeg(segBlob, srcBlob, parts){
   return Promise.all([loadImage(segBlob), loadImage(srcBlob)]).then(function(o){
     var si = o[0].img, im = o[1].img, W = Math.min(1024, im.naturalWidth), H = Math.max(8, Math.round(W * im.naturalHeight / im.naturalWidth)), n = W*H;
@@ -1546,12 +1575,14 @@ function completeLayer(L, btn){
 var SD_NEG = "face, eyes, mouth, 1girl, 1boy, nsfw, nude, background, scenery, text, watermark, signature, lowres, blurry, jpeg artifacts, realistic, 3d";
 var sdCnModel = "", sdCkpt = "", sdBusy = false, sdStop = false, sdSampler = "Euler a";
 var LAYER_ONLY = true;                        // お試し版：レイヤー分けだけ。深度・閉じ目のAI・隠れた所の描き足しは出さない
-var segUrl = "";
-function showSeg(blob){
-  if(segUrl) URL.revokeObjectURL(segUrl);
-  segUrl = blob ? URL.createObjectURL(blob) : "";
-  $("segBox").hidden = !blob; if(!blob){ $("segBox").open = false; $("segImg").removeAttribute("src"); return; }
-  $("segImg").src = segUrl; $("segSave").href = segUrl;
+var segUrl = "", segUrl2 = "", segLast = null, segLastClean = null;
+function showSeg(blob, clean){
+  if(segUrl) URL.revokeObjectURL(segUrl); if(segUrl2) URL.revokeObjectURL(segUrl2);
+  segLast = blob || null; segLastClean = (blob && clean) || null;
+  segUrl = blob ? URL.createObjectURL(blob) : ""; segUrl2 = segLastClean ? URL.createObjectURL(segLastClean) : "";
+  $("segBox").hidden = !blob; if(!blob){ $("segBox").open = false; $("segImg").removeAttribute("src"); $("segImg2").removeAttribute("src"); return; }
+  $("segBox").open = true; $("segImg").src = segUrl; $("segSave").href = segUrl;
+  if(segUrl2){ $("segImg2").src = segUrl2; $("segImg2").hidden = false; } else { $("segImg2").removeAttribute("src"); $("segImg2").hidden = true; }
 }
 function fillMode(){ return LAYER_ONLY ? "none" : $("fill").value; }
 function sdOn(){ return fillMode() === "sd"; }
@@ -3537,7 +3568,7 @@ function runSeg(){
       var pts = Object.keys(jo).map(function(k2){ return jo[k2]; }).concat(kpBtnBest);
       segJoints = Object.keys(jo).length >= 6 ? jo : null; segBtns = kpBtnBest.slice();
       if(!segJoints) notes.push("関節の点を読み取れませんでした（" + Object.keys(jo).length + "点）。下の「関節の点を打たせる」で、別に打たせてください。");
-      return segClean(o.img, pts).then(function(bl){ URL.revokeObjectURL(o.url); return buildFromSeg(bl, prep.blob, parts); }); });
+      return segClean(o.img, pts).then(function(bl){ URL.revokeObjectURL(o.url); segCleanBlob = bl; return buildFromSeg(bl, prep.blob, parts); }); });
   }).then(function(items){
     if(items.length < 2) throw new Error("色分けの絵からパーツを読み取れませんでした。もう一度試してください。");
     return Promise.all(items.map(function(it){ return addLayer(it.blob, it.name, it.role, true).then(function(L){ L.coreBlob = it.core; return L; }); }));
@@ -3545,7 +3576,7 @@ function runSeg(){
     bonesUser = null; $("sHead").value = 100; source = {blob:prep.blob, ratio:prep.ratio};
     return setDepth(dres && dres.ok ? dres.v[0] : null).then(function(){
       list.forEach(function(L){ L.kind = partKind(L.name, 0, 0, ""); });
-      setLayers(list, prep.crop); showSeg(segShown);
+      showSeg(segShown, segCleanBlob); setLayers(list, prep.crop); saveProject();
       if(segJoints){ joints = segJoints; kpSel = ""; kpSpread = null; buttons = segBtns.map(function(q){ return {x:q[0], y:q[1], on:true}; }); kpSetSource(prep.blob).then(function(){ kpDraw(); saveProject(); }).catch(function(){}); }
       if(cres && !cres.ok) notes.push("AIの閉じ目は作れなかったので、自動で合成しました：" + cres.e.message);
       if(!cres || !cres.ok) return;
@@ -3737,6 +3768,7 @@ loadPlan();
 loadProject().then(function(rec){
   if(!rec || !rec.layers || !rec.layers.length) return clearAll();
   bonesUser = rec.bones || null; depthFlip = !!rec.depthFlip; source = rec.source || null; if(rec.headScale) $("sHead").value = rec.headScale;
+  if(rec.seg) showSeg(rec.seg, rec.segClean || null);
   buttons = (rec.buttons || []).map(function(b){ return {x:+b.x, y:+b.y, on:b.on !== false}; }); cuts = (rec.cuts || []).filter(function(c){ return c && c.pts && c.pts.length >= 2; });
   joints = rec.joints || null; if(joints && (rec.jointsSrc || source)) kpSetSource(rec.jointsSrc || source.blob).then(kpDraw).catch(function(){});
   return setDepth(rec.depth || null).then(function(){ return Promise.all(rec.layers.map(function(l){ return addLayer(l.blob, l.name, l.role, l.visible); })); })
