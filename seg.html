@@ -136,7 +136,7 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
       <label for="split">分け方</label>
       <select id="split">
         <option value="prompt">プロンプトで描き分ける（隠れた所もAIが描く）</option>
-        <option value="seg" selected>色分けで切り抜く（元の絵の画素のまま・関節の点も同じ1枚で）</option>
+        <option value="seg" selected>色分けで切り抜く（元の絵の画素のまま）</option>
       </select>
     </div>
     <div id="promptBox" style="display:flex;flex-direction:column;gap:10px">
@@ -338,7 +338,7 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
     <p class="hint">役割を変えると動き方が変わります。重なりがおかしいときは「奥へ」「手前へ」で並べ替えてください。</p>
     <details id="segBox" hidden>
       <summary>色分けの絵（カラーマップ）を見る</summary>
-      <p class="hint">上が、Nano Bananaが返した絵そのもの（元の絵が薄く残り、パーツの色と関節の点が重なっているはずです）。下が、そこから読み取ったパーツの分かれ方です（赤＝後ろ髪、緑＝脚（タイツ・靴下・靴も含む）、青＝体の肌、黄＝下の服、紫＝上の服、水色＝腕、だいだい＝袖、青紫＝前髪、黒＝背景）。下の絵のかたまりどおりに、元の絵を切り抜いています。分かれ方がおかしいときは、まずここを見てください。プロジェクトと一緒に保存されるので、開き直しても見られます。</p>
+      <p class="hint">上が、Nano Bananaが返した色分けの絵そのもの。下が、そこから読み取ったパーツの分かれ方です（赤＝後ろ髪、緑＝脚（タイツ・靴下・靴も含む）、青＝体の肌、黄＝下の服、紫＝上の服、水色＝腕、だいだい＝袖、青紫＝前髪、黒＝背景）。下の絵のかたまりどおりに、元の絵を切り抜いています。分かれ方がおかしいときは、まずここを見てください。プロジェクトと一緒に保存されるので、開き直しても見られます。</p>
       <img id="segImg" alt="Nano Bananaが返した、色分けと関節の点の絵" style="display:block;max-width:100%;border-radius:10px;border:1px solid var(--line)">
       <img id="segImg2" alt="読み取ったパーツの分かれ方" style="display:block;max-width:100%;border-radius:10px;border:1px solid var(--line)">
       <div class="row"><a class="pill" id="segSave" download="色分け.png" style="border:1px solid var(--line);color:var(--ink);text-decoration:none">色分けの絵を保存</a></div>
@@ -1393,29 +1393,22 @@ function callImages(key, prep, prompt, sizeKey, signal, opts){
 
 // ───────── 切り抜き方式：色分けの絵を読み取り、元の絵をパーツごとに切り抜く
 function segPrompt(parts){
-  var kp = kpDefaultPrompt(), ka = kp.indexOf("[Marker Specification"), kb = kp.indexOf("[Final Verification]"), marks = ka >= 0 && kb > ka ? kp.slice(ka, kb) : "";
-  return "[Task: Part Color Map + Landmark Markers, Drawn Over a Faint Copy of the Reference Image]\n"
-    + "Target: Output ONE image, aligned 1:1 with every pixel of the reference illustration: identical canvas, aspect ratio, framing, scale and position. No re-centering, cropping, zooming, or redrawing of the pose. The image is built from three things stacked from bottom to top: (1) a faint ghost of the reference, (2) a flat semi-transparent color over each body/clothing part, (3) small ringed landmark markers. It will be read by software, so alignment and exact colors matter more than looks.\n\n"
-    + "[1. Ghost of the Reference — Keeps Everything Aligned]\n"
-    + "- Start from the reference illustration itself, left exactly where it is. Convert it to grayscale and fade it toward white to about 25% strength, like a pale pencil underdrawing.\n"
-    + "- No color of the original remains, but its lines stay faintly visible everywhere, including under the part colors. Do not redraw, simplify, shift or restyle it.\n\n"
-    + "[2. Part Colors — One Flat Semi-Transparent Color per Part]\n"
-    + "- Over the ghost, tint every listed part of the main character with its assigned color at about 70% opacity, so the ghost lines remain faintly visible through the color.\n"
-    + "- One uniform color per part: no shading, no gradients, no outlines between parts, no texture of the original.\n"
-    + "- Each pixel gets the color of the part that is VISIBLE (in front) at that pixel. Follow the exact outlines of the reference.\n"
-    + "- Outlines and shadows belong to the part they are drawn on, and are tinted with that part's color just like the rest of it: the contour line of the shirt is shirt, a shadow that the hair casts on the face is face (it lies on the skin). Dark lines and dark shaded areas must NOT be left untinted.\n"
-    + "- Neighboring parts meet edge to edge with a hard boundary: no gap, no uncolored strip, and no blended or anti-aliased transition between two tints (a mixed color would be read as a third part).\n"
+  return "[Task: Pixel-Accurate Part Segmentation Map]\n"
+    + "Generate a segmentation map of the reference illustration, aligned 1:1 with every pixel of it: identical canvas, aspect ratio, framing, scale and position. No re-centering, cropping or zooming.\n\n"
+    + "[Colors]\n"
+    + "- Paint each listed part of the main character with exactly its flat, fully opaque color. Each pixel gets the color of the part that is VISIBLE (in front) at that pixel.\n"
     + SEG_DEFS.slice(0, parts.length).map(function(d, i){ return "- " + PALETTE[i] + " = " + d[0] + ": " + d[1]; }).join("\n") + "\n"
-    + "- Every pixel of the character belongs to exactly one listed part. If a listed part does not exist in the image, do not use its color.\n"
-    + "- Everything that is not a listed part (background, text, effects, furniture, other characters) gets NO color at all: only the pale gray ghost.\n\n"
-    + "[3. Landmark Markers — Drawn On Top of the Part Colors]\n"
-    + "- On top of everything, draw the ringed marker dots defined below: one per anatomical landmark, two for the direction of gravity, and one on every front button of the top garment.\n"
-    + "- Markers are fully opaque. Their core colors are the landmark colors listed below, which are separate from the part colors: a part is a large tinted area, a marker is a small solid dot with a white ring and a black outline.\n\n"
-    + marks
+    + "- Everything that is not a listed part (background, text, effects, furniture, other characters) is pure black #000000.\n"
+    + "- Use only these exact colors. Nothing of the original image remains: no texture, no shading, no gradients, no line art.\n\n"
+    + "[Boundaries — This Is What Matters Most]\n"
+    + "- Follow the true outline of every part exactly, pixel for pixel: every strand and tip of hair, every finger, the collar, cuffs, hems, straps and folds. Do not round off, simplify, thicken or shrink the shapes.\n"
+    + "- Thin and small shapes count: loose hair strands over the face or shoulders, fingers, ribbons and straps keep their own color at their true width.\n"
+    + "- Outlines and shadows belong to the part they are drawn on: the contour line of the shirt is shirt, and a shadow that the hair casts on the face is face.\n"
+    + "- Neighboring parts meet edge to edge with a hard boundary: no gap, no black strip, no outline between them, and no blended or anti-aliased transition (a mixed color would be read as a third part).\n"
+    + "- Every pixel of the character belongs to exactly one listed part. If a listed part does not exist in the image, do not use its color.\n\n"
     + "[Final Verification]\n"
-    + "- Confirm the ghost of the reference is still faintly visible over the whole canvas and nothing has shifted, been cropped or redrawn.\n"
-    + "- Confirm only the " + parts.length + " listed part colors are used as tints, each as one flat color, and the background has no tint.\n"
-    + "- Confirm every marker is a solid colored core + white ring + thin black outline, placed on its landmark, with left and right on the character's own sides.";
+    + "- Confirm the silhouette of the colored area matches the character's silhouette exactly, and nothing has shifted or been cropped.\n"
+    + "- Confirm only the " + parts.length + " listed colors and black are used, each as one flat color.";
 }
 // 返ってきた絵を、色分けだけの絵に直す：薄く残した元の絵（灰色）を取り除き、色あいだけで8色に振り分ける。
 // 関節の点の丸と、体の中の小さな色なしの穴は「未定」（灰色）にして、あとでまわりの色から決めてもらう
@@ -1437,12 +1430,11 @@ function segClean(img, pts){
       if(y0 > 0 && !seen[p-W] && cls[p-W] === 0){ seen[p-W] = 1; st.push(p-W); } if(y0 < H-1 && !seen[p+W] && cls[p+W] === 0){ seen[p+W] = 1; st.push(p+W); } }
     if(!edge && comp.length <= lim) comp.forEach(function(q){ cls[q] = 255; }); }
   // 境目のごみ取り：パーツの境目は、色が混ざって別のパーツの色に見えたり（赤と青の間が紫になる、など）、輪郭線や影に色が乗らずに背景あつかいになったりする。
-  //  (1) どのパーツも、ふちを2画素ぶん削る（細い線のようなかたまりは、まるごと消える）
-  //  (2) 小さな飛び地（そのパーツのいちばん大きいかたまりにくらべて、ごく小さいもの）も消す
-  //  (3) 消した所は「未定」にして、まわりの残ったかたまりから埋め直す。先に体や服の側から4画素ぶん広げてから、背景も含めて全部を広げる
-  //      （キャラクターの輪郭線が、背景の側に取り残されないように）
+  //  (1) どのパーツも、ふちを1画素だけ削る（境目の、色が混ざった1画素の線が消える。髪の毛先や指のような細い形は残る）
+  //  (2) ごく小さな飛び地だけ消す（手先のような、小さくても本物のかたまりは残す）
+  //  (3) 消した所は「未定」にして、まわりの残ったかたまりから、全部を同時に広げて埋め直す（色の境目は、元の位置から動かない）
   var pass, tmpC = new Uint8Array(n), x1, y1;
-  for(pass=0;pass<2;pass++){ tmpC.set(cls);
+  for(pass=0;pass<1;pass++){ tmpC.set(cls);
     for(y1=0;y1<H;y1++) for(x1=0;x1<W;x1++){ i = y1*W+x1; var c0 = tmpC[i]; if(c0 === 255) continue;
       if((x1 > 0 && tmpC[i-1] !== c0) || (x1 < W-1 && tmpC[i+1] !== c0) || (y1 > 0 && tmpC[i-W] !== c0) || (y1 < H-1 && tmpC[i+W] !== c0)) cls[i] = 255; } }
   var seen2 = new Uint8Array(n), comps = [], biggest = {}, st2 = [];
@@ -1451,7 +1443,7 @@ function segClean(img, pts){
       if(xa > 0 && !seen2[p2-1] && cls[p2-1] === cv0){ seen2[p2-1] = 1; st2.push(p2-1); } if(xa < W-1 && !seen2[p2+1] && cls[p2+1] === cv0){ seen2[p2+1] = 1; st2.push(p2+1); }
       if(ya > 0 && !seen2[p2-W] && cls[p2-W] === cv0){ seen2[p2-W] = 1; st2.push(p2-W); } if(ya < H-1 && !seen2[p2+W] && cls[p2+W] === cv0){ seen2[p2+W] = 1; st2.push(p2+W); } }
     comps.push({v:cv0, n:cnt2, list:list, edge:edge2}); if(!biggest[cv0] || cnt2 > biggest[cv0]) biggest[cv0] = cnt2; }
-  comps.forEach(function(cp){ var small = cp.n < Math.max(60, n * 0.0005) || (cp.v !== 0 && cp.n < biggest[cp.v] * 0.03); if(cp.v === 0 && cp.edge) small = false;
+  comps.forEach(function(cp){ var small = cp.n < Math.max(24, n * 0.00012); if(cp.v === 0 && cp.edge) small = false;
     if(small && cp.n <= cp.list.length) cp.list.forEach(function(q){ cls[q] = 255; }); });
   function growFrom(keepBg, steps){ var cur = [], nxt, sN, p3, xb, yb;
     for(p3=0;p3<n;p3++){ if(cls[p3] === 255 || (!keepBg && cls[p3] === 0)) continue; xb = p3 % W; yb = (p3 - xb) / W;
@@ -1461,7 +1453,7 @@ function segClean(img, pts){
         if(xb > 0 && cls[p3-1] === 255){ cls[p3-1] = cv; nxt.push(p3-1); } if(xb < W-1 && cls[p3+1] === 255){ cls[p3+1] = cv; nxt.push(p3+1); }
         if(yb > 0 && cls[p3-W] === 255){ cls[p3-W] = cv; nxt.push(p3-W); } if(yb < H-1 && cls[p3+W] === 255){ cls[p3+W] = cv; nxt.push(p3+W); } }
       cur = nxt; } }
-  growFrom(false, 4); growFrom(true, 1e9);
+  growFrom(true, 1e9);
   for(i=0;i<n;i++){ var v = cls[i], q3 = v === 0 ? [0,0,0] : v === 255 ? [128,128,128] : pal[v-1]; d[i*4] = q3[0]; d[i*4+1] = q3[1]; d[i*4+2] = q3[2]; d[i*4+3] = 255; }
   g.putImageData(id, 0, 0); return canvasToBlob(c, "image/png");
 }
@@ -3757,10 +3749,10 @@ function runSeg(){
   if(!file){ fail("分けたい絵を選んでください。"); $("file").focus(); return; }
   if(bad){ fail(bad); $("plan").focus(); return; }
   if($("remember").checked) store.set("ls.key", key);
-  var sizeKey = $("size").value, wantDepth = $("wantDepth").checked, wantClosed = $("wantClosed").checked, t0 = Date.now(), prep, notes = [], dres, cres, filled = 0, segShown = null;
+  var sizeKey = $("size").value, wantDepth = $("wantDepth").checked, wantClosed = $("wantClosed").checked, t0 = Date.now(), prep, notes = [], dres, cres, kres, filled = 0, segShown = null;
   var fm = fillMode(), stRun = null, stNote = "";
   usageLog = []; $("cost").hidden = true;
-  ctrl = new AbortController(); doneCalls = 0; allCalls = 1 + (wantDepth ? 1 : 0) + (wantClosed ? 1 : 0) + ($("wantBody").checked ? 1 : 0); busy(true);
+  ctrl = new AbortController(); doneCalls = 0; allCalls = 2 + (wantDepth ? 1 : 0) + (wantClosed ? 1 : 0) + ($("wantBody").checked ? 1 : 0); busy(true);
   function settle(p){ return p.then(function(v){ doneCalls++; return {ok:true, v:v}; }, function(e){ doneCalls++; return {ok:false, e:e}; }); }
   prepare(file, sizeKey).then(function(p){
     prep = p;
@@ -3768,21 +3760,23 @@ function runSeg(){
     if(fm === "st" && stOk){ stRun = stGenerate(p.blob, function(t){ stNote = t; }, ctrl.signal).then(function(v){ return {ok:true, v:v}; }, function(e){ return {ok:false, e:e}; }); }
     return Promise.all([
       settle(callImages(key, p, segPrompt(parts), sizeKey, ctrl.signal, {think:"LOW"})),
+      settle(callImages(key, p, kpPrompt(), "1K", ctrl.signal, {levels:[$("kpThink").value || "MEDIUM", null]})),
       wantDepth ? settle(callImages(key, p, DEPTH_PROMPT, "1K", ctrl.signal, {think:"MINIMAL"})) : null,
       wantClosed ? settle(callImages(key, p, CLOSED_PROMPT, sizeKey, ctrl.signal, {think:"LOW"})) : null
     ]);
   }).then(function(res){
     if(ctrl.signal.aborted){ var ab = new Error("aborted"); ab.name = "AbortError"; throw ab; }
     if(!res[0].ok) throw res[0].e;
-    dres = res[1]; cres = res[2];
+    kres = res[1]; dres = res[2]; cres = res[3];
     if(dres && !dres.ok) notes.push("深度マップは作れませんでした：" + dres.e.message);
     segShown = res[0].v[0];
-    // 同じ1枚から、関節の点（とボタンの印）を読み取り、色分けだけの絵に直してから切り抜く
-    return loadImage(res[0].v[0]).then(function(o){ var jo = {}; kpBtnBest = []; try{ jo = kpDecode(o.img, null) || {}; }catch(e){ jo = {}; }
-      var pts = Object.keys(jo).map(function(k2){ return jo[k2]; }).concat(kpBtnBest);
-      segJoints = Object.keys(jo).length >= 6 ? jo : null; segBtns = kpBtnBest.slice();
-      if(!segJoints) notes.push("関節の点を読み取れませんでした（" + Object.keys(jo).length + "点）。下の「関節の点を打たせる」で、別に打たせてください。");
-      return segClean(o.img, pts).then(function(bl){ URL.revokeObjectURL(o.url); segCleanBlob = bl; return buildFromSeg(bl, prep.blob, parts); }); });
+    // 関節の点（とボタンの印）は、別に頼んだ絵（元の絵の上に点を打ったもの）から読み取る。色分けの絵は、ごみを取ってから切り抜く
+    segJoints = null; segBtns = [];
+    var kp = (kres && kres.ok) ? Promise.all([loadImage(kres.v[0]), loadImage(prep.blob)]).then(function(q){ var jo = {}; kpBtnBest = []; try{ jo = kpDecode(q[0].img, q[1].img) || {}; }catch(e){ jo = {}; }
+        URL.revokeObjectURL(q[0].url); URL.revokeObjectURL(q[1].url); segJoints = Object.keys(jo).length >= 6 ? jo : null; segBtns = kpBtnBest.slice();
+        if(!segJoints) notes.push("関節の点を読み取れませんでした（" + Object.keys(jo).length + "点）。下の「関節の点を打たせる」で、もう一度打たせてください。"); }) : Promise.resolve(notes.push("関節の点の絵は作れませんでした" + (kres && kres.e ? "：" + kres.e.message : "") + "。下の「関節の点を打たせる」で、もう一度打たせてください。"));
+    return kp.then(function(){ return loadImage(res[0].v[0]); }).then(function(o){
+      return segClean(o.img, []).then(function(bl){ URL.revokeObjectURL(o.url); segCleanBlob = bl; return buildFromSeg(bl, prep.blob, parts); }); });
   }).then(function(items){ return (items.length >= 2 && $("wantBody").checked) ? bodyUnder(key, prep, sizeKey, parts, items, notes) : items;
   }).then(function(items){
     if(items.length < 2) throw new Error("色分けの絵からパーツを読み取れませんでした。もう一度試してください。");
