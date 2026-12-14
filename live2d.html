@@ -287,6 +287,10 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
       <div class="row" style="flex-wrap:wrap"><button type="button" class="pill" id="btnEdit" aria-pressed="false">ボタンを置く</button><button type="button" class="pill" id="btnClear">ボタンを全部消す</button><span id="btnInfo" class="hint" style="margin:0"></span></div>
       <p class="hint">関節の点を Nano Banana に打たせると、上の服の前を留めているボタンにも印が付き、ここに取り込まれます（追加の料金はありません。前に作った関節の点には入っていないので、もう一度「関節の点を打たせる」をしてください）。ずれていたり足りなかったりしたら、下の「ボタンを置く」で直せます。</p>
       <p class="hint">「ボタンを置く」を押してから、上の絵のボタンを1つずつタップすると、そこに印が付きます（印をもう一度タップすると消えます）。置き終わったら「置くのを終わる」を押します。上の服が、ボタンの並びに沿って左右に分かれ、絵のボタンを軽くタップするたびに、外したり留めたりできます。外した所は自然に少し開き、引っ張るともっと開きます。</p>
+      <div class="row" style="flex-wrap:wrap"><button type="button" class="pill" id="cutEdit" aria-pressed="false">布を切る</button><button type="button" class="pill" id="cutClear">切ったのを全部戻す</button><span id="cutInfo" class="hint" style="margin:0"></span></div>
+      <p class="hint">「布を切る」を押してから、服の上を指でなぞると、なぞった線で布が切れます（線は、布のふちまで自動で延びます）。切れ目のふちは、つまんでめくれます。どこにも留まっていない切れ端は、下へ落ちます。終わったら「切るのを終わる」を押します。</p>
+      <label class="check"><input id="clothStick" type="checkbox" checked>服を体に張り付ける（スカートや、ひらひらたれている所だけが揺れます。外すと、体に沿った所も少し遅れてずれます）</label>
+      <p class="hint">張り付けていても、シャツのボタンを外す・すそをめくる・持ち上げる、ズボンやスカートを下ろす、布を切る、はできます。</p>
       <p class="hint">服のふち（すそ・袖口・ボタンを外した合わせ目）のすぐ内側をつまんで、服の内側へ向かって引くと、ふちからめくれて裏が見えます。上へめくった分は、離すと落ちて元に戻ります。横へめくった分はそのまま残り、その服を軽くタップすると戻ります。裏地は、表の絵の色を落として暗くしたものです。</p>
       <div class="slider"><label for="meshBoneSel">骨を手で曲げる</label><select id="meshBoneSel"></select></div>
       <div class="slider"><label for="meshBoneAng">曲げる角度</label><input id="meshBoneAng" type="range" min="-80" max="80" value="0"></div>
@@ -970,7 +974,7 @@ function idb(){ return new Promise(function(res, rej){ try{
 }catch(e){ rej(e); } }); }
 function saveProject(){
   if(!layers.length) return;
-  var rec = {crop:crop, bones:bonesUser, headScale:$("sHead").value, depth:depth ? depth.blob : null, depthFlip:depthFlip, source:source, buttons:buttons.map(function(b){ return {x:b.x, y:b.y, on:b.on !== false}; }), joints:joints, jointsSrc:(joints && kpSrc) ? kpSrc.blob : null,
+  var rec = {crop:crop, bones:bonesUser, headScale:$("sHead").value, depth:depth ? depth.blob : null, depthFlip:depthFlip, source:source, buttons:buttons.map(function(b){ return {x:b.x, y:b.y, on:b.on !== false}; }), cuts:cuts, joints:joints, jointsSrc:(joints && kpSrc) ? kpSrc.blob : null,
     layers:layers.map(function(L){ return {name:L.name, role:L.role, visible:L.visible, blob:L.blob, auto:!!L.auto, core:L.coreBlob || null, completed:!!L.completed, kind:L.kind || null, part:L.part == null ? null : L.part}; })};
   idb().then(function(db){ db.transaction("kv", "readwrite").objectStore("kv").put(rec, "last"); }).catch(function(){});
 }
@@ -2642,6 +2646,52 @@ function panelParts(L, sk, ln){
     panelTex.push(tx); return {img:c, tex:tx, side:side, bt:bt}; }
   return [make(-1), make(1)];
 }
+// ───────── 布を切る：なぞった線で、服の絵を切り分ける。線は、両はしを布のふちまでまっすぐ延ばす。
+// 切れ目を消した絵を、つながっているかたまりごとに別々の絵にして、それぞれに網を作る（かたまりごとに、別々に動かせる）
+var cuts = [], cutMode = false, cutStroke = null;
+function cutParts(L, sk, parts){
+  if(!cuts.length || !L.visible || !L.img || !clothKind(L)) return parts;
+  var out = [], changed = false; (parts || [{img:L.img, tex:null, side:0, bt:null}]).forEach(function(pt){ var res = cutOne(L, sk, pt); if(res){ changed = true; res.forEach(function(x){ out.push(x); }); } else out.push(pt); });
+  return changed ? out : parts;
+}
+function cutOne(L, sk, pt){
+  var A = sk.A, W = L.w >= L.h ? 384 : Math.max(16, Math.round(384 * L.w / L.h)), H = L.w >= L.h ? Math.max(16, Math.round(384 * L.h / L.w)) : 384, n = W*H, d = sdPixels(pt.img, W, H).data, al = new Uint8Array(n), i, k, area = 0;
+  var gd = sk.grav.d, hT = 1e9, hB = -1e9;
+  for(i=0;i<n;i++) if(d[i*4+3] >= 100){ al[i] = 1; area++; var hh = ((i % W) + 0.5) / W * A * gd[0] + (Math.floor(i / W) + 0.5) / H * gd[1]; if(hh < hT) hT = hh; if(hh > hB) hB = hh; }
+  if(area < 30) return null;
+  function inA(x, y){ var px = Math.floor(x / A * W), py = Math.floor(y * H); return px >= 0 && py >= 0 && px < W && py < H && al[py*W+px] === 1; }
+  var paths = [], step = 0.004;
+  cuts.forEach(function(c){ var P = c.pts.map(function(q){ return [q[0]*A, q[1]]; }), ins = 0; if(P.length < 2) return;
+    for(k=1;k<P.length;k++){ var sl = Math.hypot(P[k][0]-P[k-1][0], P[k][1]-P[k-1][1]), m = Math.max(1, Math.ceil(sl / step)); for(var j=0;j<m;j++){ var f = (j + 0.5) / m; if(inA(P[k-1][0] + (P[k][0]-P[k-1][0])*f, P[k-1][1] + (P[k][1]-P[k-1][1])*f)) ins += sl / m; } }
+    if(ins < 0.25 * sk.Rh) return;                   // この布の上を、ほとんど通っていない線
+    function ext(a, b){ var dx = a[0]-b[0], dy = a[1]-b[1], l = Math.hypot(dx, dy) || 1, x = a[0], y = a[1], gone = 0; dx /= l; dy /= l; for(var q=0;q<500;q++){ x += dx*step; y += dy*step; if(inA(x, y)) gone = 0; else if(++gone > 6) break; } return [x, y]; }      // はしを、布の外に出るまで延ばす
+    paths.push([ext(P[0], P[1])].concat(P, [ext(P[P.length-1], P[P.length-2])])); });
+  if(!paths.length) return null;
+  function strokeAll(q, sx, sy, lw){ q.globalCompositeOperation = "destination-out"; q.lineWidth = lw; q.lineCap = "butt"; q.lineJoin = "round"; q.strokeStyle = "#000";
+    paths.forEach(function(P){ q.beginPath(); P.forEach(function(p0, ix){ if(ix) q.lineTo(p0[0] / A * sx, p0[1] * sy); else q.moveTo(p0[0] / A * sx, p0[1] * sy); }); q.stroke(); }); q.globalCompositeOperation = "source-over"; }
+  var mc = document.createElement("canvas"); mc.width = W; mc.height = H; var mq = mc.getContext("2d", {willReadFrequently:true}), md = mq.createImageData(W, H);
+  for(i=0;i<n;i++){ md.data[i*4] = 255; md.data[i*4+1] = 255; md.data[i*4+2] = 255; md.data[i*4+3] = al[i] ? 255 : 0; }
+  mq.putImageData(md, 0, 0); strokeAll(mq, W, H, 2.4);
+  var d2 = mq.getImageData(0, 0, W, H).data, lab = new Int32Array(n).fill(-1), comps = [], st = [], p0;
+  for(i=0;i<n;i++){ if(lab[i] >= 0 || d2[i*4+3] < 128) continue; var ci = comps.length, cnt = 0; lab[i] = ci; st.push(i);
+    while(st.length){ p0 = st.pop(); cnt++; var x = p0 % W, y = (p0 - x) / W;
+      if(x > 0 && lab[p0-1] < 0 && d2[(p0-1)*4+3] >= 128){ lab[p0-1] = ci; st.push(p0-1); } if(x < W-1 && lab[p0+1] < 0 && d2[(p0+1)*4+3] >= 128){ lab[p0+1] = ci; st.push(p0+1); }
+      if(y > 0 && lab[p0-W] < 0 && d2[(p0-W)*4+3] >= 128){ lab[p0-W] = ci; st.push(p0-W); } if(y < H-1 && lab[p0+W] < 0 && d2[(p0+W)*4+3] >= 128){ lab[p0+W] = ci; st.push(p0+W); } }
+    comps.push(cnt); }
+  var keep = []; comps.forEach(function(cnt, ci){ if(cnt >= Math.max(25, area * 0.004)) keep.push(ci); });      // ごく小さなかけらは捨てる
+  if(!keep.length) return null;
+  var sc = Math.min(1, 1536 / Math.max(L.w, L.h)), cw = Math.max(2, Math.round(L.w * sc)), chh = Math.max(2, Math.round(L.h * sc));
+  return keep.map(function(ci){
+    var c = document.createElement("canvas"); c.width = cw; c.height = chh; var q = c.getContext("2d"); q.drawImage(pt.img, 0, 0, cw, chh);
+    if(keep.length > 1){ var kc = document.createElement("canvas"); kc.width = W; kc.height = H; var kq = kc.getContext("2d"), kd = kq.createImageData(W, H);      // このかたまりだけを残す（1ますぶん広げて、元のふちを欠けさせない）
+      for(var v=0;v<n;v++){ var xx = v % W, yy = (v - xx) / W, on = lab[v] === ci || (xx > 0 && lab[v-1] === ci) || (xx < W-1 && lab[v+1] === ci) || (yy > 0 && lab[v-W] === ci) || (yy < H-1 && lab[v+W] === ci); if(on){ kd.data[v*4+3] = 255; } }
+      kq.putImageData(kd, 0, 0); q.globalCompositeOperation = "destination-in"; q.imageSmoothingEnabled = false; q.drawImage(kc, 0, 0, cw, chh); q.globalCompositeOperation = "source-over"; }
+    strokeAll(q, cw, chh, 2.0 * cw / W);             // 切れ目そのもの（細いすき間）
+    var tx = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tx); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    panelTex.push(tx); return {img:c, tex:tx, side:pt.side, bt:pt.bt, cut:keep.length > 1, paths:paths, g0:{top:hT, bot:hB}}; });
+}
+function cutInfoSync(){ var e = $("cutInfo"); if(!e) return; e.textContent = cuts.length ? "切れ目 " + cuts.length + "本" : ""; $("cutEdit").textContent = cutMode ? "切るのを終わる" : "布を切る"; $("cutEdit").setAttribute("aria-pressed", cutMode ? "true" : "false"); }
 // 合わせ目の開き具合（片側ぶんの幅）を、高さごとに決める。留まっているボタンの所は0。
 // 外したボタンをはさむ区間だけが開く：両側が留まっていれば、まん中がふくらむ。片側だけ留まっていれば、そこからV字に開く。全部外せば、上から下まで開く
 function btProfile(bt, dt){
@@ -2826,15 +2876,16 @@ function buildMeshes(){
     // 服：たれ下がっている長さと、どこまで重力の計算に任せるか（cb：0＝体について動く、1＝重力で揺れる）。つまめる度合いも、たれ具合から決め直す
     // 体に沿っている所（上の服の胴まわり、袖の腕まわり）も、体に貼りつけない：体の動きに少し遅れてついてきて、決めた幅（cq）まではずれる。
     // cl＝揺れの速さを決める長さ、cq＝つり合いの位置からずれてよい幅、cr＝ひらひらの波の大きさ
-    var ck = (r.g !== 0 && L.visible && n > 3) ? clothKind(L) : "", hang = null, cb = null, cl = null, cq = null, cr = null;
-    if(ck){ var hg = clothHang(ck, pos, ed, n, sk), d2 = hg.loose, Rh = sk.Rh, slack = ck === "sleeves" ? 0.1 : 0.2; hang = hg.d; cb = new Float32Array(n); cl = new Float32Array(n); cq = new Float32Array(n); cr = new Float32Array(n); var any = false;
-      for(i=0;i<n;i++){ var hv = hang[i], c0 = sstep(0, 0.15 * Rh, hv), lr = d2 ? sstep(0.1 * Rh, 0.8 * Rh, d2[i]) : 0, s1 = sstep(0, 1.2 * Rh, hv);
-        cb[i] = Math.max(c0, 0.9 * lr); if(cb[i] > 0) any = true;
+    var ck = (r.g !== 0 && L.visible && n > 3) ? clothKind(L) : "", hang = null, cb = null, cl = null, cq = null, cr = null, fr = null, stick = $("clothStick").checked;
+    // fr＝布がどれだけ自由か（体に留まっている所は0）。めくれるかどうかの判定に使う。
+    // 「体に張り付ける」を入れていると、体に沿った所は揺れもずれもせず（cb が 0）、本当にたれ下がっている所（スカート、すそ、広い袖）だけが揺れる
+    if(ck){ var hg = clothHang(ck, pos, ed, n, sk), d2 = hg.loose, Rh = sk.Rh, slack = ck === "sleeves" ? 0.1 : 0.2; hang = hg.d; cb = new Float32Array(n); cl = new Float32Array(n); cq = new Float32Array(n); cr = new Float32Array(n); fr = new Float32Array(n);
+      for(i=0;i<n;i++){ var hv = hang[i], c0 = sstep(0, 0.15 * Rh, hv), lr0 = d2 ? sstep(0.1 * Rh, 0.8 * Rh, d2[i]) : 0, lr = stick ? 0 : lr0, s1 = sstep(0, 1.2 * Rh, hv);
+        fr[i] = Math.max(c0, 0.9 * lr0); cb[i] = Math.max(c0, 0.9 * lr);
         cl[i] = Math.max(hv, (0.15 + 0.5 * lr * (1 - c0)) * Rh); cq[i] = 2 * hv + (0.6 * c0 + slack * lr * (1 - c0)) * Rh; cr[i] = Rh * (0.05 * sstep(0, 0.8 * Rh, hv) + 0.01 * lr);
-        sf[i] = 0.4 + 0.3 * Math.max(lr, s1) + 0.3 * s1; }
+        sf[i] = stick ? 0.25 + 0.75 * s1 : 0.4 + 0.3 * Math.max(lr, s1) + 0.3 * s1; }
       // 袖：腕に巻きついている所は、ずれてよい幅を「腕の軸までの距離」より小さくする（腕を速く動かしたとき、布が腕の軸を越えて反対側へ抜けないように）
-      if(ck === "sleeves") for(i=0;i<n;i++){ var dA = 1e9; ["armR1","armR2","armL1","armL2"].forEach(function(nm){ var bi0 = sk.idx[nm]; if(bi0 != null){ var dd0 = segInfo([pos[i*2], pos[i*2+1]], sk.bones[bi0].a, sk.bones[bi0].b)[0]; if(dd0 < dA) dA = dd0; } }); if(dA < 1e8 && cq[i] > 0.8 * dA) cq[i] = 0.8 * dA; }
-      if(!any){ hang = null; cb = null; } }
+      if(ck === "sleeves") for(i=0;i<n;i++){ var dA = 1e9; ["armR1","armR2","armL1","armL2"].forEach(function(nm){ var bi0 = sk.idx[nm]; if(bi0 != null){ var dd0 = segInfo([pos[i*2], pos[i*2+1]], sk.bones[bi0].a, sk.bones[bi0].b)[0]; if(dd0 < dA) dA = dd0; } }); if(dA < 1e8 && cq[i] > 0.8 * dA) cq[i] = 0.8 * dA; } }
     // 当たり判定をする相手（下の服・上の服は脚、袖は腕）。頂点ごとに「棒の軸にこれ以上は近づけない距離」を決める：
     // はじめから棒の外にある頂点は棒の表面まで、棒の手前に重なっている頂点は、いまの距離の少し内側まで（布が脚や腕を通り抜けて反対側へ行かないように）
     // 袖は、腕との当たり判定をしない：袖は腕の手前に描くので重なっても困らず、押し戻すと速い動きで布がぎざぎざに割れるため。
@@ -2861,11 +2912,22 @@ function buildMeshes(){
       } else { var hA = J0.neck[0]*gq[0] + J0.neck[1]*gq[1]; ["shoulderR","shoulderL"].forEach(function(nm){ if(J0[nm]){ var hs0 = J0[nm][0]*gq[0] + J0[nm][1]*gq[1]; if(hs0 > hA) hA = hs0; } });
         for(i=0;i<n;i++) if(hh0[i] > hHi) hHi = hh0[i];
         if(hHi - hA > 0.6 * sk.Rh) sl = {kind:"top", s:0, v:0, held:false, fr:-1, hA:hA, hG:hHi, sMin:-0.75 * (hHi - hA), sMax:0.15 * sk.Rh}; } }
+    // 切れ端：切れ目に面していて、どこにも留まっていないかたまりは、下へ落ちる（足首があればそこまで、無ければ絵の外まで）。
+    // 留まっている所：上の服は肩、袖は肩の関節、下の服は腰（元の服のいちばん上の帯）
+    var drop = null;
+    if(part && part.cut && ck){ var gq2 = sk.grav.d, J1 = sk.J, sup = false, nearCut = false, hmn = 1e9, hmx = -1e9;
+      for(i=0;i<n;i++){ var pp = [pos[i*2], pos[i*2+1]], hv2 = pp[0]*gq2[0] + pp[1]*gq2[1]; if(hv2 < hmn) hmn = hv2; if(hv2 > hmx) hmx = hv2;
+        if(!nearCut) part.paths.forEach(function(P){ for(var q=1;q<P.length && !nearCut;q++) if(segInfo(pp, P[q-1], P[q])[0] < 0.035) nearCut = true; });
+        if(!sup && ck === "top"){ ["shoulderR","shoulderL"].forEach(function(nm){ if(J1[nm] && segInfo(pp, J1.neck, J1[nm])[0] < sk.sw * 0.2) sup = true; }); if(!J1.shoulderR && !J1.shoulderL && Math.hypot(pp[0]-J1.neck[0], pp[1]-J1.neck[1]) < sk.sw * 0.3) sup = true; }
+        if(!sup && ck === "sleeves") ["shoulderR","shoulderL"].forEach(function(nm){ if(J1[nm] && Math.hypot(pp[0]-J1[nm][0], pp[1]-J1[nm][1]) < sk.sw * 0.17) sup = true; }); }
+      if(ck === "bottom") sup = hmn <= part.g0.top + 0.12 * (part.g0.bot - part.g0.top) + 0.02;
+      if(nearCut && !sup){ var hAk = -1e9; ["ankleR","ankleL"].forEach(function(nm){ if(J1[nm]){ var ha2 = J1[nm][0]*gq2[0] + J1[nm][1]*gq2[1]; if(ha2 > hAk) hAk = ha2; } });
+        drop = {s:0, v:0, max:hAk > -1e8 ? Math.max(0, Math.max(hAk, part.g0.bot) - hmx) : 1.6}; } }
     var bhh = null, bf = null;
-    if(part){ bhh = new Float32Array(n); bf = new Float32Array(n); var lnP = part.bt.ln;
+    if(part && part.bt){ bhh = new Float32Array(n); bf = new Float32Array(n); var lnP = part.bt.ln;
       for(i=0;i<n;i++){ var hP = pos[i*2]*lnP.u[0] + pos[i*2+1]*lnP.u[1], dP2 = Math.abs(pos[i*2]*lnP.t[0] + pos[i*2+1]*lnP.t[1] - lnP.at(hP)); bhh[i] = hP; bf[i] = part.side * Math.max(0, 1 - dP2 / part.bt.W);
         if(dP2 < 0.25 * sk.sw){ if(hP < part.bt.hTop) part.bt.hTop = hP; if(hP > part.bt.hBot) part.bt.hBot = hP; } } }
-    var m = {L:L, n:n, pos:pos, sl:sl, slh:sl ? hh0 : null, slw:sl ? ww0 : null, tex:part ? part.tex : null, panel:part ? part.side : 0, bt:part ? part.bt : null, bhh:bhh, bf:bf, cur:new Float32Array(n*2), uv:new Float32Array(shape.u), tri:new Uint16Array(shape.tri), edge:new Uint16Array(ed), bi:bi, bw:bw, hw:hw, bu:bu, sf:sf, miss:shape.miss, cloth:ck, hang:hang, cb:cb, cl:cl, cq:cq, cr:cr, cf:hang ? new Float32Array(n) : null, cx:hang ? new Float32Array(n*2) : null, cv:hang ? new Float32Array(n*2) : null, cInit:false, z:null, hd:hd, cm:cm, ca:ca, color:MESH_COLORS[ci++ % MESH_COLORS.length], side:side, legSide:legSide,
+    var m = {L:L, n:n, pos:pos, sl:sl, slh:sl ? hh0 : null, slw:sl ? ww0 : null, tex:part ? part.tex : null, panel:part ? part.side : 0, bt:part ? part.bt : null, bhh:bhh, bf:bf, fr:fr, drop:drop, cutPiece:!!(part && part.cut), cur:new Float32Array(n*2), uv:new Float32Array(shape.u), tri:new Uint16Array(shape.tri), edge:new Uint16Array(ed), bi:bi, bw:bw, hw:hw, bu:bu, sf:sf, miss:shape.miss, cloth:ck, hang:hang, cb:cb, cl:cl, cq:cq, cr:cr, cf:hang ? new Float32Array(n) : null, cx:hang ? new Float32Array(n*2) : null, cv:hang ? new Float32Array(n*2) : null, cInit:false, z:null, hd:hd, cm:cm, ca:ca, color:MESH_COLORS[ci++ % MESH_COLORS.length], side:side, legSide:legSide,
       vb:gl.createBuffer(), tb:gl.createBuffer(), ib:gl.createBuffer(), eb:gl.createBuffer()};
     gl.bindBuffer(gl.ARRAY_BUFFER, m.vb); gl.bufferData(gl.ARRAY_BUFFER, m.cur, gl.DYNAMIC_DRAW);
     gl.bindBuffer(gl.ARRAY_BUFFER, m.tb); gl.bufferData(gl.ARRAY_BUFFER, m.uv, gl.STATIC_DRAW);
@@ -2877,9 +2939,9 @@ function buildMeshes(){
   }
   panelTex.forEach(function(tx){ gl.deleteTexture(tx); }); panelTex = [];
   var btnLn = buttonLine(sk), result = [];
-  layers.forEach(function(L){ var parts = btnLn ? panelParts(L, sk, btnLn) : null; if(parts) parts.forEach(function(pt){ result.push(buildOne(L, pt)); }); else result.push(buildOne(L, null)); });
+  layers.forEach(function(L){ var parts = btnLn ? panelParts(L, sk, btnLn) : null; parts = cutParts(L, sk, parts); if(parts) parts.forEach(function(pt){ result.push(buildOne(L, pt)); }); else result.push(buildOne(L, null)); });
   result.forEach(function(m){ if(m.bt && !(m.bt.hBot > m.bt.hTop)){ m.bt = null; } });
-  meshes = result; skel = sk; pulls = []; meshGrab = null; btnAttach(); btnInfoSync();
+  meshes = result; skel = sk; pulls = []; meshGrab = null; btnAttach(); btnInfoSync(); cutInfoSync();
   try{ meshDepths(result, sk); }catch(e){ sk.depthOK = false; result.forEach(function(m){ m.z = null; }); }
   return {verts:tv, tris:tt, worst:worst};
 }
@@ -3014,10 +3076,10 @@ function meshEyeSync(){                          // 絵の右上の「網を表�
 }
 // ───────── さわる：メッシュの頂点を直接動かす（つまんで引っ張る・タップでへこませる）。離すと、ばねで戻る
 var pulls = [], meshGrab = null, pullLast = 0;
-function pullOn(){ return !!(rig && meshOn && meshes && skel && $("meshShow").checked && $("meshTouch").checked && !boneMode && !btnMode); }
+function pullOn(){ return !!(rig && meshOn && meshes && skel && $("meshShow").checked && $("meshTouch").checked && !boneMode && !btnMode && !cutMode); }
 // 動かす範囲：さわったレイヤーの1枚だけ。ほかのレイヤーの網には影響させない。
 // ただし、上の服と袖は1着の服なので、どちらをつまんでも両方に同じ動きを伝える（肩の縫い目で離れないように）
-function pullGroup(m){ return (m.cloth === "top" || m.cloth === "sleeves") ? meshes.filter(function(x){ return x.cloth === "top" || x.cloth === "sleeves"; }) : [m]; }
+function pullGroup(m){ return m.cutPiece ? [m] : (m.cloth === "top" || m.cloth === "sleeves") ? meshes.filter(function(x){ return x.cloth === "top" || x.cloth === "sleeves"; }) : [m]; }
 function meshHit(q){                             // 指の下の、いちばん手前のレイヤーと、その場所（動かす前の位置）
   for(var k=meshes.length-1;k>=0;k--){ var m = meshes[k], r = ROLE[m.L.role] || ROLE["static"]; if(!m.drawn || r.g === 0 || r.closed || r.closedMouth) continue;
     var C = m.cur, T = m.tri, P = m.pos;
@@ -3043,15 +3105,15 @@ function inMesh(m, x, y){ var P = m.pos, T = m.tri;
     var w0 = ((P[b+1]-P[c+1])*(x-P[c]) + (P[c]-P[b])*(y-P[c+1])) / den, w1 = ((P[c+1]-P[a+1])*(x-P[c]) + (P[a]-P[c])*(y-P[c+1])) / den; if(w0 >= 0 && w1 >= 0 && w0 + w1 <= 1) return true; }
   return false; }
 function foldStart(pl){
-  var m = pl.m; if(!m.cloth || !m.cb || pl.poke || !skel) return; var Rh = skel.Rh, tl = Math.hypot(pl.T[0], pl.T[1]); if(tl < 1e-6) return;
+  var m = pl.m; if(!m.cloth || !m.fr || pl.poke || !skel) return; var Rh = skel.Rh, tl = Math.hypot(pl.T[0], pl.T[1]); if(tl < 1e-6) return;
   var u = [pl.T[0] / tl, pl.T[1] / tl], g = pl.g, a = -1, sq, i;
   for(sq=0.04*Rh; sq<=0.37*Rh; sq+=0.04*Rh) if(!inMesh(m, g[0] - u[0]*sq, g[1] - u[1]*sq)){ a = sq; break; }      // 引く向きの反対側に、すぐ布のふちがあるか
   if(a < 0) return;
   var e0 = [g[0] - u[0]*a, g[1] - u[1]*a], bi0 = -1, bd = 1e9; for(i=0;i<m.n;i++){ var d = Math.hypot(m.pos[i*2]-e0[0], m.pos[i*2+1]-e0[1]); if(d < bd){ bd = d; bi0 = i; } }
-  if(bi0 < 0 || m.cb[bi0] < 0.5) return;                                                                      // 体に留まっているふち（肩・腰）は、めくれない
+  if(bi0 < 0 || m.fr[bi0] < 0.5) return;                                                                      // 体に留まっているふち（肩・腰）は、めくれない
   if(m.bt){ var ln = m.bt.ln, hE = e0[0]*ln.u[0] + e0[1]*ln.u[1], lE = e0[0]*ln.t[0] + e0[1]*ln.t[1]; if(Math.abs(lE - ln.at(hE)) < ln.rb + 0.15*Rh && btGap(m.bt, hE) < 0.04*Rh) return; }   // ボタンが留まっている合わせ目も、めくれない
   var px = -u[1], py = u[0], Rl = 1.0 * Rh, Fmax = 4 * Rh;                                                    // 折り返しは、まっすぐ先にある「体に留まっている所」の手前まで（横にある留まった所は、動かさないだけ）
-  for(i=0;i<m.n;i++){ if(m.cb[i] >= 0.3) continue; var dx = m.pos[i*2]-e0[0], dy = m.pos[i*2+1]-e0[1], c = dx*u[0] + dy*u[1]; if(Math.abs(dx*px + dy*py) < 0.4 * Rh && c > 0 && c - 0.1*Rh < Fmax) Fmax = c - 0.1*Rh; }
+  for(i=0;i<m.n;i++){ if(m.fr[i] >= 0.3) continue; var dx = m.pos[i*2]-e0[0], dy = m.pos[i*2+1]-e0[1], c = dx*u[0] + dy*u[1]; if(Math.abs(dx*px + dy*py) < 0.4 * Rh && c > 0 && c - 0.1*Rh < Fmax) Fmax = c - 0.1*Rh; }
   if(Fmax < a + 0.1*Rh) return;
   var gd = skel.grav.d; m.fold = pl.fold = {u:u, e0:e0, a:a, F:0, v:0, held:true, Fmax:Fmax, Rl:Rl, up:u[0]*gd[0] + u[1]*gd[1] < -0.2, clear:false};
   if(pl.slide && pl.slide.sl){ pl.slide.sl.held = false; pl.slide = null; }
@@ -3163,6 +3225,8 @@ function drawMesh(){
     if(pulls.length){ act = pulls.filter(function(q){ return q.ms.indexOf(m) >= 0; }); if(!act.length) act = null; }
     var kfA = 1 - Math.exp(-pdt * 12), kfD = 1 - Math.exp(-pdt * 3.5), wnd = S.wind || 0, wAbs = Math.abs(wnd) * 0.25;
     // 服ぜんたいのずれ：持ち上げた分は、離すと重力で落ちて、元の位置（0）でそのまま止まる。下の服を下げた分は、その場に残る。上の服を下へ引いた分は、すっと戻る
+    var DR = m.drop, drS = 0;
+    if(DR){ if(DR.s < DR.max){ DR.v += (gAcc * 0.6 - 2.5 * DR.v) * pdt; DR.s += DR.v * pdt; if(DR.s >= DR.max){ DR.s = DR.max; DR.v = 0; } } drS = DR.s; }      // 切れ端が落ちる
     var FO2 = m.fold, foF = 0;
     if(FO2){ if(!FO2.held && (FO2.up || FO2.clear)){ FO2.v += (gAcc * 0.35 - 4 * FO2.v) * pdt; FO2.F -= FO2.v * pdt; if(FO2.F <= 0){ m.fold = null; FO2 = null; } } if(FO2) foF = FO2.F; }
     var SL = m.sl, slS = 0, slF = 1, BT = m.bt;
@@ -3176,9 +3240,10 @@ function drawMesh(){
     var px = (r.g === 2 && !ZV) ? S.ax * sk.Rh * (r.z || 0) * 0.16 : 0, py = (r.g === 2 && !ZV) ? S.ay * sk.Rh * (r.z || 0) * 0.16 : 0;   // 奥行きが無いとき：顔のパーツを、役割ごとの決まった量だけずらす
     for(i=0;i<n;i++){
       var x = P[i*2], y = P[i*2+1];
+      if(drS !== 0){ x += gdx * drS; y += gdy * drS; }
       if(slS !== 0){ var dhS = SL.kind === "bottom" ? m.slw[i] * (slS + (m.slh[i] - SL.top0) * (slF - 1)) : slS * Math.max(0, Math.min(1, (m.slh[i] - SL.hA) / (SL.hG - SL.hA))); x += gdx * dhS; y += gdy * dhS; }
       if(foF > 0){ var fx0 = x - FO2.e0[0], fy0 = y - FO2.e0[1], fl = fy0*FO2.u[0] - fx0*FO2.u[1], fc = fx0*FO2.u[0] + fy0*FO2.u[1], fF = foF * Math.exp(-fl*fl / (FO2.Rl*FO2.Rl)); if(fc < 0) fc = 0;
-        if(fc < fF){ var fd = 2 * (fF - fc) * sstep(0.15, 0.6, CBA ? CBA[i] : 0); x += FO2.u[0] * fd; y += FO2.u[1] * fd; } }      // めくれ：折り目より先（ふち側）を、折り目を軸に鏡うつしにする
+        if(fc < fF){ var fd = 2 * (fF - fc) * sstep(0.15, 0.6, m.fr ? m.fr[i] : 0); x += FO2.u[0] * fd; y += FO2.u[1] * fd; } }      // めくれ：折り目より先（ふち側）を、折り目を軸に鏡うつしにする
       if(BT){ var dbt = btGap(BT, m.bhh[i]) * m.bf[i]; if(dbt !== 0){ x += BT.ln.t[0] * dbt; y += BT.ln.t[1] * dbt; } }      // 外したボタンの所：合わせ目から左右へ開く（わきに近いほど動かない）
       if(r.hair && m.hw[i] > 0){ var w = m.hw[i]; x += (swing*w + Math.sin(S.t*1.9 + y*11.0) * S.wave * w) * sk.Rh; y -= Math.abs(swing) * w * 0.07 * sk.Rh; }
       if(m.bu[i] > 0){ x += S.bo[0] * sk.Rh * m.bu[i]; y += S.bo[1] * sk.Rh * m.bu[i]; }
@@ -3257,6 +3322,10 @@ function drawMesh(){
     gl.uniform1f(MU.uPoint, Math.max(6, cv.width * 0.012)); gl.uniform4f(MU.uColor, 1, 0.25, 0.2, 1); gl.drawArrays(gl.POINTS, 0, arr.length / 2);
     gl.uniform1f(MU.uPoint, 1);
   }
+  if(cutStroke && cutStroke.cur.length >= 4){        // 切っている間：なぞった線を出す
+    gl.bindBuffer(gl.ARRAY_BUFFER, MU.line); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(cutStroke.cur), gl.DYNAMIC_DRAW); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0);
+    gl.uniform1f(MU.uFlat, 1); gl.lineWidth(3); gl.uniform4f(MU.uColor, 1, 0.2, 0.25, 1); gl.drawArrays(gl.LINE_STRIP, 0, cutStroke.cur.length / 2);
+    gl.uniform1f(MU.uPoint, Math.max(5, cv.width * 0.008)); gl.drawArrays(gl.POINTS, 0, cutStroke.cur.length / 2); gl.uniform1f(MU.uPoint, 1); }
   if(btnMode && buttons.length){                    // ボタンを置いている間：印を出す（留めてある＝黄、外してある＝水色）
     [[1, 0.06, 0.08, 0.13], [0.62, 1, 0.82, 0.2], [0.62, 0.3, 0.85, 1]].forEach(function(st, pass){ var bp = [];
       buttons.forEach(function(b){ if(pass === 0 || (pass === 1) === (b.on !== false)){ var c = btnCur(b); if(c) bp.push(c[0], c[1]); } }); if(!bp.length) return;
@@ -3314,9 +3383,21 @@ function meshStale(){ if(!meshOn) return; clearTimeout(meshTimer); if(!layers.le
     $(id).addEventListener("change", function(){ store.set("ls." + id, $(id).checked ? "1" : "0"); }); });
   $("meshEye").addEventListener("click", function(){ var on = !($("meshWire").checked || $("meshBone").checked);
     ["meshWire","meshBone"].forEach(function(id){ $(id).checked = on; store.set("ls." + id, on ? "1" : "0"); }); });
-  $("btnEdit").addEventListener("click", function(){ clearFail(); if(!btnMode && !(rig && meshOn && meshes && skel)){ fail("先に「メッシュを作る」を押してください。"); return; } btnMode = !btnMode; btnInfoSync(); if(btnMode) $("stage").scrollIntoView({block:"start", behavior:"smooth"}); });
+  $("cutEdit").addEventListener("click", function(){ clearFail(); if(!cutMode && !(rig && meshOn && meshes && skel)){ fail("先に「メッシュを作る」を押してください。"); return; } cutMode = !cutMode; cutStroke = null; if(cutMode) btnMode = false; btnInfoSync(); cutInfoSync(); if(cutMode) $("stage").scrollIntoView({block:"start", behavior:"smooth"}); });
+  $("cutClear").addEventListener("click", function(){ if(!cuts.length) return; cuts = []; saveProject(); if(meshOn) meshBuildNow(); cutInfoSync(); });
+  (function(){ var v = store.get("ls.clothStick"); if(v === "1" || v === "0") $("clothStick").checked = v === "1"; })();
+  $("clothStick").addEventListener("change", function(){ store.set("ls.clothStick", $("clothStick").checked ? "1" : "0"); if(meshOn) meshBuildNow(); });
+  function cutPoint(e){ var q = stageToQ(e), h = meshHit(q), g = h ? h.g : q, c = cutStroke.cur, p = cutStroke.pts, l = p.length ? p[p.length-1] : null; if(l && Math.hypot(g[0]-l[0], g[1]-l[1]) < 0.012) return; p.push([g[0], g[1]]); c.push(q[0], q[1]); }
+  function cutEnd(e){ if(!cutStroke || (e && e.pointerId !== cutStroke.id)) return; var p = cutStroke.pts, len = 0; cutStroke = null; for(var i=1;i<p.length;i++) len += Math.hypot(p[i][0]-p[i-1][0], p[i][1]-p[i-1][1]);
+    if(p.length < 2 || !skel || len < 0.3 * skel.Rh) return; cuts.push({pts:p.map(function(q){ return [q[0] / rig.A, q[1]]; })}); saveProject(); meshBuildNow(); cutInfoSync(); }
+  cv.addEventListener("pointermove", function(e){ if(cutStroke && e.pointerId === cutStroke.id && rig) cutPoint(e); });
+  cv.addEventListener("pointerup", cutEnd); cv.addEventListener("pointercancel", cutEnd);
+  $("btnEdit").addEventListener("click", function(){ clearFail(); if(!btnMode && !(rig && meshOn && meshes && skel)){ fail("先に「メッシュを作る」を押してください。"); return; } btnMode = !btnMode; if(btnMode){ cutMode = false; cutStroke = null; cutInfoSync(); } btnInfoSync(); if(btnMode) $("stage").scrollIntoView({block:"start", behavior:"smooth"}); });
   $("btnClear").addEventListener("click", function(){ if(!buttons.length) return; buttons = []; saveProject(); if(meshOn) meshBuildNow(); btnInfoSync(); });
   cv.addEventListener("pointerdown", function(e){
+    if(cutMode){                                   // 布を切る：なぞり始め
+      if(!(rig && meshOn && meshes && skel) || cutStroke || (e.pointerType === "mouse" && e.button !== 0)) return;
+      cutStroke = {id:e.pointerId, pts:[], cur:[]}; cutPoint(e); try{ cv.setPointerCapture(e.pointerId); }catch(err){} return; }
     if(btnMode){                                   // ボタンを置く：印の上なら消す、それ以外なら置く。位置は、元の絵の上の場所で覚える
       if(!(rig && meshOn && meshes && skel) || (e.pointerType === "mouse" && e.button !== 0)) return;
       var qb = stageToQ(e), nb = btnNear(qb, skel.Rh * 0.22);
@@ -3342,8 +3423,8 @@ function meshStale(){ if(!meshOn) return; clearTimeout(meshTimer); if(!layers.le
   });
   cv.addEventListener("pointerup", pullEnd); cv.addEventListener("pointercancel", pullEnd); cv.addEventListener("lostpointercapture", pullEnd);
   // スマホ：キャラクターをつまんだときだけ、ページの縦送りを止める（背景の上は、いままでどおり送れる）
-  cv.addEventListener("touchstart", function(e){ if(e.touches.length === 1 && (meshGrab || (pullOn() && pullHit(stageToQ(e.touches[0]))))) e.preventDefault(); }, {passive:false});
-  cv.addEventListener("touchmove", function(e){ if(meshGrab && e.cancelable) e.preventDefault(); }, {passive:false});
+  cv.addEventListener("touchstart", function(e){ if(e.touches.length === 1 && (cutMode || meshGrab || (pullOn() && pullHit(stageToQ(e.touches[0]))))) e.preventDefault(); }, {passive:false});
+  cv.addEventListener("touchmove", function(e){ if((meshGrab || cutStroke) && e.cancelable) e.preventDefault(); }, {passive:false});
   window.__mesh = {pose:function(o){ meshTest = o || {}; }, state:function(){ return {on:meshOn, n:meshes ? meshes.length : 0, bones:skel ? skel.bones.map(function(b){ return b.name; }) : [], layers:(meshes || []).map(function(m){ return {role:m.L.role, v:m.n, t:m.tri.length/3, miss:+m.miss.toFixed(4), side:m.side}; })}; }};
 })();
 var ctrl = null, timer = null, wasHidden = false, doneCalls = 0, allCalls = 0;
@@ -3366,7 +3447,7 @@ function autoAfterJoints(ok){
 }
 function runAll(){
   if(autoAll) return;
-  buttons = [];
+  buttons = []; cuts = [];
   joints = null; kpSel = ""; kpSetSource(null).then(kpDraw);          // 前の絵の点が残らないように
   autoAll = 1; run(); if($("go").disabled !== true) autoAll = 0;      // 入力が足りずに始まらなかったとき
 }
@@ -3584,7 +3665,7 @@ $("mkClosed").addEventListener("click", function(){
   }).then(function(){ btn.disabled = false; btn.textContent = "閉じ目をAIに描かせる（1枚ぶん）"; });
 });
 $("cancel").addEventListener("click", function(){ if(ctrl) ctrl.abort(); if(kpCtrl) kpCtrl.abort(); });
-$("clearAll").addEventListener("click", function(){ clearProject(); clearAll(); showSeg(null); buttons = []; joints = null; kpSel = ""; kpSetSource(null).then(kpDraw); $("status").textContent = ""; clearFail(); });
+$("clearAll").addEventListener("click", function(){ clearProject(); clearAll(); showSeg(null); buttons = []; cuts = []; joints = null; kpSel = ""; kpSetSource(null).then(kpDraw); $("status").textContent = ""; clearFail(); });
 $("addFile").addEventListener("change", function(){
   var files = Array.from($("addFile").files); $("addFile").value = "";
   if(!files.length) return;
@@ -3605,7 +3686,7 @@ loadPlan();
 loadProject().then(function(rec){
   if(!rec || !rec.layers || !rec.layers.length) return clearAll();
   bonesUser = rec.bones || null; depthFlip = !!rec.depthFlip; source = rec.source || null; if(rec.headScale) $("sHead").value = rec.headScale;
-  buttons = (rec.buttons || []).map(function(b){ return {x:+b.x, y:+b.y, on:b.on !== false}; });
+  buttons = (rec.buttons || []).map(function(b){ return {x:+b.x, y:+b.y, on:b.on !== false}; }); cuts = (rec.cuts || []).filter(function(c){ return c && c.pts && c.pts.length >= 2; });
   joints = rec.joints || null; if(joints && (rec.jointsSrc || source)) kpSetSource(rec.jointsSrc || source.blob).then(kpDraw).catch(function(){});
   return setDepth(rec.depth || null).then(function(){ return Promise.all(rec.layers.map(function(l){ return addLayer(l.blob, l.name, l.role, l.visible); })); })
     .then(function(list){ list.forEach(function(L, i){ L.auto = !!rec.layers[i].auto; L.coreBlob = rec.layers[i].core || null; L.completed = !!rec.layers[i].completed; if(rec.layers[i].kind) L.kind = rec.layers[i].kind; if(rec.layers[i].part != null) L.part = rec.layers[i].part; }); setLayers(list, rec.crop); return ensurePatches(); }).catch(function(){ return clearAll(); });
