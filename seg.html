@@ -184,13 +184,18 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
       <div class="field"><label for="cleanPrompt">一段目に送るプロンプト（影・手前の物・小道具を消す）</label><textarea id="cleanPrompt" spellcheck="false" style="min-height:140px"></textarea></div>
     </div>
     <label class="check"><input id="wantBody" type="checkbox" checked>服の下の体を描かせる（1枚ぶん追加。上の服・袖・下の服の範囲をまとめて1枚のマスクにして、下で選んだAIに、胴・腕・腰・脚を1回で描き足させます。マスクの外は元の絵のままです）</label>
+    <label class="check"><input id="wantCloth" type="checkbox" checked>服の隠れた所を描かせる（1枚ぶん追加。腕・手・髪・別の服の後ろに隠れている服の続きを、下で選んだAIに描き足させて、その服のレイヤーの下に足します。見えている所は元の絵のままです）</label>
+    <div id="clothSet" style="display:flex;flex-direction:column;gap:10px">
+      <div class="field"><label for="aiCloth">服の隠れた所を描くAI</label><select id="aiCloth"><option value="gpt" selected>GPT（OpenAI の画像モデル）</option><option value="nano">Nano Banana 3（マスクつきの編集）</option></select></div>
+      <div class="field"><label for="clothPrompt">服の隠れた所を描くプロンプト</label><textarea id="clothPrompt" spellcheck="false" style="min-height:140px"></textarea></div>
+    </div>
     <p class="hint">色分けと関節の点の読み取り（解析）は、いつも Nano Banana 3 です。服の下の体を描くAIは、下で1つ選びます。</p>
     <div class="field"><label for="aiBody">服の下の体を描くAI</label><select id="aiBody"><option value="gpt" selected>GPT（OpenAI の画像モデル）</option><option value="novelai">NovelAI（インペイント）</option><option value="nano">Nano Banana 3（マスクつきの編集）</option></select></div>
     <div id="gptBox" style="display:flex;flex-direction:column;gap:10px">
       <div class="field"><label for="gptKey">GPT の API キー</label><input id="gptKey" type="password" autocomplete="off" spellcheck="false"></div>
       <div class="grid">
         <div class="field"><label for="gptBase">送り先（OpenAI 公式以外の、同じ形式のサービスならそのURL）</label><input id="gptBase" type="text" spellcheck="false" value="https://api.openai.com/v1"></div>
-        <div class="field"><label for="gptModel">モデル</label><input id="gptModel" type="text" spellcheck="false" value="gpt-image-2"></div>
+        <div class="field"><label for="gptModel">モデル</label><input id="gptModel" type="text" spellcheck="false" value="gpt-image-2.5-sunburst"></div>
         <div class="field"><label for="gptQuality">画質（低いほど安い）</label><select id="gptQuality"><option value="low" selected>low（いちばん安い）</option><option value="medium">medium</option><option value="high">high</option></select></div>
       </div>
       <div class="field"><label for="gptPrompt">GPT に送るプロンプト（服の下の体）</label><textarea id="gptPrompt" spellcheck="false" style="min-height:160px"></textarea></div>
@@ -231,7 +236,7 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
       <select id="fill">
         <option value="st">See-through（このPCのGPUで生成・高品質・無料）</option>
         <option value="sd">Stable Diffusion WebUI（このPCのGPUで穴埋め・速い・無料）</option>
-        <option value="none">描かない（まわりの色を伸ばすだけ）</option>
+        <option value="none">描かない（隠れた所は空のまま）</option>
       </select>
       <p class="hint" id="fillHint"></p>
     </div>
@@ -355,6 +360,13 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
       <img id="fillImgA" alt="AIに送った絵" style="display:block;max-width:100%;border-radius:10px;border:1px solid var(--line)">
       <img id="fillImgB" alt="AIに送ったマスク" style="display:block;max-width:100%;border-radius:10px;border:1px solid var(--line)">
       <img id="fillImgC" alt="描き足された部分だけの絵" style="display:block;max-width:100%;border-radius:10px;border:1px solid var(--line)">
+    </details>
+    <details id="clothBox" hidden>
+      <summary>服の隠れた所：送った絵・マスク・描き足された部分を見る</summary>
+      <p class="hint">上から順に、AIに送った絵、マスク（白＝描き直してもらう所）、描き足された部分です。マスクは、服のすぐ手前に重なっている腕・手・髪・別の服の範囲です。3枚目は、返ってきた絵のうち実際に服のレイヤーへ足した所だけ（緑の「服が無い所」を抜いた残り）で、ほかは透明です。</p>
+      <img id="clothImgA" alt="AIに送った絵" style="display:block;max-width:100%;border-radius:10px;border:1px solid var(--line)">
+      <img id="clothImgB" alt="AIに送ったマスク" style="display:block;max-width:100%;border-radius:10px;border:1px solid var(--line)">
+      <img id="clothImgC" alt="描き足された服の部分だけの絵" style="display:block;max-width:100%;border-radius:10px;border:1px solid var(--line)">
     </details>
     <ul class="layers" id="layers"></ul>
     <div class="row">
@@ -1017,7 +1029,7 @@ function idb(){ return new Promise(function(res, rej){ try{
 }catch(e){ rej(e); } }); }
 function saveProject(){
   if(!layers.length) return;
-  var rec = {crop:crop, bones:bonesUser, headScale:$("sHead").value, depth:depth ? depth.blob : null, depthFlip:depthFlip, source:source, buttons:buttons.map(function(b){ return {x:b.x, y:b.y, on:b.on !== false}; }), cuts:cuts, seg:segLast, segClean:segLastClean, fill:fillDbg, clean:cleanLast, joints:joints, jointsSrc:(joints && kpSrc) ? kpSrc.blob : null,
+  var rec = {crop:crop, bones:bonesUser, headScale:$("sHead").value, depth:depth ? depth.blob : null, depthFlip:depthFlip, source:source, buttons:buttons.map(function(b){ return {x:b.x, y:b.y, on:b.on !== false}; }), cuts:cuts, seg:segLast, segClean:segLastClean, fill:fillDbg, cloth:clothDbg, clean:cleanLast, joints:joints, jointsSrc:(joints && kpSrc) ? kpSrc.blob : null,
     layers:layers.map(function(L){ return {name:L.name, role:L.role, visible:L.visible, blob:L.blob, auto:!!L.auto, core:L.coreBlob || null, completed:!!L.completed, kind:L.kind || null, part:L.part == null ? null : L.part}; })};
   idb().then(function(db){ db.transaction("kv", "readwrite").objectStore("kv").put(rec, "lastSeg"); }).catch(function(){});
 }
@@ -1147,8 +1159,8 @@ function showPrice(){
   }
   if(isSeg()){
     var sb = segProblem(segParts()); if(sb){ el.textContent = sb; return; }
-    var ncl = ($("wantClean").checked && $("aiClean").value !== "gpt") ? 1 : 0, nbd = ($("wantBody").checked && $("aiBody").value === "nano") ? 1 : 0, nother = ($("wantClean").checked && !ncl) || ($("wantBody").checked && $("aiBody").value !== "nano");
-    // Nano Banana に頼む枚数：色分け1＋関節の点1（1K）＋深度（1K）＋目を閉じた絵＋一段目＋服の下の体
+    var ncl = ($("wantClean").checked && $("aiClean").value !== "gpt") ? 1 : 0, nbd = (($("wantBody").checked && $("aiBody").value === "nano") ? 1 : 0) + (($("wantCloth").checked && $("aiCloth").value === "nano") ? 1 : 0), nother = ($("wantClean").checked && !ncl) || ($("wantBody").checked && $("aiBody").value !== "nano") || ($("wantCloth").checked && $("aiCloth").value !== "nano");
+    // Nano Banana に頼む枚数：色分け1＋関節の点1（1K）＋深度（1K）＋目を閉じた絵＋一段目＋服の下の体＋服の隠れた所
     var cnt = 2 + ($("wantDepth").checked ? 1 : 0) + ($("wantClosed").checked ? 1 : 0) + ncl + nbd, sp = PRICE[$("size").value] * (1 + ($("wantClosed").checked ? 1 : 0) + ncl + nbd) + PRICE["1K"] * (1 + ($("wantDepth").checked ? 1 : 0));
     el.append("1回の目安 "); b = document.createElement("b"); b.textContent = "約" + Math.round(sp * 150) + "円"; el.append(b);
     el.append("（Nano Banana " + cnt + "枚ぶん・$" + sp.toFixed(3) + "）＋考える分。1ドル150円で換算。" + (nother ? "GPT や NovelAI に頼む分は、ここには入っていません。" : ""));
@@ -1550,9 +1562,9 @@ function cleanStage(p, notes, gkey, sizeKey){
   var key = $("gptKey").value.trim(); if(!key){ notes.push("GPT の API キーが入っていないので、一段目（手前の物を消す）は飛ばしました。"); doneCalls++; return Promise.resolve(p); }
   if($("remember").checked) store.set("ls.gptKey", key);
   function cvs(w, h){ var c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
-  var base = ($("gptBase").value.trim() || "https://api.openai.com/v1").replace(/\/+$/, ""), model = $("gptModel").value.trim() || "gpt-image-2", cw, chh;
+  var base = ($("gptBase").value.trim() || "https://api.openai.com/v1").replace(/\/+$/, ""), model = $("gptModel").value.trim() || "gpt-image-2.5-sunburst", cw, chh;
   return loadImage(p.blob).then(function(o){ cw = o.img.naturalWidth; chh = o.img.naturalHeight;
-    var sizes = [[1024,1024],[1024,1536],[1536,1024]], r = cw / chh, sz = sizes[0]; sizes.forEach(function(q){ if(Math.abs(Math.log(q[0] / q[1] / r)) < Math.abs(Math.log(sz[0] / sz[1] / r))) sz = q; });
+    var sz = gptSize(cw, chh, model);
     var bc = cvs(sz[0], sz[1]), bg = bc.getContext("2d"); bg.fillStyle = "#fff"; bg.fillRect(0, 0, sz[0], sz[1]); bg.drawImage(o.img, 0, 0, sz[0], sz[1]); URL.revokeObjectURL(o.url);
     return canvasToBlob(bc, "image/png").then(function(bl){ var fd = new FormData(); fd.append("model", model); fd.append("prompt", $("cleanPrompt").value.trim() || CLEAN_PROMPT); fd.append("size", sz[0] + "x" + sz[1]); fd.append("quality", $("gptQuality").value); fd.append("n", "1"); fd.append("image", bl, "image.png");
       return fetch(base + "/images/edits", {method:"POST", signal:ctrl.signal, headers:{"Authorization":"Bearer " + key}, body:fd}); });
@@ -1564,17 +1576,26 @@ function cleanStage(p, notes, gkey, sizeKey){
     return canvasToBlob(c, "image/jpeg", 0.95); }).then(function(jb){ return blobToB64(jb).then(function(b64){ doneCalls++; var nb = b64toBlob(b64, "image/jpeg"); showClean(nb); return {b64:b64, blob:nb, ratio:p.ratio, crop:p.crop}; }); })
   .then(null, function(err){ doneCalls++; if(err && err.name === "AbortError") throw err; notes.push("一段目（手前の物を消す）はできませんでした：" + ((err && err.message) || err) + "　元の絵のまま続けました。"); return p; });
 }
-function gptEdit(src, cw, chh, dil, W, H, signal, dbg){
+// GPT に送る絵の大きさ。GPT Image 2.5 以降は、16の倍数なら好きな大きさを選べるので、絵と同じ縦横比のまま送る（約105万〜157万画素）。それより前のモデルは、決まった3つからいちばん近いもの
+function gptSize(cw, chh, model){
+  if(/gpt-image-(2\.[5-9]|[3-9])/.test(model)){
+    var A = Math.max(1048576, Math.min(1572864, cw * chh)), sc = Math.sqrt(A / (cw * chh)), w = Math.max(16, Math.round(cw * sc / 16) * 16), h = Math.max(16, Math.round(chh * sc / 16) * 16);
+    if(w * h >= 655360 && w * h <= 8294400 && w / h <= 3 && h / w <= 3 && Math.max(w, h) <= 3840) return [w, h];
+  }
+  var sizes = [[1024,1024],[1024,1536],[1536,1024]], r = cw / chh, sz = sizes[0]; sizes.forEach(function(q){ if(Math.abs(Math.log(q[0] / q[1] / r)) < Math.abs(Math.log(sz[0] / sz[1] / r))) sz = q; });
+  return sz;
+}
+function gptEdit(src, cw, chh, dil, W, H, signal, dbg, prompt){
   function cvs(w, h){ var c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
-  var base = ($("gptBase").value.trim() || "https://api.openai.com/v1").replace(/\/+$/, ""), key = $("gptKey").value.trim(), model = $("gptModel").value.trim() || "gpt-image-2";
-  var sizes = [[1024,1024],[1024,1536],[1536,1024]], r = cw / chh, sz = sizes[0]; sizes.forEach(function(q){ if(Math.abs(Math.log(q[0] / q[1] / r)) < Math.abs(Math.log(sz[0] / sz[1] / r))) sz = q; });      // いちばん近い縦横比の大きさに合わせて送る
+  var base = ($("gptBase").value.trim() || "https://api.openai.com/v1").replace(/\/+$/, ""), key = $("gptKey").value.trim(), model = $("gptModel").value.trim() || "gpt-image-2.5-sunburst";
+  var sz = gptSize(cw, chh, model);
   var w = sz[0], h = sz[1], bc = cvs(w, h), bg = bc.getContext("2d"); bg.fillStyle = "#fff"; bg.fillRect(0, 0, w, h); bg.drawImage(src, 0, 0, w, h);
   var m0 = cvs(W, H), g0 = m0.getContext("2d"), id = g0.createImageData(W, H), q2; for(q2=0;q2<W*H;q2++){ var v = dil[q2] ? 255 : 0; id.data[q2*4] = v; id.data[q2*4+1] = v; id.data[q2*4+2] = v; id.data[q2*4+3] = v; } g0.putImageData(id, 0, 0);
   var mk = cvs(w, h), mg = mk.getContext("2d"); mg.fillStyle = "#000"; mg.fillRect(0, 0, w, h); mg.globalCompositeOperation = "destination-out"; mg.imageSmoothingEnabled = false; mg.drawImage(m0, 0, 0, w, h);      // 描き直す所を透明にくり抜く
   var show = cvs(w, h), sg = show.getContext("2d"); sg.fillStyle = "#000"; sg.fillRect(0, 0, w, h); sg.imageSmoothingEnabled = false; sg.drawImage(m0, 0, 0, w, h);                                             // 見せる用（白＝描き直す所）
   return Promise.all([canvasToBlob(bc, "image/png"), canvasToBlob(mk, "image/png"), canvasToBlob(show, "image/png")]).then(function(bl){
     if(dbg){ dbg.a = bl[0]; dbg.b = bl[2]; }
-    var fd = new FormData(); fd.append("model", model); fd.append("prompt", $("gptPrompt").value.trim() || GPT_PROMPT); fd.append("size", w + "x" + h); fd.append("quality", $("gptQuality").value); fd.append("n", "1");
+    var fd = new FormData(); fd.append("model", model); fd.append("prompt", prompt || $("gptPrompt").value.trim() || GPT_PROMPT); fd.append("size", w + "x" + h); fd.append("quality", $("gptQuality").value); fd.append("n", "1");
     fd.append("image", bl[0], "image.png"); fd.append("mask", bl[1], "mask.png");
     return fetch(base + "/images/edits", {method:"POST", signal:signal, headers:{"Authorization":"Bearer " + key}, body:fd}).catch(function(e){
       if(e && e.name === "AbortError") throw e; throw new Error("GPT の送り先に届きませんでした（" + base + "）。URLか通信を確かめてください。（" + ((e && e.message) || e) + "）"); });
@@ -1583,6 +1604,81 @@ function gptEdit(src, cw, chh, dil, W, H, signal, dbg){
     var d = js && js.data && js.data[0]; if(d && d.b64_json) return b64toBlob(d.b64_json, "image/png");
     if(d && d.url) return fetch(d.url).then(function(r2){ return r2.blob(); });
     throw new Error("GPT の返事の中に、絵が見つかりませんでした。"); }); });
+}
+var CLOTH_PROMPT = "In the masked area of this illustration, something (an arm, a hand, hair or another garment) is in front of the character's clothing. Edit ONLY the masked area and keep everything else exactly as it is.\n\n"
+  + "Remove whatever is in front, and paint the clothing that continues behind it, as if nothing were in front of it: the same garment as right next to the masked area, with the same color, pattern, folds, line weight, shading and illustration style, joined seamlessly to the visible clothing.\n"
+  + "Paint only clothing in the masked area. Do not paint skin, arms, hands, fingers, hair, background, text or objects there.\n"
+  + "Wherever the clothing would not reach (there is no clothing behind that spot), fill it with flat pure green #00FF00: one solid color with a hard edge, no shading.";
+var clothDbg = null, clothUrls = [];
+function showCloth(a, b, c){                       // 服の隠れた所：送った絵・マスク・描き足された部分
+  clothUrls.forEach(function(u){ URL.revokeObjectURL(u); }); clothUrls = []; clothDbg = (a || b || c) ? {a:a || null, b:b || null, c:c || null} : null;
+  $("clothBox").hidden = !clothDbg; if(!clothDbg){ $("clothBox").open = false; }
+  [["clothImgA", a], ["clothImgB", b], ["clothImgC", c]].forEach(function(e){ var el = $(e[0]); if(e[1]){ var u = URL.createObjectURL(e[1]); clothUrls.push(u); el.src = u; el.hidden = false; } else { el.removeAttribute("src"); el.hidden = true; } });
+}
+// 服の隠れた所を描く：服（下の服4・上の服5・袖7）ごとに、「その服より手前に重なっているパーツ（腕・髪・別の服）」のうち、服のすぐ隣か、服に囲まれている所を集めてマスクにし、
+// AIに「手前の物を消して、服の続きを描く」ように頼む。返ってきた絵は、色分けの地図には戻さず、その服のレイヤーの「下」に重ねる（見えている所は元の絵のまま。レイヤー同士が重なれる）
+function clothBehind(key, prep, sizeKey, parts, items, notes){
+  var pal = PALETTE.slice(0, SEG_DEFS.length).map(function(h){ return [parseInt(h.slice(1,3),16), parseInt(h.slice(3,5),16), parseInt(h.slice(5,7),16)]; });
+  var useGpt = $("aiCloth").value === "gpt", aiName = useGpt ? "GPT" : "Nano Banana", dbg = {a:null, b:null, c:null}, S = {}, GAR = [4, 5, 7];
+  function cvs(w, h){ var c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
+  showCloth(null);
+  if(useGpt && !$("gptKey").value.trim()){ notes.push("GPT の API キーが入っていないので、服の隠れた所は描いていません。"); doneCalls++; return Promise.resolve(items); }
+  if(useGpt && $("remember").checked) store.set("ls.gptKey", $("gptKey").value.trim());
+  var ordOf = {}; items.forEach(function(it){ for(var k0=0;k0<SEG_DEFS.length;k0++) if(SEG_DEFS[k0][0] === it.name) ordOf[k0+1] = it.ord; });      // 重ね順（大きいほど手前）
+  var userPr = $("clothPrompt").value.trim() || CLOTH_PROMPT;
+  return Promise.all([loadImage(prep.blob), loadImage(segCleanBlob)]).then(function(o){
+    var im = o[0].img, mp = o[1].img, cw = im.naturalWidth, chh = im.naturalHeight, W = mp.naturalWidth, H = mp.naturalHeight, n = W*H, i, k, x, y;
+    S.urls = [o[0].url, o[1].url];
+    var mc = cvs(W, H), mg = mc.getContext("2d", {willReadFrequently:true}); mg.drawImage(mp, 0, 0); var M = mg.getImageData(0, 0, W, H).data, lab = new Uint8Array(n);
+    for(i=0;i<n;i++){ var r = M[i*4], g = M[i*4+1], b = M[i*4+2], best = 0, bd = r*r + g*g + b*b; for(k=0;k<pal.length;k++){ var dv = (r-pal[k][0])*(r-pal[k][0]) + (g-pal[k][1])*(g-pal[k][1]) + (b-pal[k][2])*(b-pal[k][2]); if(dv < bd){ bd = dv; best = k + 1; } } lab[i] = best; }
+    var J = segJoints || {}, sw = (J.shoulderR && J.shoulderL) ? Math.hypot((J.shoulderR[0]-J.shoulderL[0])*W, (J.shoulderR[1]-J.shoulderL[1])*H) : H * 0.2;
+    var rNear = Math.max(4, Math.round(sw * 0.08)), rFar = Math.max(rNear, Math.round(sw * 0.5)), own = new Uint8Array(n), bestD = new Int16Array(n), tot = 0;
+    GAR.forEach(function(G){
+      if(ordOf[G] == null) return;
+      var front = new Uint8Array(SEG_DEFS.length + 2), any = 0; for(k=1;k<=SEG_DEFS.length;k++) if(ordOf[k] != null && ordOf[k] > ordOf[G]){ front[k] = 1; any = 1; }
+      if(!any) return;
+      var x0 = new Int32Array(H).fill(W), x1 = new Int32Array(H).fill(-1), y0 = new Int32Array(W).fill(H), y1 = new Int32Array(W).fill(-1), dist = new Int16Array(n).fill(-1), q = [], c = 0;
+      for(y=0;y<H;y++) for(x=0;x<W;x++){ i = y*W+x; if(lab[i] !== G) continue; c++; if(x < x0[y]) x0[y] = x; if(x > x1[y]) x1[y] = x; if(y < y0[x]) y0[x] = y; if(y > y1[x]) y1[x] = y; dist[i] = 0; q.push(i); }
+      if(c < n * 0.002) return;
+      for(var h=0; h<q.length; h++){ var p = q[h], d = dist[p]; if(d >= rFar) continue; var px = p % W, py = (p - px) / W, nb = [px > 0 ? p-1 : -1, px < W-1 ? p+1 : -1, py > 0 ? p-W : -1, py < H-1 ? p+W : -1];
+        for(var t4=0;t4<4;t4++){ var t = nb[t4]; if(t >= 0 && dist[t] < 0 && front[lab[t]]){ dist[t] = d + 1; q.push(t); } } }
+      for(h=c; h<q.length; h++){ p = q[h]; d = dist[p]; px = p % W; py = (p - px) / W;
+        var hull = px > x0[py] && px < x1[py] && py > y0[px] && py < y1[px];           // 左右にも上下にも、この服にはさまれている所（腕が服の前を横切っている所など）
+        if(d <= rNear || hull){ if(!own[p]){ own[p] = G; bestD[p] = d; tot++; } else if(d < bestD[p]){ own[p] = G; bestD[p] = d; } } }      // 2つの服の候補になる所は、近いほうの服に入れる
+    });
+    if(tot < n * 0.0005){ S.skip = true; return null; }
+    var rad = Math.max(2, Math.round(H * 0.004)), dil = new Uint8Array(n), tmp = new Uint8Array(n), pass; for(i=0;i<n;i++) dil[i] = own[i] ? 1 : 0;
+    for(pass=0;pass<rad;pass++){ tmp.set(dil); for(y=0;y<H;y++) for(x=0;x<W;x++){ i = y*W+x; if(tmp[i]) continue; if((x > 0 && tmp[i-1]) || (x < W-1 && tmp[i+1]) || (y > 0 && tmp[i-W]) || (y < H-1 && tmp[i+W])) dil[i] = 1; } }
+    S.im = im; S.cw = cw; S.chh = chh; S.W = W; S.H = H; S.lab = lab; S.own = own;
+    if(useGpt) return gptEdit(im, cw, chh, dil, W, H, ctrl.signal, dbg, userPr).then(function(bl){ return loadImage(bl); });
+    var c0 = cvs(W, H), g0 = c0.getContext("2d"), id = g0.createImageData(W, H); for(i=0;i<n;i++){ var v = dil[i] ? 255 : 0; id.data[i*4] = v; id.data[i*4+1] = v; id.data[i*4+2] = v; id.data[i*4+3] = 255; } g0.putImageData(id, 0, 0);
+    var c1 = cvs(cw, chh), g1 = c1.getContext("2d"); g1.imageSmoothingEnabled = false; g1.drawImage(c0, 0, 0, cw, chh);
+    var jc = cvs(cw, chh); jc.getContext("2d").drawImage(im, 0, 0);
+    return Promise.all([canvasToBlob(c1, "image/png"), canvasToBlob(jc, "image/jpeg", 0.92)]).then(function(bl){ dbg.a = bl[1]; dbg.b = bl[0]; return Promise.all([blobToB64(bl[0]), blobToB64(bl[1])]); }).then(function(b6){
+      return callImages(key, {b64:b6[1], ratio:prep.ratio}, "[Task: Masked Edit] The first image is the illustration. The second image is the mask: edit only its white area, and keep its black area exactly as it is.\n\n" + userPr, sizeKey, ctrl.signal, {think:"LOW", maskB64:b6[0]}); }).then(function(imgs){ return loadImage(imgs[0]); });
+  }).then(function(e){
+    if(S.skip || !e){ notes.push("服の手前に重なっている腕や髪が見つからなかったので、服の隠れた所は頼んでいません。"); return items; }
+    var W = S.W, H = S.H, n = W*H, cw = S.cw, chh = S.chh, lab = S.lab, own = S.own, gen = cvs(cw, chh), gg = gen.getContext("2d"), extra = {}, kept = 0, i, x, y;
+    GAR.forEach(function(G){
+      var a0 = cvs(W, H), ag = a0.getContext("2d"), id = ag.createImageData(W, H), has = 0;
+      for(i=0;i<n;i++) if(own[i] === G){ id.data[i*4+3] = 255; has++; }
+      if(!has) return;
+      for(var pass=0; pass<2; pass++){ var add = []; for(y=0;y<H;y++) for(x=0;x<W;x++){ i = y*W+x; if(id.data[i*4+3] || lab[i] !== G) continue; if((x > 0 && id.data[(i-1)*4+3]) || (x < W-1 && id.data[(i+1)*4+3]) || (y > 0 && id.data[(i-W)*4+3]) || (y < H-1 && id.data[(i+W)*4+3])) add.push(i); } add.forEach(function(t){ id.data[t*4+3] = 255; }); }      // 継ぎ目が透けないように、その服自身の内側へ2画素だけもぐらせる
+      ag.putImageData(id, 0, 0);
+      var te = cvs(cw, chh), tg = te.getContext("2d", {willReadFrequently:true}); tg.drawImage(e.img, 0, 0, cw, chh); tg.globalCompositeOperation = "destination-in"; tg.imageSmoothingEnabled = false; tg.drawImage(a0, 0, 0, cw, chh);
+      var tid = tg.getImageData(0, 0, cw, chh), td = tid.data; for(i=0;i<td.length;i+=4){ if(!td[i+3]) continue; if(td[i+1] > 150 && td[i] < 120 && td[i+2] < 120 && td[i+1] - Math.max(td[i], td[i+2]) > 60) td[i+3] = 0; else kept++; }      // 緑＝服が無い所は足さない
+      tg.putImageData(tid, 0, 0); extra[G] = te; gg.drawImage(te, 0, 0);
+    });
+    S.urls.concat([e.url]).forEach(function(u){ URL.revokeObjectURL(u); });
+    if(kept < 200) throw new Error("服の続きがほとんど描かれませんでした（ほぼ緑で返ってきました）。");
+    return Promise.all(items.map(function(it){
+      var G = 0; GAR.forEach(function(g2){ if(SEG_DEFS[g2-1][0] === it.name && extra[g2]) G = g2; });
+      if(!G) return it;
+      return loadImage(it.blob).then(function(q){ var c = cvs(q.img.naturalWidth, q.img.naturalHeight), g = c.getContext("2d"); g.drawImage(extra[G], 0, 0, c.width, c.height); g.drawImage(q.img, 0, 0); URL.revokeObjectURL(q.url);      // 下に描き足した分、上に元の絵の切り抜き
+        return canvasToBlob(c, "image/png"); }).then(function(bb){ return {blob:bb, core:it.core, name:it.name, role:it.role, ord:it.ord}; });
+    })).then(function(out){ return canvasToBlob(gen, "image/png").then(function(gb){ dbg.c = gb; return out; }); });
+  }).then(null, function(err){ if(err && err.name === "AbortError") throw err; notes.push("服の隠れた所（" + aiName + "）は描けませんでした：" + ((err && err.message) || err)); return items; })
+  .then(function(out){ doneCalls++; if(dbg.a || dbg.b || dbg.c){ showCloth(dbg.a, dbg.b, dbg.c); $("clothBox").open = true; } return out; });
 }
 function bodyUnder(key, prep, sizeKey, parts, items, notes){
   var pal = PALETTE.slice(0, SEG_DEFS.length).map(function(h){ return [parseInt(h.slice(1,3),16), parseInt(h.slice(3,5),16), parseInt(h.slice(5,7),16)]; });
@@ -1726,7 +1822,7 @@ function buildFromSeg(segBlob, srcBlob, parts){
     }
     var size = new Uint32Array(K+1); for(i=0;i<n;i++) size[lab[i]]++;
     var kinds = parts.map(function(t){ return partKind(t, 0, 0, ""); }), roles = kinds.map(function(kd){ return PART_ROLE[kd] || "body"; }), ord = [0].concat(kinds.map(function(kd){ return PART_RANK[kd] || 3; }));
-    var OW = Math.min(1536, im.naturalWidth), OH = Math.round(OW * im.naturalHeight / im.naturalWidth), D = Math.max(10, Math.round(H*0.06));
+    var OW = Math.min(1536, im.naturalWidth), OH = Math.round(OW * im.naturalHeight / im.naturalWidth);
     function spread(seed, allow, limit){            // seed の色を allow の範囲へ limit 歩まで広げ、なめらかにならす。広げた範囲を返す
       var col = new Float32Array(n*3), dist = new Int32Array(n).fill(-1), qq = [], ext = new Uint8Array(n), j, xx, yy;
       // 色の出どころは、ふちから少し内側の画素にする（ふちの画素は隣のパーツの色が混ざっているので、そこから伸ばすと筋になる）
@@ -1757,19 +1853,10 @@ function buildFromSeg(segBlob, srcBlob, parts){
     jobs.push(canvasToBlob(gb.canvas, "image/jpeg", 0.92).then(function(bb){ out.push({blob:bb, core:null, name:"背景", role:"bg", ord:-1}); }));
     for(k=1;k<=K;k++) (function(k){
       if(size[k] < n*0.0003) return;
-      var seed = new Uint8Array(n), allow = new Uint8Array(n);
-      var grow = /^(backhair|armfar|armnear|lower|body|chest|jacket|face|sidehair|fronthair)$/.test(roles[k-1]);   // 伸ばすのは面の広いパーツだけ。目・眉・口などの細い物は伸ばすと染みになる
-      for(var j=0;j<n;j++){ if(lab[j] === k) seed[j] = 1; else if(grow && lab[j] >= 1 && ord[lab[j]] > ord[k]) allow[j] = 1; }   // 自分より手前のパーツに隠れている所だけ伸ばす
-      var sp = spread(seed, allow, D);
-      var under = paint(function(dd, j){ dd[j*4] = sp.col[j*3]; dd[j*4+1] = sp.col[j*3+1]; dd[j*4+2] = sp.col[j*3+2]; }, function(j){ return seed[j] || sp.ext[j] ? 255 : 0; });
-      var core = srcMasked(paint(function(dd, j){ dd[j*4] = dd[j*4+1] = dd[j*4+2] = 255; }, function(j){
-        if(!seed[j]) return 0;
-        if(!grow) return 255;
-        var xj = j % W, edge = (xj > 0 && !seed[j-1] && lab[j-1] !== 0) || (xj < W-1 && !seed[j+1] && lab[j+1] !== 0) || (j >= W && !seed[j-W] && lab[j-W] !== 0) || (j < n-W && !seed[j+W] && lab[j+W] !== 0);
-        return edge ? 0 : 255;                       // 面の広いパーツは、ほかのパーツと接するふちを1画素だけ削る（混ざった色の縁取りを出さないため）
-      }));
-      var gl2 = ctx(OW, OH); gl2.imageSmoothingEnabled = true; gl2.drawImage(under, 0, 0, OW, OH); gl2.drawImage(core, 0, 0);
-      jobs.push(Promise.all([canvasToBlob(gl2.canvas, "image/png"), canvasToBlob(core, "image/png")]).then(function(bs){ out.push({blob:bs[0], core:bs[1], name:parts[k-1], role:roles[k-1], ord:ord[k] + k*0.001}); }));
+      var seed = new Uint8Array(n); for(var j=0;j<n;j++) if(lab[j] === k) seed[j] = 1;
+      // 色分けどおりに、元の絵をそのまま切り抜くだけ。ほかのパーツに隠れている所へ色を伸ばすことはしない（隠れた所は、AIが描き足した分だけが入る）
+      var core = srcMasked(paint(function(dd, j){ dd[j*4] = dd[j*4+1] = dd[j*4+2] = 255; }, function(j){ return seed[j] ? 255 : 0; }));
+      jobs.push(canvasToBlob(core, "image/png").then(function(bb){ out.push({blob:bb, core:bb, name:parts[k-1], role:roles[k-1], ord:ord[k] + k*0.001}); }));
     })(k);
     URL.revokeObjectURL(o[0].url); URL.revokeObjectURL(o[1].url);
     return Promise.all(jobs).then(function(){ out.sort(function(a, b2){ return a.ord - b2.ord; }); return out; });
@@ -1824,7 +1911,7 @@ function showSeg(blob, clean){
   if(segUrl) URL.revokeObjectURL(segUrl); if(segUrl2) URL.revokeObjectURL(segUrl2);
   segLast = blob || null; segLastClean = (blob && clean) || null;
   segUrl = blob ? URL.createObjectURL(blob) : ""; segUrl2 = segLastClean ? URL.createObjectURL(segLastClean) : "";
-  $("segBox").hidden = !blob; if(!blob){ $("segBox").open = false; $("segImg").removeAttribute("src"); $("segImg2").removeAttribute("src"); showFill(null); return; }
+  $("segBox").hidden = !blob; if(!blob){ $("segBox").open = false; $("segImg").removeAttribute("src"); $("segImg2").removeAttribute("src"); showFill(null); showCloth(null); return; }
   $("segBox").open = true; $("segImg").src = segUrl; $("segSave").href = segUrl;
   if(segUrl2){ $("segImg2").src = segUrl2; $("segImg2").hidden = false; } else { $("segImg2").removeAttribute("src"); $("segImg2").hidden = true; }
 }
@@ -2066,7 +2153,7 @@ function completeAllLocal(){
   function show(){
     $("sdBox").hidden = !sdOn(); $("sdBox").style.display = sdOn() ? "flex" : "none";
     var st = fillMode() === "st"; $("stBox").hidden = !st; $("stBox").style.display = st ? "flex" : "none";
-    $("fillHint").textContent = st ? (stOk ? "このPCのSee-throughにつながっています。" : "See-throughは、このPCで「start-layer-studio.bat」を起動して、http://127.0.0.1:8765/ を開いたときだけ使えます。いまは使えないので、色を伸ばすだけになります。")
+    $("fillHint").textContent = st ? (stOk ? "このPCのSee-throughにつながっています。" : "See-throughは、このPCで「start-layer-studio.bat」を起動して、http://127.0.0.1:8765/ を開いたときだけ使えます。いまは使えないので、隠れた所は空のままになります。")
       : sdOn() ? "切り抜いたあとの穴を、まわりの絵に合わせて埋めます。" : "何も描き足しません。レイヤーごとに、あとからNano Bananaに1枚ずつ補わせることはできます。";
   }
   window.__fillShow = show;
@@ -2412,7 +2499,7 @@ function runPrompt(){
     $("preset").closest(".field").style.display = pm ? "none" : ""; $("plan").closest(".field").style.display = pm ? "none" : "";
     if(LAYER_ONLY) $("modeHint").textContent = pm
       ? "下のプロンプトを絵と一緒にNano Bananaへ送り、返ってきたレイヤー（背景・後ろ髪・脚・体・服・腕・袖・前髪）を重ねます。隠れた所もAIが描きますが、絵柄や位置が元の絵から少し変わることがあります。"
-      : "Nano Bananaにパーツごとの色分けの絵を1枚だけ作らせて、その形どおりに元の絵を切り抜きます。見えている部分は元の絵そのままです。ほかのパーツに隠れている部分は、まわりの色を少し伸ばしてあるだけです。";
+      : "Nano Bananaにパーツごとの色分けの絵を1枚だけ作らせて、その形どおりに元の絵を切り抜きます。見えている部分は元の絵そのままです。ほかのパーツに隠れている部分は、AIに描き足してもらった所（服の下の体、服の隠れた所）のほかは、空のままです。";
     showPrice();
   }
   var sp = store.get("ls.splitSeg"); if(sp === "seg" || sp === "prompt") $("split").value = sp;
@@ -3705,13 +3792,15 @@ function meshStale(){ if(!meshOn) return; clearTimeout(meshTimer); if(!layers.le
   (function(){ var sels = ["aiBody"];
     sels.forEach(function(id){ var v = store.get("ls." + id) || store.get("ls.aiTop"); if(v === "gpt" || v === "novelai" || v === "nano") $(id).value = v; });      // 前の「場所ごと」の設定があれば、上の服の分を引き継ぐ
     var t = store.get("ls.naiKey"); if(t) $("naiKey").value = t; var md = store.get("ls.naiModel"); if(md) $("naiModel").value = md; var gk = store.get("ls.gptKey"); if(gk) $("gptKey").value = gk;
-    [["gptBase", "ls.gptBase"], ["gptModel", "ls.gptModel"], ["gptQuality", "ls.gptQuality"]].forEach(function(e){ var v = store.get(e[1]); if(v) $(e[0]).value = v; $(e[0]).addEventListener("change", function(){ store.set(e[1], $(e[0]).value.trim()); }); });
-    function sh(){ var used = {}; sels.forEach(function(id){ used[$(id).value] = 1; }); $("gptBox").style.display = (used.gpt || ($("wantClean").checked && $("aiClean").value === "gpt")) ? "flex" : "none"; $("cleanSet").style.display = $("wantClean").checked ? "flex" : "none"; $("naiBox").style.display = used.novelai ? "flex" : "none"; $("nanoPrBox").style.display = used.nano ? "" : "none"; } sh();
+    [["gptBase", "ls.gptBase"], ["gptModel", "ls.gptModel2"], ["gptQuality", "ls.gptQuality"]].forEach(function(e){ var v = store.get(e[1]); if(v) $(e[0]).value = v; $(e[0]).addEventListener("change", function(){ store.set(e[1], $(e[0]).value.trim()); }); });
+    function sh(){ var used = {}; sels.forEach(function(id){ used[$(id).value] = 1; }); $("gptBox").style.display = (used.gpt || ($("wantClean").checked && $("aiClean").value === "gpt") || ($("wantCloth").checked && $("aiCloth").value === "gpt")) ? "flex" : "none"; $("clothSet").style.display = $("wantCloth").checked ? "flex" : "none"; $("cleanSet").style.display = $("wantClean").checked ? "flex" : "none"; $("naiBox").style.display = used.novelai ? "flex" : "none"; $("nanoPrBox").style.display = used.nano ? "" : "none"; } sh();
     sels.forEach(function(id){ $(id).addEventListener("change", function(){ store.set("ls." + id, $(id).value); sh(); showPrice(); }); }); $("wantBody").addEventListener("change", showPrice);
     (function(){ var wc = store.get("ls.wantClean"); if(wc === "1" || wc === "0") $("wantClean").checked = wc === "1"; sh(); $("wantClean").addEventListener("change", function(){ store.set("ls.wantClean", $("wantClean").checked ? "1" : "0"); sh(); showPrice(); });
-      var ac = store.get("ls.aiClean"); if(ac === "nano" || ac === "gpt") $("aiClean").value = ac; sh(); $("aiClean").addEventListener("change", function(){ store.set("ls.aiClean", $("aiClean").value); sh(); showPrice(); }); showPrice(); })();
+      var ac = store.get("ls.aiClean"); if(ac === "nano" || ac === "gpt") $("aiClean").value = ac; sh(); $("aiClean").addEventListener("change", function(){ store.set("ls.aiClean", $("aiClean").value); sh(); showPrice(); });
+      var wl = store.get("ls.wantCloth"); if(wl === "1" || wl === "0") $("wantCloth").checked = wl === "1"; var al = store.get("ls.aiCloth"); if(al === "nano" || al === "gpt") $("aiCloth").value = al; sh();
+      $("wantCloth").addEventListener("change", function(){ store.set("ls.wantCloth", $("wantCloth").checked ? "1" : "0"); sh(); showPrice(); }); $("aiCloth").addEventListener("change", function(){ store.set("ls.aiCloth", $("aiCloth").value); sh(); showPrice(); }); showPrice(); })();
     $("naiModel").addEventListener("change", function(){ store.set("ls.naiModel", $("naiModel").value.trim()); });
-    var prs = [["naiPrompt", "ls.naiPrompt", function(){ return NAI_PROMPT; }], ["naiNeg", "ls.naiNeg", function(){ return NAI_NEG; }], ["bodyPrompt", "ls.bodyPrompt", function(){ return BODY_PROMPT; }], ["gptPrompt", "ls.gptPrompt", function(){ return GPT_PROMPT; }], ["cleanPrompt", "ls.cleanPrompt2", function(){ return CLEAN_PROMPT; }]];
+    var prs = [["naiPrompt", "ls.naiPrompt", function(){ return NAI_PROMPT; }], ["naiNeg", "ls.naiNeg", function(){ return NAI_NEG; }], ["bodyPrompt", "ls.bodyPrompt", function(){ return BODY_PROMPT; }], ["gptPrompt", "ls.gptPrompt", function(){ return GPT_PROMPT; }], ["cleanPrompt", "ls.cleanPrompt2", function(){ return CLEAN_PROMPT; }], ["clothPrompt", "ls.clothPrompt", function(){ return CLOTH_PROMPT; }]];
     prs.forEach(function(e){ $(e[0]).value = store.get(e[1]) || e[2](); $(e[0]).addEventListener("change", function(){ var v = $(e[0]).value; store.set(e[1], v.trim() && v.trim() !== e[2]() ? v : ""); }); });
     $("fillPrReset").addEventListener("click", function(){ prs.forEach(function(e){ $(e[0]).value = e[2](); store.set(e[1], ""); }); }); })();
   $("cutEdit").addEventListener("click", function(){ clearFail(); if(!cutMode && !(rig && meshOn && meshes && skel)){ fail("先に「メッシュを作る」を押してください。"); return; } cutMode = !cutMode; cutStroke = null; if(cutMode) btnMode = false; btnInfoSync(); cutInfoSync(); if(cutMode) $("stage").scrollIntoView({block:"start", behavior:"smooth"}); });
@@ -3802,11 +3891,11 @@ function runSeg(){
   var sizeKey = $("size").value, wantDepth = $("wantDepth").checked, wantClosed = $("wantClosed").checked, t0 = Date.now(), prep, notes = [], dres, cres, kres, filled = 0, segShown = null;
   var fm = fillMode(), stRun = null, stNote = "";
   usageLog = []; $("cost").hidden = true;
-  ctrl = new AbortController(); doneCalls = 0; allCalls = 2 + ($("wantClean").checked ? 1 : 0) + (wantDepth ? 1 : 0) + (wantClosed ? 1 : 0) + ($("wantBody").checked ? 1 : 0); busy(true);
+  ctrl = new AbortController(); doneCalls = 0; allCalls = 2 + ($("wantClean").checked ? 1 : 0) + (wantDepth ? 1 : 0) + (wantClosed ? 1 : 0) + ($("wantBody").checked ? 1 : 0) + ($("wantCloth").checked ? 1 : 0); busy(true);
   function settle(p){ return p.then(function(v){ doneCalls++; return {ok:true, v:v}; }, function(e){ doneCalls++; return {ok:false, e:e}; }); }
   prepare(file, sizeKey).then(function(p){ return cleanStage(p, notes, key, sizeKey); }).then(function(p){
     prep = p;
-    if(fm === "st" && !stOk) notes.push("See-throughにつながっていないので、隠れた所は色を伸ばしただけになっています。");
+    if(fm === "st" && !stOk) notes.push("See-throughにつながっていないので、隠れた所は空のままです。");
     if(fm === "st" && stOk){ stRun = stGenerate(p.blob, function(t){ stNote = t; }, ctrl.signal).then(function(v){ return {ok:true, v:v}; }, function(e){ return {ok:false, e:e}; }); }
     return Promise.all([
       settle(callImages(key, p, segPrompt(parts), sizeKey, ctrl.signal, {think:"LOW"})),
@@ -3827,7 +3916,11 @@ function runSeg(){
         if(!segJoints) notes.push("関節の点を読み取れませんでした（" + Object.keys(jo).length + "点）。下の「関節の点を打たせる」で、もう一度打たせてください。"); }) : Promise.resolve(notes.push("関節の点の絵は作れませんでした" + (kres && kres.e ? "：" + kres.e.message : "") + "。下の「関節の点を打たせる」で、もう一度打たせてください。"));
     return kp.then(function(){ return loadImage(res[0].v[0]); }).then(function(o){
       return segClean(o.img, []).then(function(bl){ URL.revokeObjectURL(o.url); segCleanBlob = bl; return buildFromSeg(bl, prep.blob, parts); }); });
-  }).then(function(items){ return (items.length >= 2 && $("wantBody").checked) ? bodyUnder(key, prep, sizeKey, parts, items, notes) : items;
+  }).then(function(items){
+    if(items.length < 2) return items;
+    var pa = $("wantBody").checked ? bodyUnder(key, prep, sizeKey, parts, items, notes) : Promise.resolve(items), pb = $("wantCloth").checked ? clothBehind(key, prep, sizeKey, parts, items, notes) : Promise.resolve(items);
+    return Promise.all([pa, pb]).then(function(r2){ var gar = {"Bottom Garment":1, "Top Garment":1, "Sleeves":1};      // 体・腕・脚は「服の下の体」から、服は「服の隠れた所」から取る
+      var out = r2[0].filter(function(it){ return !gar[it.name]; }).concat(r2[1].filter(function(it){ return gar[it.name]; })); out.sort(function(a2, b2){ return a2.ord - b2.ord; }); return out; });
   }).then(function(items){
     if(items.length < 2) throw new Error("色分けの絵からパーツを読み取れませんでした。もう一度試してください。");
     return Promise.all(items.map(function(it){ return addLayer(it.blob, it.name, it.role, true).then(function(L){ L.coreBlob = it.core; return L; }); }));
@@ -3849,7 +3942,7 @@ function runSeg(){
       tk(); timer = setInterval(tk, 1000);
       return stRun.then(function(r){
         if(ctrl.signal.aborted){ var ab = new Error("aborted"); ab.name = "AbortError"; throw ab; }
-        if(!r.ok){ notes.push("See-throughでは描き足せませんでした（色を伸ばしただけになっています）：" + stWhy(r.e)); return; }
+        if(!r.ok){ notes.push("See-throughでは描き足せませんでした（隠れた所は空のままです）：" + stWhy(r.e)); return; }
         $("status").textContent = "See-throughの絵をはめ込んでいます…";
         return stApply(r.v).then(function(made){ filled = made; refresh(); return autoPatches(false); });
       });
@@ -4029,6 +4122,7 @@ loadProject().then(function(rec){
   bonesUser = rec.bones || null; depthFlip = !!rec.depthFlip; source = rec.source || null; if(rec.headScale) $("sHead").value = rec.headScale;
   if(rec.seg) showSeg(rec.seg, rec.segClean || null);
   if(rec.fill) showFill(rec.fill.a, rec.fill.b, rec.fill.c);
+  if(rec.cloth) showCloth(rec.cloth.a, rec.cloth.b, rec.cloth.c);
   if(rec.clean) showClean(rec.clean);
   buttons = (rec.buttons || []).map(function(b){ return {x:+b.x, y:+b.y, on:b.on !== false}; }); cuts = (rec.cuts || []).filter(function(c){ return c && c.pts && c.pts.length >= 2; });
   joints = rec.joints || null; if(joints && (rec.jointsSrc || source)) kpSetSource(rec.jointsSrc || source.blob).then(kpDraw).catch(function(){});
