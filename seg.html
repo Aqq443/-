@@ -178,6 +178,7 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
       </div>
     </div>
     <label class="check"><input id="wantDepth" type="checkbox" checked>奥行き（深度マップ）も作る（1枚ぶん追加。メッシュに奥行きが付いて、顔や体の向きを変えられます）</label>
+    <label class="check"><input id="wantSplit" type="checkbox" checked>深度マップの段差で、重なりを手前と奥に分ける（追加の料金なし。胴・髪・腕・脚のそれぞれで、同じ色の中に奥行きの段差がはっきりあるときだけ、手前と奥の2枚のレイヤーに分けます。深度マップが要ります）</label>
     <label class="check"><input id="wantClean" type="checkbox" checked>一段目：影、人物より手前にある物（エフェクト・文字など）、小道具（手に持った物）を消してもらい、人物と背景だけの絵にしてから分ける（1枚ぶん追加）</label>
     <div id="cleanSet" style="display:flex;flex-direction:column;gap:10px">
       <div class="field"><label for="aiClean">一段目を頼むAI</label><select id="aiClean"><option value="nano" selected>Nano Banana 3</option><option value="gpt">GPT（OpenAI の画像モデル）</option></select></div>
@@ -356,10 +357,15 @@ a.mini{display:inline-block;font-weight:700;text-decoration:none;border:1px soli
     </details>
     <details id="fillBox" hidden>
       <summary>服の下の体：送った絵・マスク・描き足された部分を見る</summary>
-      <p class="hint">上から順に、AIに送った絵、マスク（白＝描き直してもらう所、黒＝そのまま残す所）、描き足された部分です。3枚目は、返ってきた絵のうち実際に使っている所だけ（マスクの白い所から、緑の「体が無い所」を抜いた残り）を出しています。ほかは透明です。NovelAI のときは、送る絵の背景を緑一色にしてあります。</p>
+      <p class="hint">上から順に、AIに送った絵、マスク（白＝描き直してもらう所、黒＝そのまま残す所）、描き足された部分です。3枚目は、返ってきた絵のうち実際に使っている所だけ（マスクの白い所から、緑の「体が無い所」を抜いた残り）を出しています。ほかは透明です。NovelAI のときは、送る絵の背景を白一色にしてあります。</p>
       <img id="fillImgA" alt="AIに送った絵" style="display:block;max-width:100%;border-radius:10px;border:1px solid var(--line)">
       <img id="fillImgB" alt="AIに送ったマスク" style="display:block;max-width:100%;border-radius:10px;border:1px solid var(--line)">
       <img id="fillImgC" alt="描き足された部分だけの絵" style="display:block;max-width:100%;border-radius:10px;border:1px solid var(--line)">
+    </details>
+    <details id="splitBox" hidden>
+      <summary>手前と奥に分けた所を見る</summary>
+      <p class="hint">深度マップの段差で分けたパーツを、赤＝手前、青＝奥で塗っています。灰色は分けなかった所です。分け方がおかしいときは、上の「深度マップの段差で…」のチェックを外して、もう一度分けてください。</p>
+      <img id="splitImg" alt="手前と奥に分けた所" style="display:block;max-width:100%;border-radius:10px;border:1px solid var(--line)">
     </details>
     <details id="clothBox" hidden>
       <summary>服の隠れた所：送った絵・マスク・描き足された部分を見る</summary>
@@ -1029,7 +1035,7 @@ function idb(){ return new Promise(function(res, rej){ try{
 }catch(e){ rej(e); } }); }
 function saveProject(){
   if(!layers.length) return;
-  var rec = {crop:crop, bones:bonesUser, headScale:$("sHead").value, depth:depth ? depth.blob : null, depthFlip:depthFlip, source:source, buttons:buttons.map(function(b){ return {x:b.x, y:b.y, on:b.on !== false}; }), cuts:cuts, seg:segLast, segClean:segLastClean, fill:fillDbg, cloth:clothDbg, clean:cleanLast, joints:joints, jointsSrc:(joints && kpSrc) ? kpSrc.blob : null,
+  var rec = {crop:crop, bones:bonesUser, headScale:$("sHead").value, depth:depth ? depth.blob : null, depthFlip:depthFlip, source:source, buttons:buttons.map(function(b){ return {x:b.x, y:b.y, on:b.on !== false}; }), cuts:cuts, seg:segLast, segClean:segLastClean, fill:fillDbg, cloth:clothDbg, split:splitLast, clean:cleanLast, joints:joints, jointsSrc:(joints && kpSrc) ? kpSrc.blob : null,
     layers:layers.map(function(L){ return {name:L.name, role:L.role, visible:L.visible, blob:L.blob, auto:!!L.auto, core:L.coreBlob || null, completed:!!L.completed, kind:L.kind || null, part:L.part == null ? null : L.part}; })};
   idb().then(function(db){ db.transaction("kv", "readwrite").objectStore("kv").put(rec, "lastSeg"); }).catch(function(){});
 }
@@ -1494,7 +1500,7 @@ var BODY_PROMPT = "[Task: Masked Edit — Paint the Body That Is Under the Cloth
   + "- No cut surfaces or seams where the new body meets the visible skin.";
 // NovelAI のインペイント（別のAIに差し替えられるように、マスクから絵を作る所だけを分けてある）。
 // 絵は 64 の倍数・約100万画素以下に縮め、マスクは 8×8 のます目にそろえて送る。白＝描き直す所。返事は ZIP（中に PNG が1枚）
-var NAI_PROMPT = "underwear only, plain white underwear, bare shoulders, bare arms, bare legs, navel, skin, same pose, same art style, flat color, clean lineart, no outerwear, green background, simple background";
+var NAI_PROMPT = "underwear only, plain white underwear, bare shoulders, bare arms, bare legs, navel, skin, same pose, same art style, flat color, clean lineart, no outerwear, white background, simple background";
 var NAI_NEG = "nsfw, nude, completely nude, nipples, lowres, bad anatomy, bad hands, extra limbs, shirt, jacket, dress, skirt, pants, sleeves, gloves, socks, shoes, text, watermark";
 function naiUnzipFirst(buf){                       // ZIP の中の最初のファイルを取り出す（無圧縮か deflate）。ZIP でなければ、中から PNG を探す
   var u = new Uint8Array(buf), dv = new DataView(buf), n = u.length, i;
@@ -1609,7 +1615,123 @@ var CLOTH_PROMPT = "In the masked area of this illustration, something (an arm, 
   + "Remove whatever is in front, and paint the clothing that continues behind it, as if nothing were in front of it: the same garment as right next to the masked area, with the same color, pattern, folds, line weight, shading and illustration style, joined seamlessly to the visible clothing.\n"
   + "Paint only clothing in the masked area. Do not paint skin, arms, hands, fingers, hair, background, text or objects there.\n"
   + "Wherever the clothing would not reach (there is no clothing behind that spot), fill it with flat pure green #00FF00: one solid color with a hard edge, no shading.";
-var clothDbg = null, clothUrls = [];
+var clothDbg = null, clothUrls = [], splitLast = null, splitUrl = "";
+function showSplit(blob){ if(splitUrl) URL.revokeObjectURL(splitUrl); splitLast = blob || null; splitUrl = blob ? URL.createObjectURL(blob) : ""; $("splitBox").hidden = !blob; if(blob) $("splitImg").src = splitUrl; else { $("splitImg").removeAttribute("src"); $("splitBox").open = false; } }
+// 深度マップの段差（崖）で、同じ色のパーツを「手前」と「奥」の2枚に分ける。対象は、胴・後ろ髪・前髪・腕・脚。
+// ・崖＝同じ色の中で、深度が急に変わる所。なだらかに変わる所（こちらへ突き出した腕など）は崖にならないので、切らない
+// ・腕と脚：関節の点から「右の骨に近い所」「左の骨に近い所」を種にして、崖を越えないように広げる。左右の境目に崖がはっきりあれば、左右の2枚に分けて、深度の明るいほうを手前にする
+// ・胴と髪：崖で区切られた大きなかたまりを見つけ、崖をはさんで明るいほうを手前にする
+// ・見えていない所（AIが描き足した所）には深度が無いので、近いほうの組に入れる
+function depthSplit(list, dimg, mapBlob, notes){
+  var TARGET = {backhair:1, legs:2, body:3, arms:6, fronthair:8};      // 種類 → 色分けの番号
+  var pal = PALETTE.slice(0, SEG_DEFS.length).map(function(h){ return [parseInt(h.slice(1,3),16), parseInt(h.slice(3,5),16), parseInt(h.slice(5,7),16)]; });
+  function cvs(w, h){ var c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
+  showSplit(null);
+  return loadImage(mapBlob).then(function(o){
+    var mp = o.img, W = Math.min(512, mp.naturalWidth), H = Math.max(8, Math.round(W * mp.naturalHeight / mp.naturalWidth)), n = W*H, i, k, x, y;
+    var mc = cvs(W, H), mg = mc.getContext("2d", {willReadFrequently:true}); mg.imageSmoothingEnabled = false; mg.drawImage(mp, 0, 0, W, H); var M = mg.getImageData(0, 0, W, H).data, lab = new Uint8Array(n); URL.revokeObjectURL(o.url);
+    for(i=0;i<n;i++){ var r = M[i*4], g = M[i*4+1], b = M[i*4+2], best = 0, bd = r*r + g*g + b*b; for(k=0;k<pal.length;k++){ var dv = (r-pal[k][0])*(r-pal[k][0]) + (g-pal[k][1])*(g-pal[k][1]) + (b-pal[k][2])*(b-pal[k][2]); if(dv < bd){ bd = dv; best = k + 1; } } lab[i] = best; }
+    var dd = sdPixels(dimg, W, H).data, D0 = new Float32Array(n), D = new Float32Array(n);
+    for(i=0;i<n;i++){ var v = (dd[i*4]*0.299 + dd[i*4+1]*0.587 + dd[i*4+2]*0.114) / 255; D0[i] = depthFlip ? 1 - v : v; }
+    for(y=0;y<H;y++) for(x=0;x<W;x++){ var sm = 0, c9 = 0; for(var dy=-1;dy<=1;dy++) for(var dx=-1;dx<=1;dx++){ var xx = x+dx, yy = y+dy; if(xx >= 0 && yy >= 0 && xx < W && yy < H){ sm += D0[yy*W+xx]; c9++; } } D[y*W+x] = sm / c9; }
+    var vals = []; for(i=0;i<n;i+=3) if(lab[i]) vals.push(D[i]);
+    if(vals.length < 200) return list;
+    vals.sort(function(a, b2){ return a - b2; });
+    var rng = vals[Math.floor(vals.length*0.95)] - vals[Math.floor(vals.length*0.05)];
+    if(rng < 0.06) return list;                    // 深度マップがほとんど平ら（人物の中の明るさの差がごく小さい）なら、段差は当てにならないので何もしない
+    var Tg = Math.max(0.014, 0.07 * rng), Tc = Math.max(0.012, 0.06 * rng), minLen = Math.max(5, Math.round(W * 0.012)), BK = 5;
+    var J = {}, sj = segJoints || joints || {}; Object.keys(sj).forEach(function(k2){ J[k2] = [sj[k2][0]*W, sj[k2][1]*H]; });
+    var sw = (J.shoulderR && J.shoulderL) ? Math.hypot(J.shoulderR[0]-J.shoulderL[0], J.shoulderR[1]-J.shoulderL[1]) : H * 0.2;
+    function chain(a, b2, c, f){ a = J[a]; b2 = J[b2]; c = J[c]; if(!a || !b2) return null; var e = function(p, q){ return [q[0] + (q[0]-p[0])*f, q[1] + (q[1]-p[1])*f]; }; return c ? [[a, b2], [b2, e(b2, c)]] : [[a, e(a, b2)]]; }
+    function dseg(px, py, segs){ var bd2 = 1e9; for(var q=0;q<segs.length;q++){ var a = segs[q][0], b2 = segs[q][1], vx = b2[0]-a[0], vy = b2[1]-a[1], l2 = vx*vx + vy*vy || 1e-9, t = ((px-a[0])*vx + (py-a[1])*vy) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t; var d = Math.hypot(px-a[0]-vx*t, py-a[1]-vy*t); if(d < bd2) bd2 = d; } return bd2; }
+    function cliffOf(R){ var c = new Uint8Array(n); for(var y2=2;y2<H-2;y2++) for(var x2=2;x2<W-2;x2++){ var j = y2*W+x2; if(!R[j]) continue; var gx = (R[j-2] && R[j+2]) ? D[j+2] - D[j-2] : 0, gy = (R[j-2*W] && R[j+2*W]) ? D[j+2*W] - D[j-2*W] : 0; if(gx*gx + gy*gy > Tg*Tg) c[j] = 1; } return c; }
+    function grow(id, R, block){               // 番号の付いた所から、R の中へ同時に広げる（block の所へは入らない）
+      var q = []; for(var j=0;j<n;j++) if(id[j]) q.push(j);
+      for(var h=0; h<q.length; h++){ var p = q[h], px = p % W, py = (p - px) / W, nb = [px > 0 ? p-1 : -1, px < W-1 ? p+1 : -1, py > 0 ? p-W : -1, py < H-1 ? p+W : -1];
+        for(var t4=0;t4<4;t4++){ var t = nb[t4]; if(t >= 0 && R[t] && !id[t] && !(block && block[t])){ id[t] = id[p]; q.push(t); } } } }
+    function evidence(id, R){                  // となり合う2つの組の境目で、少し内側どうしの深度を比べる。strong＝はっきり段差がある境目の長さ、sum＞0 なら番号の小さい組が手前
+      var E = {};
+      function acc(p, q, d, okP, okQ){ var a = id[p], b2 = id[q]; if(!a || !b2 || a === b2) return; var pp = okP && id[p - BK*d] === a ? p - BK*d : p, qq = okQ && id[q + BK*d] === b2 ? q + BK*d : q, df = D[pp] - D[qq];
+        var lo2 = Math.min(a, b2), hi2 = Math.max(a, b2), key = lo2 + "_" + hi2, e = E[key] || (E[key] = {a:lo2, b:hi2, cnt:0, strong:0, sum:0}); if(a > b2) df = -df; e.cnt++; if(Math.abs(df) > Tc){ e.strong++; e.sum += df; } }
+      for(var y2=0;y2<H;y2++) for(var x2=0;x2<W;x2++){ var j = y2*W+x2; if(!R[j]) continue; if(x2 < W-1 && R[j+1]) acc(j, j+1, 1, x2 >= BK, x2 + 1 + BK < W); if(y2 < H-1 && R[j+W]) acc(j, j+W, W, y2 >= BK, y2 + 1 + BK < H); }
+      return E; }
+    function limbSplit(R, cliff, chR, chL, rad){
+      var id = new Int32Array(n), nR = 0, nL = 0, j;
+      for(j=0;j<n;j++){ if(!R[j]) continue; var px = j % W, py = (j - px) / W, dr = dseg(px, py, chR), dl = dseg(px, py, chL);
+        if(dr < 0.55 * dl && dl > rad){ id[j] = 1; nR++; } else if(dl < 0.55 * dr && dr > rad){ id[j] = 2; nL++; } }      // どちらの骨にも近い所（重なっている所）は種にしない
+      if(nR < 20 || nL < 20) return null;
+      grow(id, R, cliff); grow(id, R, null);
+      var e = evidence(id, R)["1_2"]; if(!e || e.strong < minLen) return null;
+      var bad = [0, 0, 0], all = [0, 0, 0];           // 確かめ：自分の骨から遠く、相手の骨のほうにずっと近い所が多いなら、関節の点が合っていないので分けない
+      for(j=0;j<n;j++){ if(!R[j] || !id[j]) continue; var px2 = j % W, py2 = (j - px2) / W, d1 = dseg(px2, py2, id[j] === 1 ? chR : chL), d2 = dseg(px2, py2, id[j] === 1 ? chL : chR); all[id[j]]++; if(d1 > rad && d2 < 0.6 * d1) bad[id[j]]++; }
+      if(bad[1] > all[1] * 0.12 || bad[2] > all[2] * 0.12) return null;
+      var near = e.sum > 0 ? 1 : 2, cls = new Uint8Array(n); for(j=0;j<n;j++) if(R[j]) cls[j] = id[j] === near ? 1 : 2;
+      return cls; }
+    function cliffSplit(R, cliff, area){
+      var id = new Int32Array(n), tmpId = new Int32Array(n), m = 0, j, st = [];
+      for(j=0;j<n;j++){ if(!R[j] || cliff[j] || tmpId[j]) continue; var comp = []; st.push(j); tmpId[j] = 1;
+        while(st.length){ var p = st.pop(), px = p % W, py = (p - px) / W; comp.push(p); var nb = [px > 0 ? p-1 : -1, px < W-1 ? p+1 : -1, py > 0 ? p-W : -1, py < H-1 ? p+W : -1]; for(var t4=0;t4<4;t4++){ var t = nb[t4]; if(t >= 0 && R[t] && !cliff[t] && !tmpId[t]){ tmpId[t] = 1; st.push(t); } } }
+        if(comp.length >= Math.max(30, area * 0.04)){ m++; for(var c5=0;c5<comp.length;c5++) id[comp[c5]] = m; } }
+      if(m < 2) return null;
+      grow(id, R, null);
+      var E = evidence(id, R), par = [], es = Object.keys(E).map(function(k2){ return E[k2]; }); for(j=0;j<=m;j++) par.push(j);
+      function find(a){ while(par[a] !== a) a = par[a] = par[par[a]]; return a; }
+      es.forEach(function(e){ if(e.cnt >= minLen && e.strong < minLen) par[find(e.a)] = find(e.b); });      // 崖で区切られていても、段差がはっきりしない境目は、同じ組にまとめる
+      var adj = {}, lev = {}, any = false;
+      es.forEach(function(e){ if(e.strong < minLen) return; var ga = find(e.a), gb = find(e.b); if(ga === gb) return; (adj[ga] = adj[ga] || []).push([gb, e.sum > 0 ? -1 : 1]); (adj[gb] = adj[gb] || []).push([ga, e.sum > 0 ? 1 : -1]); });
+      var nearG = {};
+      Object.keys(adj).forEach(function(g0){ g0 = +g0; if(lev[g0] != null) return; var q = [g0], mem = [g0], lo2 = 0; lev[g0] = 0;
+        for(var h=0;h<q.length;h++){ (adj[q[h]] || []).forEach(function(e2){ if(lev[e2[0]] == null){ lev[e2[0]] = lev[q[h]] + e2[1]; if(lev[e2[0]] < lo2) lo2 = lev[e2[0]]; q.push(e2[0]); mem.push(e2[0]); } }); }
+        mem.forEach(function(g2){ if(lev[g2] > lo2){ nearG[g2] = 1; any = true; } }); });      // つながった組の中で、いちばん奥の段より手前にあるものを「手前」にする
+      if(!any) return null;
+      var cls = new Uint8Array(n); for(j=0;j<n;j++) if(R[j]) cls[j] = (id[j] && nearG[find(id[j])]) ? 1 : 2;
+      return cls; }
+    // パーツのふちの深度は、となりの物（背景や別のパーツ）とにじんで混ざっているので使わない：ふちから2画素より内側の値だけを信じて、ふちへは内側の値を伸ばす
+    var Dall = D;
+    function regionDepth(R){ var out = new Float32Array(n), q = [], tot = 0, j;
+      for(j=0;j<n;j++){ if(!R[j]) continue; tot++; var px = j % W, py = (j - px) / W, ok = px >= 2 && py >= 2 && px < W-2 && py < H-2;
+        for(var dy2=-2; ok && dy2<=2; dy2++) for(var dx2=-2; dx2<=2; dx2++) if(!R[j + dy2*W + dx2]){ ok = false; break; }
+        if(ok){ out[j] = Dall[j]; q.push(j); } else out[j] = -1; }
+      if(q.length < tot * 0.3){ for(j=0;j<n;j++) if(R[j]) out[j] = Dall[j]; return out; }      // 細いパーツ（内側がほとんど無い）は、そのままの値を使う
+      for(var h=0; h<q.length; h++){ var p = q[h], x3 = p % W, y3 = (p - x3) / W, nb = [x3 > 0 ? p-1 : -1, x3 < W-1 ? p+1 : -1, y3 > 0 ? p-W : -1, y3 < H-1 ? p+W : -1]; for(var t4=0;t4<4;t4++){ var t = nb[t4]; if(t >= 0 && R[t] && out[t] < 0){ out[t] = out[p]; q.push(t); } } }
+      for(j=0;j<n;j++) if(R[j] && out[j] < 0) out[j] = Dall[j];
+      return out; }
+    var view = new Uint8ClampedArray(n*4), jobs = [], did = [];
+    for(i=0;i<n;i++){ var gv = lab[i] ? 80 : 0; view[i*4] = gv; view[i*4+1] = gv; view[i*4+2] = gv; view[i*4+3] = 255; }
+    list.forEach(function(L){
+      var lk = TARGET[L.kind]; if(!lk || L.part != null || !L.visible || !L.img) return;
+      var R = new Uint8Array(n), area = 0, j; for(j=0;j<n;j++) if(lab[j] === lk){ R[j] = 1; area++; }
+      if(area < n * 0.002) return;
+      D = regionDepth(R);
+      var cliff = cliffOf(R), cls = null;
+      if(L.kind === "arms"){ var aR = chain("shoulderR", "elbowR", "wristR", 0.45), aL = chain("shoulderL", "elbowL", "wristL", 0.45); if(aR && aL) cls = limbSplit(R, cliff, aR, aL, 0.12 * sw); }
+      else if(L.kind === "legs"){ var lR = chain("hipR", "kneeR", "ankleR", 0.3), lL = chain("hipL", "kneeL", "ankleL", 0.3); if(lR && lL) cls = limbSplit(R, cliff, lR, lL, 0.2 * sw); }
+      else cls = cliffSplit(R, cliff, area);
+      if(!cls) return;
+      var al = sdPixels(L.img, W, H).data, inL = new Uint8Array(n), id2 = new Int32Array(n), nN = 0, nF = 0; for(j=0;j<n;j++) if(al[j*4+3] >= 128){ inL[j] = 1; if(cls[j]) id2[j] = cls[j]; }
+      grow(id2, inL, null);                                // 見えていない所（描き足された所）は、近いほうの組へ
+      for(j=0;j<n;j++) if(inL[j]){ if(id2[j] === 1) nN++; else { id2[j] = 2; nF++; } }
+      if(nN < (nN + nF) * 0.03 || nF < (nN + nF) * 0.03) return;      // 片方がごく小さいなら、分けない
+      for(j=0;j<n;j++) if(inL[j]){ if(id2[j] === 1){ view[j*4] = 255; view[j*4+1] = 80; view[j*4+2] = 80; } else { view[j*4] = 70; view[j*4+1] = 120; view[j*4+2] = 255; } }
+      var m0 = cvs(W, H), g0 = m0.getContext("2d"), idm = g0.createImageData(W, H); for(j=0;j<n;j++) if(id2[j] === 1) idm.data[j*4+3] = 255; g0.putImageData(idm, 0, 0);
+      var big = cvs(L.w, L.h), bg = big.getContext("2d", {willReadFrequently:true}); bg.imageSmoothingEnabled = true; bg.drawImage(m0, 0, 0, L.w, L.h);
+      var bid = bg.getImageData(0, 0, L.w, L.h), bdt = bid.data; for(j=3;j<bdt.length;j+=4) bdt[j] = bdt[j] >= 128 ? 255 : 0; bg.putImageData(bid, 0, 0);      // 境目をなめらかに拡大してから、白黒に戻す（2枚を重ねると元の絵にぴったり戻る）
+      var cn = cvs(L.w, L.h), gn = cn.getContext("2d"); gn.drawImage(L.img, 0, 0, L.w, L.h); gn.globalCompositeOperation = "destination-in"; gn.drawImage(big, 0, 0);
+      var cf = cvs(L.w, L.h), gf = cf.getContext("2d"); gf.drawImage(L.img, 0, 0, L.w, L.h); gf.globalCompositeOperation = "destination-out"; gf.drawImage(big, 0, 0);
+      var arm = L.kind === "arms";
+      jobs.push(Promise.all([canvasToBlob(cf, "image/png"), canvasToBlob(cn, "image/png")]).then(function(bs){
+        return Promise.all([addLayer(bs[0], L.name + "（奥）", arm ? "armfar" : L.role, true), addLayer(bs[1], L.name + "（手前）", arm ? "armnear" : L.role, true)]); }).then(function(ns){
+        ns[0].kind = L.kind; ns[0].part = 0; ns[1].kind = L.kind; ns[1].part = 1; did.push(PART_JA[L.kind] || L.name); return {old:L, news:ns}; }));
+    });
+    if(!jobs.length) return list;
+    return Promise.all(jobs).then(function(res){
+      var out = []; list.forEach(function(L){ var r2 = res.filter(function(q){ return q.old === L; })[0]; if(r2){ freeLayer(L); out.push(r2.news[0], r2.news[1]); } else out.push(L); });
+      notes.push("深度マップの段差から、" + did.join("・") + "を、手前と奥の2枚に分けました（追加の料金はかかっていません）。");
+      var vc = cvs(W, H); vc.getContext("2d").putImageData(new ImageData(view, W, H), 0, 0);
+      return canvasToBlob(vc, "image/png").then(function(vb){ showSplit(vb); return out; });
+    });
+  });
+}
 function showCloth(a, b, c){                       // 服の隠れた所：送った絵・マスク・描き足された部分
   clothUrls.forEach(function(u){ URL.revokeObjectURL(u); }); clothUrls = []; clothDbg = (a || b || c) ? {a:a || null, b:b || null, c:c || null} : null;
   $("clothBox").hidden = !clothDbg; if(!clothDbg){ $("clothBox").open = false; }
@@ -1704,9 +1826,9 @@ function bodyUnder(key, prep, sizeKey, parts, items, notes){
     function maskCanvas(alphaOnly){ var c0 = cvs(W, H), g0 = c0.getContext("2d"), id = g0.createImageData(W, H); for(var q=0;q<n;q++){ var v = dil[q] ? 255 : 0; id.data[q*4] = v; id.data[q*4+1] = v; id.data[q*4+2] = v; id.data[q*4+3] = alphaOnly ? v : 255; } g0.putImageData(id, 0, 0);
       var c1 = cvs(cw, chh), g1 = c1.getContext("2d"); g1.imageSmoothingEnabled = false; g1.drawImage(c0, 0, 0, cw, chh); return c1; }
     S.im = im; S.cw = cw; S.chh = chh; S.W = W; S.H = H; S.lab = lab; S.isCl = isCl; S.dil = dil; S.alpha = maskCanvas(true); S.urls = [o[0].url, o[1].url];
-    if(useNai){                                    // NovelAI には「体が無い所は緑」と頼めないので、先に背景を緑一色にした絵を渡す（服の中の、体が無い所も、まわりに合わせて緑で描かれやすくなる）
+    if(useNai){                                    // NovelAI に送る絵は、背景を白一色に統一する（体が無い所は、あとで骨からの近さで決める）
       var gb = cvs(cw, chh), gq = gb.getContext("2d"); gq.drawImage(im, 0, 0);
-      var gm = cvs(W, H), gmq = gm.getContext("2d"), gid = gmq.createImageData(W, H); for(i=0;i<n;i++){ if(lab[i] === 0 && !dil[i]){ gid.data[i*4+1] = 255; gid.data[i*4+3] = 255; } } gmq.putImageData(gid, 0, 0);
+      var gm = cvs(W, H), gmq = gm.getContext("2d"), gid = gmq.createImageData(W, H); for(i=0;i<n;i++){ if(lab[i] === 0 && !dil[i]){ gid.data[i*4] = 255; gid.data[i*4+1] = 255; gid.data[i*4+2] = 255; gid.data[i*4+3] = 255; } } gmq.putImageData(gid, 0, 0);
       gq.imageSmoothingEnabled = false; gq.drawImage(gm, 0, 0, cw, chh); S.greenBase = gb; return "nai"; }
     if(useGpt) return "gpt";
     return Promise.all([canvasToBlob(maskCanvas(false), "image/png"), canvasToBlob((function(){ var jc = cvs(cw, chh), jq = jc.getContext("2d"); jq.drawImage(im, 0, 0); return jc; })(), "image/jpeg", 0.92)]).then(function(bl){ dbg.a = bl[1]; dbg.b = bl[0]; return Promise.all([blobToB64(bl[0]), blobToB64(bl[1])]); }).then(function(b6){ S.srcB64 = b6[1]; return b6[0]; });
@@ -1723,7 +1845,6 @@ function bodyUnder(key, prep, sizeKey, parts, items, notes){
     var te = cvs(S.cw, S.chh), tg = te.getContext("2d"); tg.drawImage(e.img, 0, 0, S.cw, S.chh); tg.globalCompositeOperation = "destination-in"; tg.drawImage(S.alpha, 0, 0);
     var tid = tg.getImageData(0, 0, S.cw, S.chh), td = tid.data; for(i=0;i<td.length;i+=4){ if(td[i+3] && td[i+1] > 150 && td[i] < 120 && td[i+2] < 120 && td[i+1] - Math.max(td[i], td[i+2]) > 60) td[i+3] = 0; }      // 緑（体が無い所）は重ねない：元の絵のまま残す（ふちに緑がにじまないように）
     tg.putImageData(tid, 0, 0); cg.drawImage(te, 0, 0);
-    if(!state.gen) state.gen = cvs(S.cw, S.chh); state.gen.getContext("2d").drawImage(te, 0, 0);      // 見せる用：描き足された部分だけ（マスクの中で、緑を抜いた残り）を集めておく
     var ec = cvs(W, H), eg = ec.getContext("2d", {willReadFrequently:true}); eg.drawImage(e.img, 0, 0, W, H); var E = eg.getImageData(0, 0, W, H).data;
     // 骨：関節の点を、色分けの絵の画素の位置に直す
     var J = {}, sj = segJoints || {}; Object.keys(sj).forEach(function(k2){ J[k2] = [sj[k2][0]*W, sj[k2][1]*H]; });
@@ -1739,7 +1860,7 @@ function bodyUnder(key, prep, sizeKey, parts, items, notes){
     var quad = (J.shoulderR && J.shoulderL && J.hipR && J.hipL) ? [J.shoulderR, J.shoulderL, J.hipL, J.hipR] : null, qe = quad ? [[quad[0],quad[1]],[quad[1],quad[2]],[quad[2],quad[3]],[quad[3],quad[0]]] : [];
     if(J.neck && quad) qe.push([J.neck, [(quad[0][0]+quad[1][0])/2, (quad[0][1]+quad[1][1])/2]]);
     function inQuad(px, py){ if(!quad) return true; var c = false; for(var a=0,b=3;a<4;b=a++){ var xa = quad[a][0], ya = quad[a][1], xb = quad[b][0], yb = quad[b][1]; if(((ya > py) !== (yb > py)) && (px < (xb-xa) * (py-ya) / (yb-ya) + xa)) c = !c; } return c || dseg(px, py, qe) < 0.2 * sw; }
-    var mc2 = cvs(W, H), g2 = mc2.getContext("2d"), id2 = g2.createImageData(W, H), d2 = id2.data, nb = 0, na = 0, nl = 0, ng = 0;
+    var mc2 = cvs(W, H), g2 = mc2.getContext("2d"), id2 = g2.createImageData(W, H), d2 = id2.data, nb = 0, na = 0, nl = 0, ng = 0, keepA = new Uint8Array(n);
     for(i=0;i<n;i++){ var v = lab[i];
       if(isCl[i]){ var r = E[i*4], g = E[i*4+1], b = E[i*4+2];
         if(g > 150 && r < 120 && b < 120 && g - Math.max(r, b) > 60){ v = 0; ng++; }                    // 緑＝体が無い所
@@ -1748,8 +1869,12 @@ function bodyUnder(key, prep, sizeKey, parts, items, notes){
           else if(legS.length && pv && ((px-pv[0])*ax[0] + (py-pv[1])*ax[1]) / al > -0.05*sw && dseg(px, py, legS) < (useNai ? 0.2*sw : Rl)){ v = 2; nl++; }
           else if(!useNai || inQuad(px, py)){ v = 3; nb++; }
           else { v = 0; ng++; } } }
+      if(isCl[i] && v !== 0) keepA[i] = 1;
       var q3 = v === 0 ? [0,0,0] : pal[v-1]; d2[i*4] = q3[0]; d2[i*4+1] = q3[1]; d2[i*4+2] = q3[2]; d2[i*4+3] = 255; }
     g2.putImageData(id2, 0, 0);
+    // 見せる用：描き足された部分だけを集めておく（マスクの中で、緑を抜いた残り。NovelAI は緑で返さないので、体として使う所だけに絞る）
+    if(useNai){ var kc = cvs(W, H), kg = kc.getContext("2d"), kid = kg.createImageData(W, H); for(i=0;i<n;i++) if(keepA[i]) kid.data[i*4+3] = 255; kg.putImageData(kid, 0, 0); tg.globalCompositeOperation = "destination-in"; tg.imageSmoothingEnabled = false; tg.drawImage(kc, 0, 0, S.cw, S.chh); }
+    if(!state.gen) state.gen = cvs(S.cw, S.chh); state.gen.getContext("2d").drawImage(te, 0, 0);
     S.urls.concat([e.url]).forEach(function(u){ URL.revokeObjectURL(u); });
     if(nb + na + nl < 50) throw new Error("体がほとんど描かれませんでした（" + (ng ? "ほぼ緑で返ってきました" : "骨の近くに、描き直した所がありませんでした") + "）。");
     return Promise.all([canvasToBlob(mc2, "image/png"), canvasToBlob(comp, "image/png")]).then(function(bs){ state.map = bs[0]; state.src = bs[1]; state.changed = true; return true; });
@@ -1911,7 +2036,7 @@ function showSeg(blob, clean){
   if(segUrl) URL.revokeObjectURL(segUrl); if(segUrl2) URL.revokeObjectURL(segUrl2);
   segLast = blob || null; segLastClean = (blob && clean) || null;
   segUrl = blob ? URL.createObjectURL(blob) : ""; segUrl2 = segLastClean ? URL.createObjectURL(segLastClean) : "";
-  $("segBox").hidden = !blob; if(!blob){ $("segBox").open = false; $("segImg").removeAttribute("src"); $("segImg2").removeAttribute("src"); showFill(null); showCloth(null); return; }
+  $("segBox").hidden = !blob; if(!blob){ $("segBox").open = false; $("segImg").removeAttribute("src"); $("segImg2").removeAttribute("src"); showFill(null); showCloth(null); showSplit(null); return; }
   $("segBox").open = true; $("segImg").src = segUrl; $("segSave").href = segUrl;
   if(segUrl2){ $("segImg2").src = segUrl2; $("segImg2").hidden = false; } else { $("segImg2").removeAttribute("src"); $("segImg2").hidden = true; }
 }
@@ -3797,10 +3922,11 @@ function meshStale(){ if(!meshOn) return; clearTimeout(meshTimer); if(!layers.le
     sels.forEach(function(id){ $(id).addEventListener("change", function(){ store.set("ls." + id, $(id).value); sh(); showPrice(); }); }); $("wantBody").addEventListener("change", showPrice);
     (function(){ var wc = store.get("ls.wantClean"); if(wc === "1" || wc === "0") $("wantClean").checked = wc === "1"; sh(); $("wantClean").addEventListener("change", function(){ store.set("ls.wantClean", $("wantClean").checked ? "1" : "0"); sh(); showPrice(); });
       var ac = store.get("ls.aiClean"); if(ac === "nano" || ac === "gpt") $("aiClean").value = ac; sh(); $("aiClean").addEventListener("change", function(){ store.set("ls.aiClean", $("aiClean").value); sh(); showPrice(); });
+      var ws0 = store.get("ls.wantSplit"); if(ws0 === "1" || ws0 === "0") $("wantSplit").checked = ws0 === "1"; $("wantSplit").addEventListener("change", function(){ store.set("ls.wantSplit", $("wantSplit").checked ? "1" : "0"); });
       var wl = store.get("ls.wantCloth"); if(wl === "1" || wl === "0") $("wantCloth").checked = wl === "1"; var al = store.get("ls.aiCloth"); if(al === "nano" || al === "gpt") $("aiCloth").value = al; sh();
       $("wantCloth").addEventListener("change", function(){ store.set("ls.wantCloth", $("wantCloth").checked ? "1" : "0"); sh(); showPrice(); }); $("aiCloth").addEventListener("change", function(){ store.set("ls.aiCloth", $("aiCloth").value); sh(); showPrice(); }); showPrice(); })();
     $("naiModel").addEventListener("change", function(){ store.set("ls.naiModel", $("naiModel").value.trim()); });
-    var prs = [["naiPrompt", "ls.naiPrompt", function(){ return NAI_PROMPT; }], ["naiNeg", "ls.naiNeg", function(){ return NAI_NEG; }], ["bodyPrompt", "ls.bodyPrompt", function(){ return BODY_PROMPT; }], ["gptPrompt", "ls.gptPrompt", function(){ return GPT_PROMPT; }], ["cleanPrompt", "ls.cleanPrompt2", function(){ return CLEAN_PROMPT; }], ["clothPrompt", "ls.clothPrompt", function(){ return CLOTH_PROMPT; }]];
+    var prs = [["naiPrompt", "ls.naiPrompt2", function(){ return NAI_PROMPT; }], ["naiNeg", "ls.naiNeg", function(){ return NAI_NEG; }], ["bodyPrompt", "ls.bodyPrompt", function(){ return BODY_PROMPT; }], ["gptPrompt", "ls.gptPrompt", function(){ return GPT_PROMPT; }], ["cleanPrompt", "ls.cleanPrompt2", function(){ return CLEAN_PROMPT; }], ["clothPrompt", "ls.clothPrompt", function(){ return CLOTH_PROMPT; }]];
     prs.forEach(function(e){ $(e[0]).value = store.get(e[1]) || e[2](); $(e[0]).addEventListener("change", function(){ var v = $(e[0]).value; store.set(e[1], v.trim() && v.trim() !== e[2]() ? v : ""); }); });
     $("fillPrReset").addEventListener("click", function(){ prs.forEach(function(e){ $(e[0]).value = e[2](); store.set(e[1], ""); }); }); })();
   $("cutEdit").addEventListener("click", function(){ clearFail(); if(!cutMode && !(rig && meshOn && meshes && skel)){ fail("先に「メッシュを作る」を押してください。"); return; } cutMode = !cutMode; cutStroke = null; if(cutMode) btnMode = false; btnInfoSync(); cutInfoSync(); if(cutMode) $("stage").scrollIntoView({block:"start", behavior:"smooth"}); });
@@ -3928,7 +4054,10 @@ function runSeg(){
     bonesUser = null; $("sHead").value = 100; source = {blob:prep.blob, ratio:prep.ratio};
     return setDepth(dres && dres.ok ? dres.v[0] : null).then(function(){
       list.forEach(function(L){ L.kind = partKind(L.name, 0, 0, ""); });
-      showSeg(segShown, segCleanBlob); setLayers(list, prep.crop); saveProject();
+      showSplit(null);
+      return ($("wantSplit").checked && depth && depth.img && segCleanBlob) ? depthSplit(list, depth.img, segCleanBlob, notes).then(null, function(e){ notes.push("深度マップの段差で分ける処理は、できませんでした：" + ((e && e.message) || e)); return list; }) : list;
+    }).then(function(list){
+      showSeg(segShown, segCleanBlob); if(splitLast) $("splitBox").hidden = false; setLayers(list, prep.crop); saveProject();
       if(segJoints){ joints = segJoints; kpSel = ""; kpSpread = null; buttons = segBtns.map(function(q){ return {x:q[0], y:q[1], on:true}; }); kpSetSource(prep.blob).then(function(){ kpDraw(); saveProject(); }).catch(function(){}); }
       if(cres && !cres.ok) notes.push("AIの閉じ目は作れなかったので、自動で合成しました：" + cres.e.message);
       if(!cres || !cres.ok) return;
@@ -4123,6 +4252,7 @@ loadProject().then(function(rec){
   if(rec.seg) showSeg(rec.seg, rec.segClean || null);
   if(rec.fill) showFill(rec.fill.a, rec.fill.b, rec.fill.c);
   if(rec.cloth) showCloth(rec.cloth.a, rec.cloth.b, rec.cloth.c);
+  if(rec.split) showSplit(rec.split);
   if(rec.clean) showClean(rec.clean);
   buttons = (rec.buttons || []).map(function(b){ return {x:+b.x, y:+b.y, on:b.on !== false}; }); cuts = (rec.cuts || []).filter(function(c){ return c && c.pts && c.pts.length >= 2; });
   joints = rec.joints || null; if(joints && (rec.jointsSrc || source)) kpSetSource(rec.jointsSrc || source.blob).then(kpDraw).catch(function(){});
