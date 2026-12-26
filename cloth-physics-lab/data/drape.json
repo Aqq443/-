@@ -1,0 +1,213 @@
+{
+ "rows": [
+  {
+   "code": "F1",
+   "measured": 0.222,
+   "measuredFolds": null,
+   "fast": {
+    "dc": 0.2931,
+    "folds": 8,
+    "min": 0.2931,
+    "max": 0.3431
+   },
+   "kes": {
+    "dc": 0.202,
+    "folds": 11,
+    "min": 0.202,
+    "max": 0.259
+   }
+  },
+  {
+   "code": "F2",
+   "measured": 0.227,
+   "measuredFolds": null,
+   "fast": {
+    "dc": 0.3018,
+    "folds": 8,
+    "min": 0.2856,
+    "max": 0.3146
+   },
+   "kes": {
+    "dc": 0.2035,
+    "folds": 8,
+    "min": 0.1986,
+    "max": 0.2207
+   }
+  },
+  {
+   "code": "F3",
+   "measured": 0.285,
+   "measuredFolds": null,
+   "fast": {
+    "dc": 0.3062,
+    "folds": 8,
+    "min": 0.3014,
+    "max": 0.3332
+   },
+   "kes": {
+    "dc": 0.1981,
+    "folds": 10,
+    "min": 0.1981,
+    "max": 0.2194
+   }
+  },
+  {
+   "code": "F4",
+   "measured": 0.319,
+   "measuredFolds": null,
+   "fast": {
+    "dc": 0.3883,
+    "folds": 8,
+    "min": 0.3883,
+    "max": 0.4117
+   },
+   "kes": {
+    "dc": 0.2442,
+    "folds": 8,
+    "min": 0.2442,
+    "max": 0.2833
+   }
+  },
+  {
+   "code": "F5",
+   "measured": 0.348,
+   "measuredFolds": null,
+   "fast": {
+    "dc": 0.3599,
+    "folds": 8,
+    "min": 0.3599,
+    "max": 0.3985
+   },
+   "kes": {
+    "dc": 0.2275,
+    "folds": 8,
+    "min": 0.2247,
+    "max": 0.261
+   }
+  },
+  {
+   "code": "F6",
+   "measured": 0.403,
+   "measuredFolds": null,
+   "fast": {
+    "dc": 0.5098,
+    "folds": 5,
+    "min": 0.4841,
+    "max": 0.5633
+   },
+   "kes": {
+    "dc": 0.2925,
+    "folds": 8,
+    "min": 0.2925,
+    "max": 0.3614
+   }
+  },
+  {
+   "code": "F7",
+   "measured": 0.442,
+   "measuredFolds": null,
+   "fast": {
+    "dc": 0.5455,
+    "folds": 6,
+    "min": 0.4991,
+    "max": 0.5711
+   },
+   "kes": {
+    "dc": 0.3247,
+    "folds": 8,
+    "min": 0.3247,
+    "max": 0.3711
+   }
+  },
+  {
+   "code": "F8",
+   "measured": 0.548,
+   "measuredFolds": null,
+   "fast": {
+    "dc": 0.5943,
+    "folds": 6,
+    "min": 0.5339,
+    "max": 0.6043
+   },
+   "kes": {
+    "dc": 0.2848,
+    "folds": 8,
+    "min": 0.2848,
+    "max": 0.324
+   }
+  },
+  {
+   "code": "F9",
+   "measured": 0.647,
+   "measuredFolds": null,
+   "fast": {
+    "dc": 0.7041,
+    "folds": 6,
+    "min": 0.6679,
+    "max": 0.7357
+   },
+   "kes": {
+    "dc": 0.4923,
+    "folds": 7,
+    "min": 0.464,
+    "max": 0.5033
+   }
+  },
+  {
+   "code": "FB1",
+   "measured": 0.244,
+   "measuredFolds": 7,
+   "fast": {
+    "dc": 0.3157,
+    "folds": 6,
+    "min": 0.3157,
+    "max": 0.3395
+   },
+   "kes": null
+  },
+  {
+   "code": "FB2",
+   "measured": 0.918,
+   "measuredFolds": 9,
+   "fast": {
+    "dc": 0.9879,
+    "folds": 0,
+    "min": 0.9879,
+    "max": 0.9879
+   },
+   "kes": null
+  },
+  {
+   "code": "FB3",
+   "measured": 0.304,
+   "measuredFolds": 8,
+   "fast": {
+    "dc": 0.287,
+    "folds": 8,
+    "min": 0.287,
+    "max": 0.3676
+   },
+   "kes": null
+  }
+ ],
+ "stats": {
+  "fast": {
+   "n": 12,
+   "mae": 0.06,
+   "bias": 0.057,
+   "r": 0.986,
+   "max": 0.107
+  },
+  "kes": {
+   "n": 9,
+   "mae": 0.108,
+   "bias": -0.108,
+   "r": 0.896,
+   "max": 0.263
+  },
+  "bracketed": 9,
+  "both": 9
+ },
+ "finding": "曲げ剛性が2通りの方法で測られている9布は、すべて実測が2つの予測の間に入りました。同じ布でも、片持ち試験（FAST）の曲げ剛性は純曲げ試験（KES）の約2〜4倍あります。予測を外す一番の原因は計算ではなく、入れる曲げ剛性の測り方です。",
+ "method": "初期の波の数を4〜9に変えて6回落とし、全エネルギーが最も低い状態を採りました。布ごとの調整はしていません。布の値は Petrak ほか 2021（F1–F9）と Rudolf ほか 2016（FB1–FB3）。FB の3布は FAST だけです。KESのよこ方向が表の誤記とみられる2布（中厚の服地、張りのある服地）は、たて方向の値にFASTのよこ/たて比を掛けています。"
+}

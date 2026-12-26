@@ -1,0 +1,1545 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="description" content="実測された布の曲げ・せん断・目付から、歩く人のスカート、しわ、ドレープをその場で計算する教材">
+<title>服の物理ラボ</title>
+<style>/* 裁ち台の上に、藍の舞台を一枚。飾りは地の目線だけ */
+:root{--paper:#eef1f6;--sheet:#fff;--ink:#131a2b;--soft:#5b6478;--rule:#d3d9e6;--chalk:#2447d8;--chalk-ink:#fff;--stage:#18213a;
+ --s1:#2a78d6;--s2:#eb6834;--s3:#1baf7a;--s4:#4a3aa7;--mincho:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;
+ --gothic:"Hiragino Sans","Yu Gothic UI","Noto Sans JP",system-ui,sans-serif;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--paper:#0e1220;--sheet:#171d30;--ink:#e8ecf6;--soft:#9aa4bb;--rule:#2c3550;--chalk:#8fa6ff;--chalk-ink:#0b1030;--s1:#5a9bf0;--s2:#e8794b;--s3:#2fb585;--s4:#9a8cf0;color-scheme:dark}}
+:root[data-theme="dark"]{--paper:#0e1220;--sheet:#171d30;--ink:#e8ecf6;--soft:#9aa4bb;--rule:#2c3550;--chalk:#8fa6ff;--chalk-ink:#0b1030;--s1:#5a9bf0;--s2:#e8794b;--s3:#2fb585;--s4:#9a8cf0;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0}body{background:var(--paper);color:var(--ink);font:15px/1.75 var(--gothic);-webkit-text-size-adjust:100%;font-variant-numeric:tabular-nums}
+header,main{max-width:1180px;margin:0 auto;padding:0 16px}
+header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-top:20px;padding-bottom:12px}
+h1{font:600 1.55rem/1.3 var(--mincho);letter-spacing:.04em;margin:0}header p{margin:3px 0 0;color:var(--soft);font-size:.84rem;line-height:1.55}
+h2{font-size:.95rem;line-height:1.5;margin:0;font-weight:700}h3{font-size:.95rem;margin:18px 0 2px}p{margin:0}
+button,select{font:inherit;font-size:.88rem;color:var(--ink);background:var(--sheet);border:1px solid var(--rule);border-radius:8px;padding:7px 12px;cursor:pointer;min-height:38px;white-space:nowrap}
+button:hover{border-color:var(--chalk)}:focus-visible{outline:3px solid var(--chalk);outline-offset:2px}
+button[aria-pressed=true]{background:var(--chalk);color:var(--chalk-ink);border-color:var(--chalk)}
+input[type=range]{accent-color:var(--chalk);width:100%;margin:0;height:28px;cursor:pointer}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid var(--rule);margin-bottom:14px}
+.tabs button{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;font-weight:700;font-size:.95rem;color:var(--soft);min-height:46px}
+.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--chalk)}
+.bench{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.table{min-width:0}
+.stage{position:relative;background:var(--stage);border-radius:4px;overflow:hidden;aspect-ratio:4/5;max-height:70vh;width:100%}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y;cursor:grab}
+#overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#overlay text{font:600 11px var(--gothic);fill:#fff;paint-order:stroke;stroke:#18213a;stroke-width:3px}
+.status{position:absolute;left:12px;top:10px;color:#dfe6f7;font-size:.78rem;line-height:1.5;pointer-events:none;max-width:calc(100% - 170px);background:#18213acc;padding:2px 7px;margin:-2px -7px;border-radius:3px}.status:empty{display:none}
+.angles{position:absolute;right:8px;top:8px;display:flex;gap:4px}
+.angles button{background:#ffffff14;border:0;color:#dfe6f7;min-height:32px;padding:3px 10px;font-size:.8rem}.angles button:hover{background:#ffffff2e}
+.piece{position:absolute;left:10px;bottom:10px;width:32%;max-width:168px;aspect-ratio:1/1;border:1px solid #ffffff2b;border-radius:3px;pointer-events:none}
+.piece span{position:absolute;left:0;top:-1.65em;font-size:.72rem;color:#aebbd8}
+.scale{position:absolute;right:12px;bottom:10px;color:#dfe6f7;font-size:.72rem;display:flex;align-items:center;gap:6px}
+.scale i{width:76px;height:8px;border-radius:2px;background:linear-gradient(90deg,#3d4a78,#9e4578 34%,#ed8c54 68%,#fff0ad)}
+.maps{display:flex;gap:6px;overflow-x:auto;padding:10px 0 4px;scrollbar-width:none}.maps::-webkit-scrollbar{display:none}
+.maps button{min-height:34px;padding:4px 12px;font-size:.82rem;flex:none}
+.transport,.force{display:grid;align-items:center;gap:10px;padding-top:6px}
+.transport{grid-template-columns:auto minmax(0,1fr) auto}.transport output{grid-column:1/-1;font-size:.78rem;color:var(--soft)}
+#play{min-width:64px;font-weight:700}
+.force{grid-template-columns:auto minmax(0,1fr) auto}.force label{font-weight:700;font-size:.88rem}.force output{min-width:4.6em;text-align:right;font-weight:700}
+.notes{min-width:0;display:flex;flex-direction:column;gap:16px}.block{min-width:0}.block h2+*{margin-top:7px}
+.group{display:flex;flex-wrap:wrap;gap:6px}.group+h2,.slide+h2{margin-top:14px}
+.group small{display:block;font-weight:400;font-size:.72rem;opacity:.85;line-height:1.3}
+.swatches{display:flex;gap:7px;overflow-x:auto;padding:3px 3px 8px;margin:0 -3px;scroll-snap-type:x proximity}
+.swatches button{flex:0 0 104px;white-space:normal;text-align:left;padding:0 0 7px;overflow:hidden;font-size:.77rem;line-height:1.35;scroll-snap-align:start;display:block}
+.swatches i{display:block;height:28px;margin-bottom:6px;background-image:repeating-linear-gradient(90deg,#ffffff3a 0 1px,transparent 1px 5px)}
+.swatches b,.swatches span{display:block;padding:0 8px}.swatches span{color:var(--soft);font-size:.72rem}.swatches button[aria-pressed=true]{background:var(--sheet);color:var(--ink);box-shadow:0 0 0 2px var(--chalk)}
+.spec{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:1px 10px;margin:4px 0 0;font-size:.8rem;line-height:1.6}.spec dt{color:var(--soft)}.spec dd{margin:0;text-align:right}.spec .wide{grid-column:1/-1;color:var(--soft);text-align:left}
+.slide{display:grid;grid-template-columns:1fr auto;gap:0 10px;margin-top:8px;font-size:.88rem}.slide label{font-weight:700}.slide input{grid-column:1/-1}.slide small{grid-column:1/-1;color:var(--soft);line-height:1.5}
+details{margin-top:12px;border-top:1px solid var(--rule);padding-top:8px}summary{cursor:pointer;font-size:.86rem;color:var(--soft);min-height:32px}
+.sheet{background:var(--sheet);border-top:1px solid var(--rule);margin:14px -16px 0;padding:16px}
+.sheet:empty{display:none}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.figures{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px;margin:0}
+.figures dt{font-size:.78rem;color:var(--soft);line-height:1.45}.figures dd{margin:0;font-size:1.32rem;line-height:1.35;font-weight:600}.figures dd small{font-size:.78rem;font-weight:400;margin-left:3px;color:var(--soft)}.figures dd span{display:block;font-size:.76rem;font-weight:400;color:var(--soft);line-height:1.5}
+.finding{margin-top:12px;padding-left:12px;border-left:3px solid var(--chalk);font-size:.92rem;max-width:46em}
+.hint{font-size:.8rem;color:var(--soft);line-height:1.65;margin-top:8px;max-width:52em}
+.legend{display:flex;flex-wrap:wrap;gap:2px 16px;font-size:.8rem;margin-top:8px}.legend i{display:inline-block;width:16px;border-top:2px solid;vertical-align:.25em;margin-right:6px}.legend i.past{border-top-style:dashed}
+#graph{touch-action:pan-y;cursor:crosshair}svg.plot{display:block;width:100%;height:auto;overflow:visible}svg.plot text{font-size:11px;fill:var(--soft);font-family:var(--gothic)}svg.plot .grid{stroke:var(--rule);stroke-width:1}
+table{border-collapse:collapse;width:100%;font-size:.83rem;margin-top:8px}th,td{padding:6px 4px;border-bottom:1px solid var(--rule);text-align:right;font-weight:400}th:first-child{text-align:left}thead th{color:var(--soft);font-size:.76rem}tr.sum th,tr.sum td{font-weight:700}
+.scroll{overflow-x:auto}.prose h2{font:600 1.12rem/1.5 var(--mincho);letter-spacing:.02em}.prose p{max-width:44em;margin-top:8px;font-size:.92rem;line-height:1.95}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+footer{padding:18px 0 40px;font-size:.78rem;color:var(--soft);line-height:1.8}footer a{color:var(--chalk)}
+dialog{border:1px solid var(--rule);border-radius:10px;background:var(--sheet);color:var(--ink);max-width:560px;width:calc(100% - 32px);max-height:86vh;padding:20px 22px 26px;font-size:.92rem}dialog::backdrop{background:#0b1020a8}dialog p{line-height:1.85}
+@media(min-width:900px){.bench{grid-template-columns:minmax(0,1.25fr) minmax(330px,1fr);gap:26px}.stage{aspect-ratio:auto;height:min(68vh,660px)}.sheet{margin:20px 0 0;padding:20px 24px;border:1px solid var(--rule);border-radius:4px}.figures{grid-template-columns:repeat(4,minmax(0,1fr))}.swatches{flex-wrap:wrap;overflow:visible}.swatches button{flex:0 0 calc(25% - 6px)}.transport{grid-template-columns:auto minmax(0,1fr) auto auto}.transport output{grid-column:auto}h1{font-size:1.8rem}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+</style>
+</head>
+<body>
+<!-- cloth-physics-lab/build.js が作るファイルです。直すときは cloth-physics-lab/ の中を編集して作り直します -->
+<header>
+  <div><h1>服の物理ラボ</h1><p>実測された布の数値だけを入れて、動き・しわ・ドレープを計算します。</p></div>
+  <button type="button" id="about">読み方</button>
+</header>
+<main>
+  <nav class="tabs" role="tablist" aria-label="実験の種類">
+    <button type="button" role="tab" data-tab="wear">着て動く</button><button type="button" role="tab" data-tab="fold">しわ</button><button type="button" role="tab" data-tab="test">布を測る</button>
+  </nav>
+  <div class="bench">
+    <section class="table" aria-label="計算結果">
+      <div class="stage" id="stage">
+        <canvas id="view" aria-label="布の立体図。左右になぞると回ります"></canvas>
+        <svg id="overlay" aria-hidden="true"></svg>
+        <div class="status" id="status" role="status"></div>
+        <div class="angles" role="group" aria-label="見る向き"><button type="button" data-angle="0">前</button><button type="button" data-angle="1.5708">横</button><button type="button" data-angle="3.1416">後</button></div>
+        <div class="piece" id="piece"><span>型紙</span></div>
+        <div class="scale" id="scale" hidden><span id="scaleName"></span><i></i><span id="scaleMax"></span></div>
+      </div>
+      <div class="maps" role="group" aria-label="布の色分け" id="maps"></div>
+      <div class="transport" id="transport">
+        <button type="button" id="play" aria-label="再生">再生</button>
+        <input type="range" id="scrub" min="0" max="1" value="0" aria-label="コマを移動">
+        <select id="rate" aria-label="再生速度"><option value="0.125">⅛倍</option><option value="0.25">¼倍</option><option value="0.5">½倍</option><option value="1">等速</option></select>
+        <output id="frameNo"></output>
+      </div>
+      <div class="force" id="amountRow" hidden><label for="amount" id="amountName"></label><input type="range" id="amount" min="0" max="100" value="0"><output id="amountOut"></output></div>
+    </section>
+    <section class="notes">
+      <div class="block" id="choices"></div>
+      <div class="block"><h2>布</h2><div class="swatches" id="fabrics" role="group" aria-label="布"></div><dl class="spec" id="spec"></dl></div>
+      <div class="block" id="params"></div>
+    </section>
+  </div>
+  <section class="sheet" id="results"></section>
+  <section class="sheet" id="graphBox" hidden>
+    <div class="row"><h2>1周期の動き</h2><select id="quantity" aria-label="グラフの項目"></select></div>
+    <div id="legend" class="legend"></div>
+    <div id="graph"></div>
+    <p class="hint" id="graphNote"></p>
+  </section>
+  <section class="sheet" id="ledger" hidden></section>
+  <section class="sheet" id="validation" hidden></section>
+  <section class="sheet prose" id="why"></section>
+  <footer id="foot"></footer>
+</main>
+<dialog id="guide" aria-labelledby="guideTitle">
+  <div class="row"><h2 id="guideTitle">読み方</h2><button type="button" id="closeGuide">閉じる</button></div>
+  <h3>布は12種、すべて実測</h3>
+  <p>目付（1m²の重さ）、曲げ剛性、せん断剛性、引張の伸びは、公開論文に載った測定値です。見た目に合わせた調整係数は入れていません。</p>
+  <h3>立体と型紙は同じ瞬間</h3>
+  <p>左下の型紙には、立体と同じ力が同じ色で出ます。白い線はたて糸の向き（地の目）です。力がかかる場所を、裁断前の型紙の上で探せます。</p>
+  <h3>計算はその場で</h3>
+  <p>条件を変えるたびに、この端末の中で解き直します。通信はしません。「着て動く」は3周期分なじませてから1周期を記録するので、端末によって20秒から1分ほどかかります。</p>
+  <h3>信じてよい範囲</h3>
+  <p>布の伸び・曲げ・重さ・接触は、理論解と実測ドレープで確かめています。空気は簡略化したモデルで、縫い代、裏地、アイロンの折り目、糸の摩擦によるしわの残りは入っていません。体は架空の1体型です。</p>
+</dialog>
+<script id="engine">
+/* 型紙メッシュ。頂点は 3D 位置、三角形は「自分の布目座標 uv」を別に持つ。
+   縫い目の両側で布目の向きが変わる型紙（半円スカートなど）を、そのまま扱うため。
+   長さは m。u = たて糸方向、v = よこ糸方向。 */
+(function (CP) {
+  'use strict';
+
+  /** 三角形の隣接関係。opp[3t+k] は辺 k（頂点 k の対辺）を共有する隣の三角形、なければ -1 */
+  function adjacency(tris) {
+    const nt = tris.length / 3, map = new Map(), opp = new Int32Array(3 * nt).fill(-1), oppV = new Int32Array(3 * nt).fill(-1);
+    for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) {
+      const a = tris[3 * t + (k + 1) % 3], b = tris[3 * t + (k + 2) % 3];
+      const key = a < b ? a * 1048576 + b : b * 1048576 + a;
+      const other = map.get(key);
+      if (other === undefined) map.set(key, 3 * t + k);
+      else {
+        const t2 = Math.floor(other / 3);
+        opp[3 * t + k] = t2; oppV[3 * t + k] = other % 3;
+        opp[other] = t; oppV[other] = k;
+      }
+    }
+    return { opp, oppV, edgeCount: map.size };
+  }
+
+  function pack(x, tris, uv, extra) {
+    return Object.assign({ x: Float64Array.from(x), tris: Int32Array.from(tris), uv: Float64Array.from(uv) }, extra || {});
+  }
+
+  /** 正三角形に近い格子の長方形。lu × lv [m]、grain は布目の回転 [rad]。place(p,q) → 3D */
+  function sheet(lu, lv, h, place, grain) {
+    const nu = Math.max(2, Math.round(lu / h)), nv = Math.max(2, Math.round(lv / (h * 0.8660254)));
+    const x = [], pq = [], rows = [], tris = [], uv = [];
+    for (let j = 0; j <= nv; j++) {
+      const row = [], q = lv * j / nv, odd = j & 1, n = odd ? nu + 1 : nu;
+      for (let i = 0; i <= n; i++) {
+        const p = odd ? (i === 0 ? 0 : i === n ? lu : (i - 0.5) * lu / nu) : i * lu / nu;
+        row.push(pq.length); pq.push([p, q]); x.push(...place(p, q));
+      }
+      rows.push(row);
+    }
+    for (let j = 0; j < nv; j++) stitch(rows[j], rows[j + 1], id => pq[id][0], false, tris);
+    const c = Math.cos(grain || 0), s = Math.sin(grain || 0);
+    for (const id of tris) { const [p, q] = pq[id]; uv.push(c * p + s * q, -s * p + c * q); }
+    return pack(x, tris, uv, { pq, rows, h: lu / nu });
+  }
+
+  /** 二つの頂点列の間を、進み具合をそろえながら三角形で埋める */
+  function stitch(a, b, key, wrap, tris) {
+    const na = a.length, nb = b.length, ea = wrap ? na : na - 1, eb = wrap ? nb : nb - 1;
+    let i = 0, j = 0;
+    const ka = m => m < na ? key(a[m], 0) : key(a[m - na], 1), kb = m => m < nb ? key(b[m], 0) : key(b[m - nb], 1);
+    while (i < ea || j < eb) {
+      const stepA = j >= eb || (i < ea && ka(i + 1) + ka(i) <= kb(j + 1) + kb(j));
+      if (stepA) { tris.push(a[i % na], a[(i + 1) % na], b[j % nb]); i++; }
+      else { tris.push(a[i % na], b[(j + 1) % nb], b[j % nb]); j++; }
+    }
+  }
+
+  /** 円板。中心から同心円状に、どこでもほぼ同じ間隔 h */
+  function disk(R, h, place, grain) {
+    const nr = Math.max(3, Math.round(R / h)), pq = [[0, 0]], rings = [[0]], tris = [], uv = [], x = [];
+    for (let i = 1; i <= nr; i++) {
+      const r = R * i / nr, n = 6 * i, ring = [], turn = (i & 1) * 0.5;
+      for (let k = 0; k < n; k++) { const a = 2 * Math.PI * (k + turn) / n; ring.push(pq.length); pq.push([r * Math.cos(a), r * Math.sin(a), a]); }
+      rings.push(ring);
+    }
+    for (let k = 0; k < 6; k++) tris.push(0, rings[1][k], rings[1][(k + 1) % 6]);
+    for (let i = 1; i < nr; i++) stitch(rings[i], rings[i + 1], (id, w) => pq[id][2] + w * 2 * Math.PI, true, tris);
+    for (const p of pq) x.push(...place(p[0], p[1]));
+    const c = Math.cos(grain || 0), s = Math.sin(grain || 0);
+    for (const id of tris) { const p = pq[id]; uv.push(c * p[0] + s * p[1], -s * p[0] + c * p[1]); }
+    return pack(x, tris, uv, { pq, rings, h: R / nr });
+  }
+
+  /** 扇形の型紙を閉じた筒（スカート、袖、パンツ脚）。
+      angle: 扇の中心角 [rad]（0 なら長方形＝まっすぐな筒）、top: 上端の周長、len: 丈。
+      place(s, f) は上端からの距離 s と周方向の割合 f から 3D 位置を返す。
+      布目は扇の中央線（前中心）がたて糸。縫い目は f = 0。 */
+  function flare(angle, top, len, h, place) {
+    const r0 = angle > 1e-6 ? top / angle : 0, nr = Math.max(3, Math.round(len / (h * 0.8660254)));
+    const rows = [], sf = [], x = [], tris = [], uv = [];
+    for (let i = 0; i <= nr; i++) {
+      const s = len * i / nr, girth = top + angle * s, n = Math.max(8, Math.round(girth / h)), row = [], turn = (i & 1) * 0.5;
+      for (let k = 0; k < n; k++) { const f = (k + turn) / n; row.push(sf.length); sf.push([s, f]); x.push(...place(s, f)); }
+      rows.push(row);
+    }
+    const flat = (s, f) => {
+      if (!(angle > 1e-6)) return [s, f * top];
+      const a = (f - 0.5) * angle, r = r0 + s; return [r * Math.cos(a), r * Math.sin(a)];
+    };
+    for (let i = 0; i < nr; i++) stitch(rows[i], rows[i + 1], (id, w) => sf[id][1] + w, true, tris);
+    for (let t = 0; t < tris.length; t += 3) {
+      const f = [0, 1, 2].map(k => sf[tris[t + k]][1]);
+      const m = Math.max(...f);
+      for (let k = 0; k < 3; k++) uv.push(...flat(sf[tris[t + k]][0], m - f[k] > 0.5 ? f[k] + 1 : f[k]));
+    }
+    return pack(x, tris, uv, { sf, rows, h, r0, angle, top, len });
+  }
+
+  CP.mesh = { adjacency, sheet, disk, flare };
+})(globalThis.CP = globalThis.CP || {});
+
+/* 布の力学。質量 kg、長さ m、力 N、時間 s。
+   膜: たて・よこの伸び、せん断（三角形ごと、布目座標）
+   曲げ: 三角形とその隣 3 枚から曲率テンソルを求める回転自由度なしの要素。布目方向ごとに剛さが違う
+   空気: 面に垂直な抗力、接線方向の摩擦、一緒に動く空気の質量
+   接触: 体（距離関数）と布どうし。クーロン摩擦
+   時間: 2 次の後退差分（BDF2）。連立方程式は前処理つき共役勾配法 */
+(function (CP) {
+  'use strict';
+  const G0 = 9.80665, RHO_AIR = 1.2;
+
+  function Cloth(mesh, fabric, options) {
+    const o = Object.assign({ gravity: G0, wind: [0, 0, 0], cn: 1.2, ct: 0.02, airLayer: 0, lossShear: 0.02, lossBend: 0.02, lossStretch: 0.0,
+      mu: 0.4, contact: 400, gap: 0.002, self: false, selfGap: 0, muSelf: 0.3, newton: 1, tol: 1e-4, maxIter: 300, drag: 0 }, options || {});
+    const n = mesh.x.length / 3, tris = mesh.tris, nt = tris.length / 3, uv = mesh.uv;
+    const x = Float64Array.from(mesh.x), v = new Float64Array(3 * n), xp = Float64Array.from(x), vp = new Float64Array(3 * n);
+    const mass = new Float64Array(n), nodeArea = new Float64Array(n), area = new Float64Array(nt);
+    const gb = new Float64Array(3 * nt), gc = new Float64Array(3 * nt);     // 形状関数の u, v 微分
+    for (let t = 0; t < nt; t++) {
+      const u0 = uv[6 * t], v0 = uv[6 * t + 1], u1 = uv[6 * t + 2], v1 = uv[6 * t + 3], u2 = uv[6 * t + 4], v2 = uv[6 * t + 5];
+      const d = (u1 - u0) * (v2 - v0) - (u2 - u0) * (v1 - v0);
+      if (!(Math.abs(d) > 1e-14)) throw new Error('つぶれた三角形があります: ' + t);
+      area[t] = Math.abs(d) / 2;
+      gb[3 * t] = (v1 - v2) / d; gb[3 * t + 1] = (v2 - v0) / d; gb[3 * t + 2] = (v0 - v1) / d;
+      gc[3 * t] = (u2 - u1) / d; gc[3 * t + 1] = (u0 - u2) / d; gc[3 * t + 2] = (u1 - u0) / d;
+      for (let k = 0; k < 3; k++) nodeArea[tris[3 * t + k]] += area[t] / 3;
+    }
+    for (let i = 0; i < n; i++) mass[i] = fabric.weight * nodeArea[i];
+    const adj = CP.mesh.adjacency(tris);
+
+    // ---- 疎行列の骨組み（膜: 3×3 ブロック、曲げ: スカラー） ----
+    const edgeId = new Map(), ei = [], ej = [], triEdge = new Int32Array(3 * nt), triFlip = new Uint8Array(3 * nt);
+    for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) {
+      const a = tris[3 * t + k], b = tris[3 * t + (k + 1) % 3], lo = Math.min(a, b), hi = Math.max(a, b), key = lo * 1048576 + hi;
+      let e = edgeId.get(key); if (e === undefined) { e = ei.length; edgeId.set(key, e); ei.push(lo); ej.push(hi); }
+      triEdge[3 * t + k] = e; triFlip[3 * t + k] = a === lo ? 0 : 1;
+    }
+    const ne = ei.length, EI = Int32Array.from(ei), EJ = Int32Array.from(ej), D = new Float64Array(9 * n), O = new Float64Array(9 * ne);
+
+    /* 曲率。各辺で「自分と隣の勾配の平均」を取り、三角形の周りで法線方向に足し合わせる（発散定理）。
+       κ_ab = (1/A) Σ_辺 L n_b · ½(∂x/∂a|自分 + ∂x/∂a|隣)。自分の分は閉曲線なので消える。
+       隣の布目座標が違うとき（縫い目）は、共有する辺が重なるように回してから足す。 */
+    const patchNode = new Int32Array(6 * nt).fill(-1), patchW = new Float64Array(18 * nt);
+    /* mesh.clamped: 平らな台に固定した節点。台に載った三角形は曲がらず、縁の傾きは平均ではなく台の傾きそのものになる。
+       これを入れないと台の内側まで曲がり、張り出しが網目の 4 割ほど長い布と同じ結果になる */
+    const held = mesh.clamped ? Uint8Array.from({ length: nt }, (_, t) => mesh.clamped[tris[3 * t]] && mesh.clamped[tris[3 * t + 1]] && mesh.clamped[tris[3 * t + 2]] ? 1 : 0) : new Uint8Array(nt);
+    (function buildCurvature() {
+      for (let t = 0; t < nt; t++) {
+        for (let k = 0; k < 3; k++) patchNode[6 * t + k] = tris[3 * t + k];
+        if (held[t]) continue;
+        for (let k = 0; k < 3; k++) {
+          const nb = adj.opp[3 * t + k]; if (nb < 0) continue;
+          const kb = adj.oppV[3 * t + k]; patchNode[6 * t + 3 + k] = tris[3 * nb + kb];
+          const a = (k + 1) % 3, b = (k + 2) % 3;
+          const eu = uv[6 * t + 2 * b] - uv[6 * t + 2 * a], ev = uv[6 * t + 2 * b + 1] - uv[6 * t + 2 * a + 1];
+          // 外向き法線 × 長さ
+          let nu = ev, nv = -eu; const cu = uv[6 * t + 2 * k] - uv[6 * t + 2 * a], cv = uv[6 * t + 2 * k + 1] - uv[6 * t + 2 * a + 1];
+          if (nu * cu + nv * cv > 0) { nu = -nu; nv = -nv; }
+          // 隣の側で同じ辺を探し、回転を求める
+          let a2 = -1, b2 = -1;
+          for (let q = 0; q < 3; q++) { if (q === kb) continue; if (tris[3 * nb + q] === tris[3 * t + a] && a2 < 0) a2 = q; else b2 = q; }
+          const fu = uv[6 * nb + 2 * b2] - uv[6 * nb + 2 * a2], fv = uv[6 * nb + 2 * b2 + 1] - uv[6 * nb + 2 * a2 + 1], ff = fu * fu + fv * fv;
+          const c = (eu * fu + ev * fv) / ff, s = (ev * fu - eu * fv) / ff;
+          for (let q = 0; q < 3; q++) {
+            const gu = gb[3 * nb + q], gv = gc[3 * nb + q], Gu = c * gu - s * gv, Gv = s * gu + c * gv, f = (held[nb] ? 2 : 1) / (2 * area[t]);
+            const id = q === kb ? 3 + k : (q === a2 ? a : b);
+            patchW[18 * t + 3 * id] += f * Gu * nu; patchW[18 * t + 3 * id + 1] += f * Gv * nv;
+            patchW[18 * t + 3 * id + 2] += f * 0.5 * (Gu * nv + Gv * nu);
+          }
+          // 自由端のある三角形では自分の勾配も完全には消えないので、隣のある辺についてだけ引く
+          for (let q = 0; q < 3; q++) {
+            const gu = gb[3 * t + q], gv = gc[3 * t + q], f = (held[nb] ? -2 : -1) / (2 * area[t]);
+            patchW[18 * t + 3 * q] += f * gu * nu; patchW[18 * t + 3 * q + 1] += f * gv * nv; patchW[18 * t + 3 * q + 2] += f * 0.5 * (gu * nv + gv * nu);
+          }
+        }
+      }
+    })();
+    const pairId = new Map(), bi = [], bj = [], KB = [], KBd = new Float64Array(n);
+    (function buildBending() {
+      const B1 = fabric.bendWarp, B2 = fabric.bendWeft, Bt = fabric.bendTwist === undefined ? 0.5 * Math.sqrt(B1 * B2) : fabric.bendTwist;
+      for (let t = 0; t < nt; t++) for (let p = 0; p < 6; p++) {
+        const i = patchNode[6 * t + p]; if (i < 0) continue;
+        const a0 = patchW[18 * t + 3 * p], a1 = patchW[18 * t + 3 * p + 1], a2 = patchW[18 * t + 3 * p + 2];
+        for (let q = p; q < 6; q++) {
+          const j = patchNode[6 * t + q]; if (j < 0) continue;
+          const w = area[t] * (B1 * a0 * patchW[18 * t + 3 * q] + B2 * a1 * patchW[18 * t + 3 * q + 1] + 4 * Bt * a2 * patchW[18 * t + 3 * q + 2]);
+          if (i === j) { KBd[i] += p === q ? w : 2 * w; continue; }
+          const lo = Math.min(i, j), hi = Math.max(i, j), key = lo * 1048576 + hi; let e = pairId.get(key);
+          if (e === undefined) { e = bi.length; pairId.set(key, e); bi.push(lo); bj.push(hi); KB.push(0); }
+          KB[e] += w;
+        }
+      }
+    })();
+    const nb2 = bi.length, BI = Int32Array.from(bi), BJ = Int32Array.from(bj), KBo = Float64Array.from(KB);
+
+    // ---- 作業領域 ----
+    const f = new Float64Array(3 * n), rhs = new Float64Array(3 * n), dv = new Float64Array(3 * n), r = new Float64Array(3 * n), z = new Float64Array(3 * n), p = new Float64Array(3 * n), Ap = new Float64Array(3 * n), P = new Float64Array(9 * n);
+    const xh = new Float64Array(3 * n), vh = new Float64Array(3 * n), x0 = new Float64Array(3 * n), v0 = new Float64Array(3 * n), pinned = new Uint8Array(n), pinX = new Float64Array(3 * n);
+    const fAir = new Float64Array(3 * n), fBody = new Float64Array(3 * n), fPin = new Float64Array(3 * n), fSelf = new Float64Array(3 * n), pressure = new Float64Array(n);
+    const Ma = new Float64Array(9 * n), HA = new Float64Array(9 * n), HB = new Float64Array(9 * n), aH = new Float64Array(3 * n);
+    const tension = new Float64Array(3 * nt);          // たて張力、よこ張力、せん断力 [N/m]
+    let time = 0, dtPrev = 0, steps = 0, iterations = 0, contacts = 0, pairs = new Int32Array(2048), pairK = new Float64Array(9 * 1024), nPairs = 0;
+    const bodies = [];
+    const stats = { gravity: [0, 0, 0], air: [0, 0, 0], body: [0, 0, 0], pin: [0, 0, 0], inertia: [0, 0, 0], momentum: [0, 0, 0], residual: [0, 0, 0] };
+
+    const kuT = fabric.stretchWarp, kvT = fabric.stretchWeft, Gs = fabric.shear;
+
+    /** 位置 X と速度 V での力 f と、行列 (γ²K + γC) を組む */
+    function assemble(X, V, gam) {
+      f.fill(0); D.fill(0); O.fill(0); fAir.fill(0); fBody.fill(0); fSelf.fill(0); pressure.fill(0); Ma.fill(0); HA.fill(0); HB.fill(0);
+      const g2 = gam * gam, ls = o.lossShear, lt = o.lossStretch, cAdd = RHO_AIR * o.airLayer;
+      const wx = o.wind[0], wy = o.wind[1], wz = o.wind[2];
+      for (let t = 0; t < nt; t++) {
+        const A = area[t], i0 = 3 * tris[3 * t], i1 = 3 * tris[3 * t + 1], i2 = 3 * tris[3 * t + 2];
+        const b0 = gb[3 * t], b1 = gb[3 * t + 1], b2 = gb[3 * t + 2], c0 = gc[3 * t], c1 = gc[3 * t + 1], c2 = gc[3 * t + 2];
+        const x00 = X[i0], x01 = X[i0 + 1], x02 = X[i0 + 2], x10 = X[i1], x11 = X[i1 + 1], x12 = X[i1 + 2], x20 = X[i2], x21 = X[i2 + 1], x22 = X[i2 + 2];
+        const ux = b0 * x00 + b1 * x10 + b2 * x20, uy = b0 * x01 + b1 * x11 + b2 * x21, uz = b0 * x02 + b1 * x12 + b2 * x22;
+        const wvx = c0 * x00 + c1 * x10 + c2 * x20, wvy = c0 * x01 + c1 * x11 + c2 * x21, wvz = c0 * x02 + c1 * x12 + c2 * x22;
+        const lu = Math.sqrt(ux * ux + uy * uy + uz * uz) || 1e-9, lv = Math.sqrt(wvx * wvx + wvy * wvy + wvz * wvz) || 1e-9;
+        const nux = ux / lu, nuy = uy / lu, nuz = uz / lu, nvx = wvx / lv, nvy = wvy / lv, nvz = wvz / lv;
+        const eu = lu - 1, ev = lv - 1, s = ux * wvx + uy * wvy + uz * wvz;
+        const v00 = V[i0], v01 = V[i0 + 1], v02 = V[i0 + 2], v10 = V[i1], v11 = V[i1 + 1], v12 = V[i1 + 2], v20 = V[i2], v21 = V[i2 + 1], v22 = V[i2 + 2];
+        const s0x = b0 * wvx + c0 * ux, s0y = b0 * wvy + c0 * uy, s0z = b0 * wvz + c0 * uz;
+        const s1x = b1 * wvx + c1 * ux, s1y = b1 * wvy + c1 * uy, s1z = b1 * wvz + c1 * uz;
+        const s2x = b2 * wvx + c2 * ux, s2y = b2 * wvy + c2 * uy, s2z = b2 * wvz + c2 * uz;
+        const sd = s0x * v00 + s0y * v01 + s0z * v02 + s1x * v10 + s1y * v11 + s1z * v12 + s2x * v20 + s2y * v21 + s2z * v22;
+        let Tu = kuT * eu, Tv = kvT * ev; const Ku = kuT, Kv = kvT;
+        tension[3 * t] = Tu; tension[3 * t + 1] = Tv; tension[3 * t + 2] = Gs * s;
+        if (lt) {
+          Tu += lt * Ku * (nux * (b0 * v00 + b1 * v10 + b2 * v20) + nuy * (b0 * v01 + b1 * v11 + b2 * v21) + nuz * (b0 * v02 + b1 * v12 + b2 * v22));
+          Tv += lt * Kv * (nvx * (c0 * v00 + c1 * v10 + c2 * v20) + nvy * (c0 * v01 + c1 * v11 + c2 * v21) + nvz * (c0 * v02 + c1 * v12 + c2 * v22));
+        }
+        const S = Gs * (s + ls * sd), aU = A * Tu, aV = A * Tv, aS = A * S;
+        f[i0] -= aU * b0 * nux + aV * c0 * nvx + aS * s0x; f[i0 + 1] -= aU * b0 * nuy + aV * c0 * nvy + aS * s0y; f[i0 + 2] -= aU * b0 * nuz + aV * c0 * nvz + aS * s0z;
+        f[i1] -= aU * b1 * nux + aV * c1 * nvx + aS * s1x; f[i1 + 1] -= aU * b1 * nuy + aV * c1 * nvy + aS * s1y; f[i1 + 2] -= aU * b1 * nuz + aV * c1 * nvz + aS * s1z;
+        f[i2] -= aU * b2 * nux + aV * c2 * nvx + aS * s2x; f[i2 + 1] -= aU * b2 * nuy + aV * c2 * nvy + aS * s2y; f[i2 + 2] -= aU * b2 * nuz + aV * c2 * nvz + aS * s2z;
+        // 接線剛性。圧縮側の幾何剛性は正定値を保つため落とす（力は厳密なまま）
+        const gu = Tu > 0 ? Tu / lu : 0, gv = Tv > 0 ? Tv / lv : 0, wS = g2 + gam * lt, kU = A * (wS * Ku - g2 * gu), kV = A * (wS * Kv - g2 * gv), kS = A * Gs * (g2 + gam * ls), dU = A * g2 * gu, dV = A * g2 * gv;
+        const uxx = nux * nux, uxy = nux * nuy, uxz = nux * nuz, uyy = nuy * nuy, uyz = nuy * nuz, uzz = nuz * nuz;
+        const vxx = nvx * nvx, vxy = nvx * nvy, vxz = nvx * nvz, vyy = nvy * nvy, vyz = nvy * nvz, vzz = nvz * nvz;
+        for (let k = 0; k < 3; k++) {
+          const k1 = k === 2 ? 0 : k + 1;
+          const bp = k === 0 ? b0 : k === 1 ? b1 : b2, cp = k === 0 ? c0 : k === 1 ? c1 : c2, sx = k === 0 ? s0x : k === 1 ? s1x : s2x, sy = k === 0 ? s0y : k === 1 ? s1y : s2y, sz = k === 0 ? s0z : k === 1 ? s1z : s2z;
+          let q = 3 * (k === 0 ? i0 : k === 1 ? i1 : i2), cu = bp * bp, cv = cp * cp, iso = dU * cu + dV * cv, U = kU * cu, W = kV * cv;
+          D[q] += iso + U * uxx + W * vxx + kS * sx * sx; const xy = U * uxy + W * vxy + kS * sx * sy, xz = U * uxz + W * vxz + kS * sx * sz, yz = U * uyz + W * vyz + kS * sy * sz;
+          D[q + 1] += xy; D[q + 2] += xz; D[q + 3] += xy; D[q + 4] += iso + U * uyy + W * vyy + kS * sy * sy; D[q + 5] += yz; D[q + 6] += xz; D[q + 7] += yz; D[q + 8] += iso + U * uzz + W * vzz + kS * sz * sz;
+          // 辺 (k, k1)
+          let bq = k1 === 0 ? b0 : k1 === 1 ? b1 : b2, cq = k1 === 0 ? c0 : k1 === 1 ? c1 : c2, tx = k1 === 0 ? s0x : k1 === 1 ? s1x : s2x, ty = k1 === 0 ? s0y : k1 === 1 ? s1y : s2y, tz = k1 === 0 ? s0z : k1 === 1 ? s1z : s2z;
+          let ax = sx, ay = sy, az = sz;
+          if (triFlip[3 * t + k]) { ax = tx; ay = ty; az = tz; tx = sx; ty = sy; tz = sz; }
+          cu = bp * bq; cv = cp * cq; iso = dU * cu + dV * cv; U = kU * cu; W = kV * cv; q = 9 * triEdge[3 * t + k];
+          const mxy = U * uxy + W * vxy, mxz = U * uxz + W * vxz, myz = U * uyz + W * vyz;
+          O[q] += iso + U * uxx + W * vxx + kS * ax * tx; O[q + 1] += mxy + kS * ax * ty; O[q + 2] += mxz + kS * ax * tz;
+          O[q + 3] += mxy + kS * ay * tx; O[q + 4] += iso + U * uyy + W * vyy + kS * ay * ty; O[q + 5] += myz + kS * ay * tz;
+          O[q + 6] += mxz + kS * az * tx; O[q + 7] += myz + kS * az * ty; O[q + 8] += iso + U * uzz + W * vzz + kS * az * tz;
+        }
+        // 空気
+        if (o.cn || cAdd) {
+          const e1x = x10 - x00, e1y = x11 - x01, e1z = x12 - x02, e2x = x20 - x00, e2y = x21 - x01, e2z = x22 - x02;
+          let nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x; const nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1e-12, As = nl / 2; nx /= nl; ny /= nl; nz /= nl;
+          const rx = wx - (v00 + v10 + v20) / 3, ry = wy - (v01 + v11 + v21) / 3, rz = wz - (v02 + v12 + v22) / 3;
+          const rn = rx * nx + ry * ny + rz * nz, rr = Math.sqrt(rx * rx + ry * ry + rz * rz), cN = 0.5 * RHO_AIR * o.cn * Math.abs(rn) * As / 3, cT = 0.5 * RHO_AIR * o.ct * rr * As / 3;
+          const fx = cN * rn * nx + cT * (rx - rn * nx), fy = cN * rn * ny + cT * (ry - rn * ny), fz = cN * rn * nz + cT * (rz - rn * nz);
+          const hN = gam * (2 * cN - cT) / 1, hT = gam * cT, mA = cAdd * As / 3;
+          for (let k = 0; k < 3; k++) {
+            const i = k === 0 ? i0 : k === 1 ? i1 : i2, q = 3 * i;
+            fAir[i] += fx; fAir[i + 1] += fy; fAir[i + 2] += fz;
+            const xx = nx * nx, xy = nx * ny, xz = nx * nz, yy = ny * ny, yz = ny * nz, zz = nz * nz;
+            HA[q] += hT + hN * xx; HA[q + 1] += hN * xy; HA[q + 2] += hN * xz; HA[q + 3] += hN * xy; HA[q + 4] += hT + hN * yy; HA[q + 5] += hN * yz; HA[q + 6] += hN * xz; HA[q + 7] += hN * yz; HA[q + 8] += hT + hN * zz;
+            if (mA) { Ma[q] += mA * xx; Ma[q + 1] += mA * xy; Ma[q + 2] += mA * xz; Ma[q + 3] += mA * xy; Ma[q + 4] += mA * yy; Ma[q + 5] += mA * yz; Ma[q + 6] += mA * xz; Ma[q + 7] += mA * yz; Ma[q + 8] += mA * zz; }
+          }
+        }
+      }
+      // 曲げ（x について線形なので行列は一定）
+      const lb = o.lossBend;
+      for (let e = 0; e < nb2; e++) {
+        const i = 3 * BI[e], j = 3 * BJ[e], k = KBo[e];
+        for (let a = 0; a < 3; a++) { const xi = X[i + a] + lb * V[i + a], xj = X[j + a] + lb * V[j + a]; f[i + a] -= k * xj; f[j + a] -= k * xi; }
+      }
+      for (let i = 0; i < n; i++) { const k = KBd[i]; for (let a = 0; a < 3; a++) f[3 * i + a] -= k * (X[3 * i + a] + lb * V[3 * i + a]); }
+      const wB = g2 + gam * lb; for (let i = 0; i < n; i++) { const k = wB * KBd[i], q = 9 * i; D[q] += k; D[q + 4] += k; D[q + 8] += k; }
+      for (let i = 0; i < 3 * n; i++) f[i] += fAir[i];
+      for (let i = 0; i < n; i++) f[3 * i + 1] -= mass[i] * o.gravity;
+      if (o.drag) for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) { f[3 * i + a] -= o.drag * mass[i] * V[3 * i + a]; D[9 * i + 4 * a] += gam * o.drag * mass[i]; }
+      contactBody(X, V, gam); if (o.self) contactSelf(X, V, gam);
+      for (let i = 0; i < 9 * n; i++) D[i] += HA[i] + HB[i];
+      return wB;
+    }
+
+    const hit = { d: 0, nx: 0, ny: 0, nz: 0, vx: 0, vy: 0, vz: 0, mu: 1 }, vEps = 0.004;
+    /* 体との接触。布が gap より近づくと contact [Pa/mm] の硬さで押し返し、正則化したクーロン摩擦を加える */
+    function contactBody(X, V, gam) {
+      contacts = 0; if (!bodies.length) return;
+      const g2 = gam * gam;
+      for (let i = 0; i < n; i++) {
+        if (pinned[i]) continue;
+        const a = 3 * i;
+        for (const body of bodies) {
+          if (!body.query(X[a], X[a + 1], X[a + 2], o.gap, hit)) continue;
+          const pen = o.gap - hit.d; if (pen <= 0) continue;
+          contacts++;
+          // すき間の幅だけ 2 次で立ち上げる。折れ線のばねだと、軽い布は 1 ステップごとに離れて触れてを繰り返す
+          const full = o.contact * 1000 * nodeArea[i], band = o.gap, N = pen < band ? full * pen * pen / (2 * band) : full * (pen - band / 2), k = full * Math.min(1, pen / band), nx = hit.nx, ny = hit.ny, nz = hit.nz; pressure[i] += N / nodeArea[i];
+          let rx = V[a] - hit.vx, ry = V[a + 1] - hit.vy, rz = V[a + 2] - hit.vz; const rn = rx * nx + ry * ny + rz * nz; rx -= rn * nx; ry -= rn * ny; rz -= rn * nz;
+          const vt = Math.sqrt(rx * rx + ry * ry + rz * rz), c = o.mu * hit.mu * N / Math.max(vt, vEps), cn = 2 * Math.sqrt(k * mass[i]) * 0.5, damp = rn < 0 ? -cn * rn : 0;
+          const Fx = (N + damp) * nx - c * rx, Fy = (N + damp) * ny - c * ry, Fz = (N + damp) * nz - c * rz;
+          fBody[a] += Fx; fBody[a + 1] += Fy; fBody[a + 2] += Fz; f[a] += Fx; f[a + 1] += Fy; f[a + 2] += Fz;
+          const hT = gam * c, hN = g2 * k + (rn < 0 ? gam * cn : 0) - hT, q = 9 * i;
+          HB[q] += hT + hN * nx * nx; HB[q + 1] += hN * nx * ny; HB[q + 2] += hN * nx * nz; HB[q + 3] += hN * nx * ny; HB[q + 4] += hT + hN * ny * ny; HB[q + 5] += hN * ny * nz; HB[q + 6] += hN * nx * nz; HB[q + 7] += hN * ny * nz; HB[q + 8] += hT + hN * nz * nz;
+        }
+      }
+    }
+
+    // 布どうし。型紙上で離れている節点の組が selfGap より近づいたら押し返す
+    const head = new Int32Array(16384), next = new Int32Array(n), cell = new Int32Array(3 * n);
+    const ring = (function () { if (!o.self) return null; const list = Array.from({ length: n }, (_, i) => new Set([i])); for (let pass = 0; pass < 2; pass++) { const copy = list.map(s => [...s]); for (let e = 0; e < ne; e++) { for (const k of copy[EI[e]]) list[EJ[e]].add(k); for (const k of copy[EJ[e]]) list[EI[e]].add(k); } } return list; })();
+    function contactSelf(X, V, gam) {
+      nPairs = 0; const d0 = o.selfGap || 0.9 * mesh.h, inv = 1 / d0, g2 = gam * gam; head.fill(-1);
+      const hash = (a, b, c) => ((a * 73856093) ^ (b * 19349663) ^ (c * 83492791)) & 16383;
+      for (let i = 0; i < n; i++) {
+        const a = Math.floor(X[3 * i] * inv), b = Math.floor(X[3 * i + 1] * inv), c = Math.floor(X[3 * i + 2] * inv);
+        cell[3 * i] = a; cell[3 * i + 1] = b; cell[3 * i + 2] = c;
+        for (let da = -1; da <= 1; da++) for (let db = -1; db <= 1; db++) for (let dc = -1; dc <= 1; dc++) {
+          for (let j = head[hash(a + da, b + db, c + dc)]; j >= 0; j = next[j]) {
+            if (cell[3 * j] !== a + da || cell[3 * j + 1] !== b + db || cell[3 * j + 2] !== c + dc) continue;
+            let nx = X[3 * i] - X[3 * j], ny = X[3 * i + 1] - X[3 * j + 1], nz = X[3 * i + 2] - X[3 * j + 2]; const d2 = nx * nx + ny * ny + nz * nz;
+            if (d2 >= d0 * d0 || d2 < 1e-14 || ring[i].has(j)) continue;
+            const d = Math.sqrt(d2); nx /= d; ny /= d; nz /= d;
+            const full = 0.25 * o.contact * 1000 * Math.min(nodeArea[i], nodeArea[j]), pen = d0 - d, band = 0.3 * d0, N = pen < band ? full * pen * pen / (2 * band) : full * (pen - band / 2), k = full * Math.min(1, pen / band);
+            let rx = V[3 * i] - V[3 * j], ry = V[3 * i + 1] - V[3 * j + 1], rz = V[3 * i + 2] - V[3 * j + 2]; const rn = rx * nx + ry * ny + rz * nz; rx -= rn * nx; ry -= rn * ny; rz -= rn * nz;
+            const vt = Math.sqrt(rx * rx + ry * ry + rz * rz), c1 = o.muSelf * N / Math.max(vt, vEps), cn = Math.sqrt(k * Math.min(mass[i], mass[j]));
+            const F = [(N - cn * rn) * nx - c1 * rx, (N - cn * rn) * ny - c1 * ry, (N - cn * rn) * nz - c1 * rz];
+            for (let q = 0; q < 3; q++) { fSelf[3 * i + q] += F[q]; fSelf[3 * j + q] -= F[q]; f[3 * i + q] += F[q]; f[3 * j + q] -= F[q]; }
+            if (2 * nPairs + 2 > pairs.length) { const a1 = new Int32Array(2 * pairs.length); a1.set(pairs); pairs = a1; const a3 = new Float64Array(2 * pairK.length); a3.set(pairK); pairK = a3; }
+            const hT = gam * c1, hN = g2 * k + gam * cn - hT, m = [hT + hN * nx * nx, hN * nx * ny, hN * nx * nz, hN * nx * ny, hT + hN * ny * ny, hN * ny * nz, hN * nx * nz, hN * ny * nz, hT + hN * nz * nz];
+            pairs[2 * nPairs] = i; pairs[2 * nPairs + 1] = j; for (let q = 0; q < 9; q++) { pairK[9 * nPairs + q] = m[q]; D[9 * i + q] += m[q]; D[9 * j + q] += m[q]; } nPairs++;
+          }
+        }
+        const hh = hash(a, b, c); next[i] = head[hh]; head[hh] = i;
+      }
+    }
+
+    function multiply(q, out, wB) {
+      for (let i = 0; i < n; i++) {
+        const a = 3 * i, k = 9 * i, q0 = q[a], q1 = q[a + 1], q2 = q[a + 2];
+        out[a] = P0[k] * q0 + P0[k + 1] * q1 + P0[k + 2] * q2; out[a + 1] = P0[k + 3] * q0 + P0[k + 4] * q1 + P0[k + 5] * q2; out[a + 2] = P0[k + 6] * q0 + P0[k + 7] * q1 + P0[k + 8] * q2;
+      }
+      for (let e = 0; e < ne; e++) {
+        const i = 3 * EI[e], j = 3 * EJ[e], k = 9 * e, a = O[k], b = O[k + 1], c = O[k + 2], d = O[k + 3], g = O[k + 4], h = O[k + 5], l = O[k + 6], m = O[k + 7], w = O[k + 8];
+        const i0 = q[i], i1 = q[i + 1], i2 = q[i + 2], j0 = q[j], j1 = q[j + 1], j2 = q[j + 2];
+        out[i] += a * j0 + b * j1 + c * j2; out[i + 1] += d * j0 + g * j1 + h * j2; out[i + 2] += l * j0 + m * j1 + w * j2;
+        out[j] += a * i0 + d * i1 + l * i2; out[j + 1] += b * i0 + g * i1 + m * i2; out[j + 2] += c * i0 + h * i1 + w * i2;
+      }
+      for (let e = 0; e < nb2; e++) {
+        const i = 3 * BI[e], j = 3 * BJ[e], k = wB * KBo[e];
+        out[i] += k * q[j]; out[i + 1] += k * q[j + 1]; out[i + 2] += k * q[j + 2]; out[j] += k * q[i]; out[j + 1] += k * q[i + 1]; out[j + 2] += k * q[i + 2];
+      }
+      for (let e = 0; e < nPairs; e++) {
+        const i = 3 * pairs[2 * e], j = 3 * pairs[2 * e + 1], k = 9 * e;
+        for (let a = 0; a < 3; a++) { out[i + a] -= pairK[k + 3 * a] * q[j] + pairK[k + 3 * a + 1] * q[j + 1] + pairK[k + 3 * a + 2] * q[j + 2]; out[j + a] -= pairK[k + 3 * a] * q[i] + pairK[k + 3 * a + 1] * q[i + 1] + pairK[k + 3 * a + 2] * q[i + 2]; }
+      }
+      for (let i = 0; i < n; i++) if (pinned[i]) { out[3 * i] = out[3 * i + 1] = out[3 * i + 2] = 0; }
+    }
+    const P0 = new Float64Array(9 * n);
+    function precondition() {
+      for (let i = 0; i < n; i++) {
+        const q = 9 * i, a = P0[q], b = P0[q + 1], c = P0[q + 2], d = P0[q + 4], e = P0[q + 5], g = P0[q + 8];
+        const A = d * g - e * e, B = c * e - b * g, C = b * e - c * d, det = a * A + b * B + c * C, s = 1 / det;
+        P[q] = A * s; P[q + 1] = P[q + 3] = B * s; P[q + 2] = P[q + 6] = C * s; P[q + 4] = (a * g - c * c) * s; P[q + 5] = P[q + 7] = (b * c - a * e) * s; P[q + 8] = (a * d - b * b) * s;
+      }
+    }
+    function applyP(a, out) {
+      for (let i = 0; i < n; i++) { const k = 3 * i, q = 9 * i; if (pinned[i]) { out[k] = out[k + 1] = out[k + 2] = 0; continue; } const x0 = a[k], x1 = a[k + 1], x2 = a[k + 2]; out[k] = P[q] * x0 + P[q + 1] * x1 + P[q + 2] * x2; out[k + 1] = P[q + 3] * x0 + P[q + 4] * x1 + P[q + 5] * x2; out[k + 2] = P[q + 6] * x0 + P[q + 7] * x1 + P[q + 8] * x2; }
+    }
+    const dot = (a, b) => { let s = 0; for (let i = 0; i < 3 * n; i++) s += a[i] * b[i]; return s; };
+
+    /** h 秒進める。固定点の目標は pinX に入れておく */
+    function step(h) {
+      const first = steps === 0 || Math.abs(dtPrev - h) > 1e-12, gam = first ? h : 2 * h / 3;
+      for (let i = 0; i < 3 * n; i++) {
+        xh[i] = first ? x[i] : (4 * x[i] - xp[i]) / 3; vh[i] = first ? v[i] : (4 * v[i] - vp[i]) / 3; v0[i] = v[i];
+      }
+      for (let i = 0; i < n; i++) if (pinned[i]) for (let a = 3 * i; a < 3 * i + 3; a++) v0[a] = (pinX[a] - xh[a]) / gam;
+      time += h; for (const b of bodies) if (b.advance) b.advance(time, h);
+      let wB = 0;
+      for (let it = 0; it < o.newton; it++) {
+        for (let i = 0; i < 3 * n; i++) x0[i] = xh[i] + gam * v0[i];
+        wB = assemble(x0, v0, gam); P0.set(D); for (let i = 0; i < 9 * n; i++) P0[i] += Ma[i];
+        for (let i = 0; i < n; i++) { P0[9 * i] += mass[i]; P0[9 * i + 4] += mass[i]; P0[9 * i + 8] += mass[i]; }
+        for (let i = 0; i < n; i++) {
+          const a = 3 * i, q = 9 * i, d0 = vh[a] - v0[a], d1 = vh[a + 1] - v0[a + 1], d2 = vh[a + 2] - v0[a + 2];
+          rhs[a] = mass[i] * d0 + gam * f[a] + Ma[q] * d0 + Ma[q + 1] * d1 + Ma[q + 2] * d2;
+          rhs[a + 1] = mass[i] * d1 + gam * f[a + 1] + Ma[q + 3] * d0 + Ma[q + 4] * d1 + Ma[q + 5] * d2;
+          rhs[a + 2] = mass[i] * d2 + gam * f[a + 2] + Ma[q + 6] * d0 + Ma[q + 7] * d1 + Ma[q + 8] * d2;
+        }
+        precondition(); dv.fill(0);
+        for (let i = 0; i < n; i++) { const a = 3 * i; r[a] = rhs[a]; r[a + 1] = rhs[a + 1]; r[a + 2] = rhs[a + 2]; if (pinned[i]) r[a] = r[a + 1] = r[a + 2] = 0; }
+        applyP(r, z); p.set(z); let rz = dot(r, z); const stop = Math.max(rz * o.tol * o.tol, 1e-22); let k = 0;
+        for (; k < o.maxIter && rz > stop; k++) {
+          multiply(p, Ap, wB); const al = rz / dot(p, Ap);
+          for (let i = 0; i < 3 * n; i++) { dv[i] += al * p[i]; r[i] -= al * Ap[i]; }
+          applyP(r, z); const rn = dot(r, z), be = rn / rz; rz = rn; for (let i = 0; i < 3 * n; i++) p[i] = z[i] + be * p[i];
+        }
+        iterations = k; for (let i = 0; i < 3 * n; i++) v0[i] += dv[i];
+      }
+      if (!Number.isFinite(v0[0] + dot(v0, v0))) throw new Error('計算が発散しました');
+      // 線形化した最終の力。固定点では、つり合いの残りがそのまま支点の反力になる
+      multiplyAll(dv, Ap, wB);
+      for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) {
+        const k = 3 * i + a; aH[k] = (v0[k] - vh[k]) / gam; fPin[k] = 0;
+        if (pinned[i]) fPin[k] = (Ap[k] - rhs[k]) / gam;
+      }
+      xp.set(x); vp.set(v); for (let i = 0; i < 3 * n; i++) { x[i] = xh[i] + gam * v0[i]; v[i] = v0[i]; }
+      dtPrev = h; steps++; account(gam);
+    }
+    function multiplyAll(q, out, wB) { const keep = pinned.slice(); pinned.fill(0); multiply(q, out, wB); pinned.set(keep); }
+
+    /* 服全体の力の収支: 重力 + 空気 + 体からの力 + 支点 = 質量 × 加速度。
+       空気と接触は速度で線形化して解いたので、同じ線形化で「解いた後の値」に直してから足す */
+    let total = 0; for (let i = 0; i < n; i++) total += mass[i];
+    function account(gam) {
+      for (const k in stats) stats[k] = [0, 0, 0];
+      for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) {
+        const j = 3 * i, k = j + a, q = 9 * i + 3 * a, d0 = dv[j], d1 = dv[j + 1], d2 = dv[j + 2];
+        fAir[k] -= (HA[q] * d0 + HA[q + 1] * d1 + HA[q + 2] * d2) / gam + Ma[q] * aH[j] + Ma[q + 1] * aH[j + 1] + Ma[q + 2] * aH[j + 2];
+        fBody[k] -= (HB[q] * d0 + HB[q + 1] * d1 + HB[q + 2] * d2) / gam;
+        stats.inertia[a] += mass[i] * aH[k]; stats.pin[a] += fPin[k]; stats.momentum[a] += mass[i] * v[k]; stats.air[a] += fAir[k]; stats.body[a] += fBody[k];
+      }
+      stats.gravity[1] = -o.gravity * total;
+      stats.residual = [0, 1, 2].map(a => stats.gravity[a] + stats.air[a] + stats.body[a] + stats.pin[a] - stats.inertia[a]);
+    }
+
+    function pin(i, X, Y, Z) { pinned[i] = 1; pinX[3 * i] = X; pinX[3 * i + 1] = Y; pinX[3 * i + 2] = Z; }
+    function release(i) { pinned[i] = 0; }
+    function rest() { v.fill(0); vp.fill(0); xp.set(x); steps = 0; }
+    function energy() {
+      let bend = 0, stretch = 0, shear = 0, kin = 0, pot = 0;
+      for (let i = 0; i < n; i++) { const a = 3 * i; bend += 0.5 * KBd[i] * (x[a] * x[a] + x[a + 1] * x[a + 1] + x[a + 2] * x[a + 2]); kin += 0.5 * mass[i] * (v[a] * v[a] + v[a + 1] * v[a + 1] + v[a + 2] * v[a + 2]); pot += mass[i] * o.gravity * x[a + 1]; }
+      for (let e = 0; e < nb2; e++) { const i = 3 * BI[e], j = 3 * BJ[e]; bend += KBo[e] * (x[i] * x[j] + x[i + 1] * x[j + 1] + x[i + 2] * x[j + 2]); }
+      for (let t = 0; t < nt; t++) { const s = strain(t); stretch += area[t] * 0.5 * (kuT * s[0] * s[0] + kvT * s[1] * s[1]); shear += area[t] * 0.5 * Gs * s[2] * s[2]; }
+      return { bend, stretch, shear, kinetic: kin, potential: pot };
+    }
+    function strain(t) {
+      const u = [0, 0, 0], w = [0, 0, 0];
+      for (let k = 0; k < 3; k++) for (let a = 0; a < 3; a++) { const q = x[3 * tris[3 * t + k] + a]; u[a] += gb[3 * t + k] * q; w[a] += gc[3 * t + k] * q; }
+      return [Math.hypot(...u) - 1, Math.hypot(...w) - 1, u[0] * w[0] + u[1] * w[1] + u[2] * w[2]];
+    }
+    /** 三角形ごとの曲率ベクトルの大きさ [1/m]（主曲率の二乗和平方根） */
+    function curvature(t) {
+      let s = 0;
+      for (let a = 0; a < 3; a++) { let uu = 0, vv = 0, uv2 = 0; for (let q = 0; q < 6; q++) { const i = patchNode[6 * t + q]; if (i < 0) continue; const X = x[3 * i + a]; uu += patchW[18 * t + 3 * q] * X; vv += patchW[18 * t + 3 * q + 1] * X; uv2 += patchW[18 * t + 3 * q + 2] * X; } s += uu * uu + vv * vv + 2 * uv2 * uv2; }
+      return Math.sqrt(s);
+    }
+    return { n, nt, mesh, fabric, options: o, x, v, mass, nodeArea, area, tris, tension, pressure, stats, bodies, fPin, fAir, fBody, pinned, adj,
+      step, pin, release, rest, energy, strain, curvature,
+      get time() { return time; }, set time(t) { time = t; }, get iterations() { return iterations; }, get contacts() { return contacts; }, get selfPairs() { return nPairs; },
+      speed() { let m = 0; for (let i = 0; i < n; i++) m = Math.max(m, Math.hypot(v[3 * i], v[3 * i + 1], v[3 * i + 2])); return m; }, rms() { let s = 0, w = 0; for (let i = 0; i < n; i++) { s += mass[i] * (v[3 * i] ** 2 + v[3 * i + 1] ** 2 + v[3 * i + 2] ** 2); w += mass[i]; } return Math.sqrt(s / w); } };
+  }
+  CP.Cloth = Cloth; CP.G0 = G0; CP.RHO_AIR = RHO_AIR;
+})(globalThis.CP = globalThis.CP || {});
+
+/* 計算を確かめるための、独立した理論解。布ソルバーの関数は使わない。 */
+(function (CP) {
+  'use strict';
+  const G0 = 9.80665;
+
+  /** 重い弾性線（elastica）。長さ L、目付 w [kg/m²]、曲げ剛性 B [N·m] の水平な片持ち。
+      B θ'' = w g (L−s) cosθ（θ は水平から上向きが正、解は負）,  θ(0)=0,  θ'(L)=0。戻り値は根元からの (x, y) 列とたれ角 */
+  function cantilever(L, w, B, m) {
+    m = m || 800; const h = L / m; let q = w * G0 / B;
+    const run = k0 => { let th = 0, k = k0, x = 0, y = 0; const pts = [[0, 0]];
+      const F = (s, t) => q * (L - s) * Math.cos(t);
+      for (let i = 0; i < m; i++) { const s = i * h;
+        const a1 = k, b1 = F(s, th), a2 = k + h * b1 / 2, b2 = F(s + h / 2, th + h * a1 / 2), a3 = k + h * b2 / 2, b3 = F(s + h / 2, th + h * a2 / 2), a4 = k + h * b3, b4 = F(s + h, th + h * a3);
+        const mid = th + h * (a1 + a2) / 4, t2 = th + h * (a1 + 2 * a2 + 2 * a3 + a4) / 6; x += h * (Math.cos(th) + 4 * Math.cos(mid) + Math.cos(t2)) / 6; y += h * (Math.sin(th) + 4 * Math.sin(mid) + Math.sin(t2)) / 6;
+        th = t2; k += h * (b1 + 2 * b2 + 2 * b3 + b4) / 6; pts.push([x, y]); }
+      return { end: k, th, pts }; };
+    // 長い布では境界条件を満たす解が複数ある。自重を 0 から少しずつ増やし、水平から連続につながる解を追う
+    let k0 = 0; const full = q;
+    for (let load = 1; load <= 40; load++) {
+      q = full * load / 40;
+      for (let it = 0; it < 40; it++) {
+        const e = 1e-6 * (1 + Math.abs(k0)), a = run(k0), d = (run(k0 + e).end - a.end) / e, dk = a.end / d;
+        k0 -= Math.max(-0.5 / L, Math.min(0.5 / L, dk)); if (Math.abs(dk) * L < 1e-10) break;
+      }
+    }
+    q = full;
+    const r = run(k0); const tip = r.pts[m];
+    return { pts: r.pts, chord: Math.atan2(-tip[1], tip[0]), slope: -r.th };
+  }
+  /** Peirce の曲げ長さ c = (B / w g)^(1/3) [m] */
+  const bendingLength = (B, w) => Math.cbrt(B / (w * G0));
+
+  /** 吊るした帯の固有周期 [s]。J₀(2ω√(L/g)) = 0 の根。mode = 1, 2, 3 */
+  const swingPeriod = (L, mode) => 4 * Math.PI * Math.sqrt(L / G0) / [2.404825558, 5.520078110, 8.653727913][(mode || 1) - 1];
+
+  /** 0 次ベッセル関数。吊り布の 1 次モードの形 J₀(j₀₁√(下端からの距離/L)) に使う */
+  function j0(x) { let s = 1, t = 1; for (let k = 1; k < 40; k++) { t *= -x * x / 4 / (k * k); s += t; } return s; }
+  const swingShape = q => j0(2.404825558 * Math.sqrt(q));
+
+  /** 引張しわの波長 λ = 2√π (B/T)^(1/4) √L。Cerda & Mahadevan 2003 */
+  const wrinkle = (B, T, L) => 2 * Math.sqrt(Math.PI) * Math.pow(B / T, 0.25) * Math.sqrt(L);
+
+  /** 垂直に落ちる水平な布の終端速度 [m/s] */
+  const terminal = (w, cn) => Math.sqrt(2 * w * G0 / (1.2 * (cn || 1.2)));
+
+  /** 筒が周方向張力 T [N/m]、半径 r [m] で押す圧力 [Pa]（ラプラスの式） */
+  const hoop = (T, r) => T / r;
+
+  CP.theory = { cantilever, bendingLength, swingPeriod, swingShape, j0, wrinkle, terminal, hoop };
+})(globalThis.CP = globalThis.CP || {});
+
+/* 実測された 12 種の布。すべて公開論文の測定値で、値は SOURCES.md の表と一致させてある。
+   A: Petrak ほか 2021 (Materials 14, 6259)  F1–F9   KES と FAST、Cusick ドレープ係数
+   B: Rudolf ら 2016 (Fibres & Textiles in Eastern Europe 24(6))  FB1–FB3   FAST、ドレープ係数、山の数
+   weight g/m²、E100 % (98.07 N/m での伸び)、EM % (KES 最大荷重 490.3 N/m での伸び)、
+   B µN·m、G N/m、dc はドレープ係数の実測 */
+(function (CP) {
+  'use strict';
+  const rows = [
+    // code, 組成と組織, 見立て, weight, E100 warp/weft, EM warp/weft, B_FAST warp/weft, B_KES warp/weft (cN·cm), G_FAST, dc, nodes, source, color
+    ['F1', 'ポリエステル100% 3/1綾', 'ブラウス・裏地', 135.2, 1.1, 3.9, 2.75, 6.92, 4.5, 1.9, 0.0195, 0.0061, 23, 0.222, null, 'A', '#c9a7b5'],
+    ['F2', 'ポリエステル100% 平', '薄手ブラウス', 83.7, 1.6, 18.0, 3.90, 31.28, 2.1, 1.1, 0.0085, 0.0033, 16, 0.227, null, 'A', '#d9c7a3'],
+    ['F3', 'ポリエステル・レーヨン混 ストレッチ2/1綾', 'ストレッチ服地', 286.1, 11.9, 11.7, 21.54, 22.05, 7.7, 6.3, 0.0297, 0.0240, 27, 0.285, null, 'A', '#6f7f8f'],
+    ['F4', 'ウール100% 平', '夏スーツ地', 161.8, 1.4, 4.9, 3.02, 9.58, 7.6, 3.9, 0.0324, 0.0161, 33, 0.319, null, 'A', '#7d8694'],
+    ['F5', 'ウール75%混 ストレッチ2/1綾', 'スーツ地', 178.7, 4.9, 5.9, 9.05, 11.49, 5.7, 5.3, 0.0214, 0.0200, 24, 0.348, null, 'A', '#566273'],
+    ['F6', 'ポリエステル100% 平', '中厚の服地', 159.8, 6.5, 5.1, 12.41, 9.63, 9.1, 9.3, 0.0362, null, 24, 0.403, null, 'A', '#a3b18a'],
+    ['F7', 'ポリエステル97% ストレッチ平', '張りのある服地', 178.1, 3.2, 3.4, 7.02, 7.75, 11.9, 9.8, 0.0532, null, 38, 0.442, null, 'A', '#8a7f9e'],
+    ['F8', '綿65%混 2/1綾', 'チノ・厚手綿', 253.4, 1.6, 10.6, 3.48, 21.15, 32.1, 10.3, 0.0743, 0.0370, 60, 0.548, null, 'A', '#b89b6e'],
+    ['F9', 'ポリエステル・レーヨン 厚地平', 'コート地', 366.8, 1.5, 2.8, 3.97, 6.27, 94.3, 23.4, 0.3354, 0.0989, 67, 0.647, null, 'A', '#7a5c4d'],
+    ['FB1', 'ウール100% 綾', 'スーツ地（綾）', 175, 2.0, 13.5, null, null, 5.0, 3.7, null, null, 30, 0.244, 7, 'B', '#5f6b5c'],
+    ['FB2', '綿100% 厚地綾', '硬い厚地デニム級', 506, 0.7, 0.6, null, null, 862.6, 621.3, null, null, 1054, 0.918, 9, 'B', '#3f5673'],
+    ['FB3', 'ポリエステル100% 朱子', 'サテン', 76, 2.5, 6.7, null, null, 2.0, 1.4, null, null, 20, 0.304, 8, 'B', '#d6b8c8'],
+  ];
+  /* 引張は T = k ε + k₂ ε²（ε > 0）。E100 の実測点（98.07 N/m）を必ず通す。
+     ごく低荷重での初期剛性 k は論文に無いので、600 N/m（割線剛性の半分がそれより低い布はその値）と仮定する。
+     この仮定の感度は MECHANICS.md の 6 節。
+     計算では、場面ごとの代表荷重 T でこの曲線から割線剛性 T/ε を取り、線形の膜として扱う（atLoad） */
+  const LOAD = 98.0665, LOW = 600;
+  function tensile(e100) { const a = e100 / 100, secant = LOAD / a, k = Math.min(LOW, secant / 2); return [k, (secant - k) / a]; }
+  const fabrics = rows.map(r => {
+    const [code, spec, use, w, eu, ev, mu, mv, b1, b2, k1, k2, g, dc, nodes, source, color] = r;
+    const u = tensile(eu), v = tensile(ev);
+    return { code, spec, use, color, source, weight: w / 1000, bendWarp: b1 * 1e-6, bendWeft: b2 * 1e-6, bendKES: k1 ? [k1 * 1e-4, k2 === null ? null : k2 * 1e-4] : null,
+      shear: g, curveWarp: u, curveWeft: v, stretchWarp: u[0], stretchWeft: v[0], e100: [eu, ev], em: mu ? [mu, mv] : null, drape: dc, nodes };
+  });
+  /** 荷重 T [N/m] での割線剛性を使う布。T = 0 なら初期剛性 */
+  function atLoad(fabric, T) {
+    const secant = c => T > 0 ? T * 2 * c[1] / (Math.sqrt(c[0] * c[0] + 4 * c[1] * T) - c[0]) : c[0];
+    return Object.assign({}, fabric, { stretchWarp: secant(fabric.curveWarp), stretchWeft: secant(fabric.curveWeft) });
+  }
+  CP.fabrics = fabrics; CP.atLoad = atLoad;
+  CP.fabric = code => { const f = fabrics.find(x => x.code === code); if (!f) throw new Error('未登録の布: ' + code); return f; };
+})(globalThis.CP = globalThis.CP || {});
+
+/* Cusick ドレープ試験: 直径 30 cm の布を直径 18 cm の円盤に載せ、影の面積を測る */
+(function (CP) {
+  'use strict';
+  function random(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
+
+  function setup(fabric, opt) {
+    const o = Object.assign({ R: 0.15, support: 0.09, h: 0.0075, seed: 1, start: 0 }, opt || {}), rnd = random(o.seed * 7919 + 13);
+    // 円盤の縁に節点の輪が来るように間隔を合わせる
+    const h = o.support / Math.round(o.support / o.h), mesh = CP.mesh.disk(o.R, o.R / Math.round(o.R / h), (p, q) => [p, 0, q]);
+    mesh.clamped = mesh.pq.map(p => Math.hypot(p[0], p[1]) <= o.support + 1e-6 ? 1 : 0);
+    const cloth = CP.Cloth(mesh, fabric, Object.assign({ airLayer: 0, cn: 1.2, lossShear: 0.02, lossBend: 0.02, tol: 1e-4 }, o.solver || {}));
+    // 折り山の位相だけを決める、ごく小さな初期の凹凸（最大 0.5 mm）
+    const waves = Array.from({ length: 10 }, (_, k) => [k + 2, rnd() * 2 * Math.PI, rnd()]);
+    for (let i = 0; i < cloth.n; i++) {
+      const X = cloth.x[3 * i], Z = cloth.x[3 * i + 2], r = Math.hypot(X, Z);
+      if (r <= o.support + 1e-6) cloth.pin(i, X, 0, Z);
+      else { const a = Math.atan2(Z, X); let y = 0; for (const w of waves) y += w[2] * Math.sin(w[0] * a + w[1]); const g = (r - o.support) / (o.R - o.support); cloth.x[3 * i + 1] = g * (1e-4 * y + (o.start ? 0.006 * Math.cos(o.start * a) - 0.004 : 0)); }
+    }
+    cloth.rest(); return { cloth, mesh, options: o };
+  }
+
+  /** 影の面積（上からの投影）を 1 mm 格子で数え、ドレープ係数を返す */
+  function coefficient(cloth, o, cellSize) {
+    const c = cellSize || 0.001, N = Math.ceil(2 * o.R * 1.04 / c), grid = new Uint8Array(N * N), x = cloth.x, off = N * c / 2;
+    for (let t = 0; t < cloth.nt; t++) {
+      const i = 3 * cloth.tris[3 * t], j = 3 * cloth.tris[3 * t + 1], k = 3 * cloth.tris[3 * t + 2];
+      const ax = x[i] + off, az = x[i + 2] + off, bx = x[j] + off, bz = x[j + 2] + off, cx = x[k] + off, cz = x[k + 2] + off, det = (bx - ax) * (cz - az) - (cx - ax) * (bz - az);
+      if (Math.abs(det) < 1e-12) continue;
+      const x0 = Math.max(0, Math.floor(Math.min(ax, bx, cx) / c)), x1 = Math.min(N - 1, Math.ceil(Math.max(ax, bx, cx) / c)), z0 = Math.max(0, Math.floor(Math.min(az, bz, cz) / c)), z1 = Math.min(N - 1, Math.ceil(Math.max(az, bz, cz) / c));
+      for (let q = z0; q <= z1; q++) for (let p = x0; p <= x1; p++) {
+        if (grid[q * N + p]) continue; const X = (p + 0.5) * c, Z = (q + 0.5) * c;
+        const u = ((bx - X) * (cz - Z) - (cx - X) * (bz - Z)) / det, v = ((cx - X) * (az - Z) - (ax - X) * (cz - Z)) / det;
+        if (u >= -1e-9 && v >= -1e-9 && u + v <= 1 + 1e-9) grid[q * N + p] = 1;
+      }
+    }
+    let a = 0; for (const g of grid) a += g; a *= c * c;
+    const inner = Math.PI * o.support ** 2, outer = Math.PI * o.R ** 2;
+    return { dc: (a - inner) / (outer - inner), shadow: a };
+  }
+
+  /** 裾の輪郭 r(角度) から折り山を数える。振幅 4 mm 未満の凹凸は山としない */
+  function folds(cloth, mesh) {
+    const ring = mesh.rings[mesh.rings.length - 1], r = ring.map(i => Math.hypot(cloth.x[3 * i], cloth.x[3 * i + 2])), m = r.length;
+    const peaks = []; let dir = 0, ref = r[0], count = 0, start = r.indexOf(Math.min(...r)); let hi = -1, lo = r[start]; ref = lo; let up = true, at = start; hi = lo;
+    for (let q = 1; q <= m; q++) { const v = r[(start + q) % m]; if (up) { if (v > hi) { hi = v; at = (start + q) % m; } else if (hi - v > 0.004) { if (hi - lo > 0.004) { peaks.push({ index: at, r: hi }); } up = false; lo = v; } } else { if (v < lo) lo = v; else if (v - lo > 0.004) { up = true; hi = v; at = (start + q) % m; } } }
+    return { count: peaks.length, peaks, max: Math.max(...r), min: Math.min(...r) };
+  }
+  CP.drape = { setup, coefficient, folds, random };
+})(globalThis.CP = globalThis.CP || {});
+
+/* 体。骨格の点に丸い円錐を張り、滑らかにつないだ距離関数として布に渡す。
+   座標は本人の左が +X、上が +Y、前が +Z。原点は骨盤の真下の床。長さ m。
+   骨格の動きは gait-motion-lab (na-bey, MIT) の F01 歩行・走行を周期フーリエ級数にしたもの。 */
+(function (CP) {
+  'use strict';
+  const PI2 = Math.PI / 2, sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], len = a => Math.hypot(a[0], a[1], a[2]), unit = a => mul(a, 1 / (len(a) || 1)), lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+  /** 周期の位相 [0,1) での骨格の点。戻り値は {名前: [x,y,z] m} */
+  function gaitPose(gait, mode, phase) {
+    const c = gait.clips[mode], H = gait.harmonics, W = 2 * H + 1, cs = [], sn = [], P = {};
+    for (let k = 1; k <= H; k++) { cs.push(Math.cos(2 * Math.PI * k * phase)); sn.push(Math.sin(2 * Math.PI * k * phase)); }
+    gait.names.forEach((name, j) => {
+      const q = [0, 0, 0];
+      for (let a = 0; a < 3; a++) { const o = (3 * j + a) * W; let s = c.coef[o]; for (let k = 1; k <= H; k++) s += c.coef[o + k] * cs[k - 1] + c.coef[o + H + k] * sn[k - 1]; q[a] = s * 1e-5; }
+      P[name] = q;
+    });
+    return P;
+  }
+  /** 両脚をそろえた立ち姿。上体は歩行の平均姿勢、脚は骨の長さを保って伸ばす */
+  function standPose(gait) {
+    const A = gaitPose(gait, 'walk', 0), B = gaitPose(gait, 'walk', 0.5), P = {};
+    for (const k of gait.names) P[k] = [0, 0, 0];
+    for (let i = 0; i < 24; i++) { const Q = gaitPose(gait, 'walk', i / 24); for (const k of gait.names) P[k] = add(P[k], mul(Q[k], 1 / 24)); }
+    for (const k of gait.names) { // 左右対称にする
+      if (!k.includes('.L')) { if (!k.includes('.R')) P[k][0] = 0; continue; }
+      const r = k.replace('.L', '.R'), m = [(P[k][0] - P[r][0]) / 2, (P[k][1] + P[r][1]) / 2, (P[k][2] + P[r][2]) / 2]; P[k] = m; P[r] = [-m[0], m[1], m[2]];
+    }
+    const thigh = len(sub(A['shin.L'], A['thigh.L'])), shin = len(sub(A['foot.L'], A['shin.L'])), ankle = 0.075, z = P['thigh.L'][2];
+    const lift = ankle + shin + thigh - P['thigh.L'][1];
+    for (const k of gait.names) if (!/thigh|shin|foot|heel|toe/.test(k)) P[k][1] += lift;
+    for (const s of [1, -1]) { const e = s > 0 ? '.L' : '.R', x = P['thigh.L'][0];
+      P['thigh' + e] = [s * x, ankle + shin + thigh, z]; P['shin' + e] = [s * (x - 0.012), ankle + shin, z + 0.012]; P['foot' + e] = [s * (x - 0.022), ankle, z - 0.012];
+      P['heel' + e] = [s * (x - 0.022), 0.005, z - 0.045]; P['toe' + e] = [s * (x - 0.008), 0.02, z + 0.115]; P['toe' + e + '_end'] = [s * (x - 0.004), 0.015, z + 0.165]; }
+    void B; return P;
+  }
+  function turnPose(P, angle) { const c = Math.cos(angle), s = Math.sin(angle), Q = {}; for (const k in P) { const p = P[k]; Q[k] = [c * p[0] + s * p[2], p[1], -s * p[0] + c * p[2]]; } return Q; }
+
+  /** 骨盤と腰（ウエスト）の座標系。軸は [左, 上, 前] */
+  function frames(P) {
+    const ex = unit(sub(P['thigh.L'], P['thigh.R']));
+    let f = sub(mul(add(P['asis.L'], P['asis.R']), 0.5), P.sacrum); f = unit(sub(f, mul(ex, f[0] * ex[0] + f[1] * ex[1] + f[2] * ex[2])));
+    const up = cross(f, ex), waist = lerp(P.L3, P.L1, 0.25); let wy = unit(sub(P.L1, P.L5));
+    const wx = unit(sub(ex, mul(wy, ex[0] * wy[0] + ex[1] * wy[1] + ex[2] * wy[2]))), wz = cross(wx, wy);
+    return { pelvis: { o: P.hips, x: ex, y: up, z: f }, waist: { o: waist, x: wx, y: wy, z: wz } };
+  }
+  const at = (F, x, y, z) => [F.o[0] + F.x[0] * x + F.y[0] * y + F.z[0] * z, F.o[1] + F.x[1] * x + F.y[1] * y + F.z[1] * z, F.o[2] + F.x[2] * x + F.y[2] * y + F.z[2] * z];
+
+  /** 丸い円錐の並び [a, b, 半径a, 半径b, 組]。組 0 = 胴、1 = 左脚、2 = 右脚、3 = 左腕、4 = 右腕。6 番目が true なら描画だけに使う */
+  function flesh(P) {
+    const { pelvis: H, waist: W } = frames(P), L = [];
+    for (const s of [1, -1]) {
+      const e = s > 0 ? '.L' : '.R', g = s > 0 ? 1 : 2;
+      L.push([at(H, s * 0.062, 0.005, 0.0), at(W, s * 0.040, 0, 0.004), 0.093, 0.069, 0]);
+      L.push([at(H, s * 0.055, -0.015, -0.040), at(H, s * 0.050, 0.055, -0.028), 0.082, 0.070, 0]);   // 臀部
+      L.push([at(W, s * 0.040, 0, 0.004), lerp(P.lower_chest, at({ ...W, o: P.mid_chest }, s * 0.060, 0.02, 0.012), 0.9), 0.069, 0.080, 0]);
+      const knee = P['shin' + e], hip = P['thigh' + e], ankle = P['foot' + e], ax = unit(sub(knee, hip));
+      L.push([add(hip, mul(ax, 0.045)), knee, 0.080, 0.053, g]);
+      const back = unit(cross(sub(ankle, knee), H.x)), calf = add(lerp(knee, ankle, 0.30), mul(back, 0.012));
+      L.push([knee, calf, 0.053, 0.052, g]); L.push([calf, ankle, 0.052, 0.033, g]);
+      L.push([lerp(P['heel' + e], ankle, 0.35), lerp(P['toe' + e], P['toe' + e + '_end'], 0.3), 0.034, 0.026, g]);
+      L.push([P['upper_arm' + e], P['forearm' + e], 0.042, 0.034, g + 2, true]); L.push([P['forearm' + e], P['hand' + e], 0.034, 0.024, g + 2, true]); L.push([P['hand' + e], P['hand' + e + '_end'], 0.026, 0.018, g + 2, true]);
+      L.push([at({ ...W, o: P.chest }, s * 0.035, 0.03, 0), P['upper_arm' + e], 0.055, 0.044, 0, true]);
+      L.push([lerp(P.lower_chest, at({ ...W, o: P.mid_chest }, s * 0.060, 0.02, 0.012), 0.9), at({ ...W, o: P.chest }, s * 0.055, 0.02, 0.005), 0.080, 0.068, 0, true]);
+L.push([at({ ...W, o: P.mid_chest }, s * 0.052, 0.045, 0.028), at({ ...W, o: P.lower_chest }, s * 0.046, 0.0, 0.016), 0.074, 0.062, 0, true]);
+    }
+    L.push([P.neck, P.head, 0.045, 0.042, 0, true]); const hc = lerp(P.head, P.head_end, 0.55);
+    L.push([add(lerp(P.head, P.head_end, 0.15), [0, 0, 0.012]), hc, 0.058, 0.078, 0, true]);
+    return L;
+  }
+
+  /** 距離関数と接触点の速度。prims0 → prims1 を dt 秒で動いた速さを使う */
+  function Shape(blend, everything) {
+    const k = blend === undefined ? 0.035 : blend; let cur = [], vel = [], pre = [];
+    const g = { d: 0, x: 0, y: 0, z: 0, a: 0, b: 0, c: 0 };
+    function set(prims, prev, h) {
+      const use = p => everything || !p[5]; cur = prims.filter(use); const old = prev ? prev.filter(use) : null;
+      vel = cur.map((p, i) => old ? [mul(sub(p[0], old[i][0]), 1 / h), mul(sub(p[1], old[i][1]), 1 / h)] : [[0, 0, 0], [0, 0, 0]]);
+      pre = cur.map(p => { const ba = sub(p[1], p[0]), l2 = ba[0] ** 2 + ba[1] ** 2 + ba[2] ** 2, rr = p[2] - p[3]; return { a: p[0], b: p[1], ba, l2, l: Math.sqrt(l2), rr, s: Math.sqrt(Math.max(0, l2 - rr * rr)) / Math.sqrt(l2), ra: p[2], rb: p[3], g: p[4] }; });
+    }
+    function cone(i, x, y, z, out) {
+      const c = pre[i], px = x - c.a[0], py = y - c.a[1], pz = z - c.a[2], q = px * c.ba[0] + py * c.ba[1] + pz * c.ba[2], tx = px - c.ba[0] * q / c.l2, ty = py - c.ba[1] * q / c.l2, tz = pz - c.ba[2] * q / c.l2;
+      const rad = Math.sqrt(tx * tx + ty * ty + tz * tz) || 1e-9, ax = q / c.l, sn = c.rr / c.l;
+      const foot = (ax - rad * sn / c.s) / c.l; // 表面の法線を軸まで延ばした位置
+      let t = foot; if (t < 0) t = 0; else if (t > 1) t = 1;
+      if (foot > 0 && foot < 1) { out.d = rad * c.s + ax * sn - c.ra; out.x = tx / rad * c.s + c.ba[0] / c.l * sn; out.y = ty / rad * c.s + c.ba[1] / c.l * sn; out.z = tz / rad * c.s + c.ba[2] / c.l * sn; }
+      else { const ex = t ? x - c.b[0] : px, ey = t ? y - c.b[1] : py, ez = t ? z - c.b[2] : pz, e = Math.sqrt(ex * ex + ey * ey + ez * ez) || 1e-9; out.d = e - (t ? c.rb : c.ra); out.x = ex / e; out.y = ey / e; out.z = ez / e; }
+      const v = vel[i]; out.a = v[0][0] + (v[1][0] - v[0][0]) * t; out.b = v[0][1] + (v[1][1] - v[0][1]) * t; out.c = v[0][2] + (v[1][2] - v[0][2]) * t;
+    }
+    const tmp = { ...g }, G = [0, 1, 2, 3, 4].map(() => ({ ...g })), trunk = { ...g }, mix = (p, q, kk) => { // 多項式の滑らかな最小値
+      const e = Math.max(0, kk - Math.abs(p.d - q.d)) / kk; let w = e / 2; if (q.d < p.d) w = 1 - w; const d = Math.min(p.d, q.d) - e * e * kk / 4;
+      p.x += (q.x - p.x) * w; p.y += (q.y - p.y) * w; p.z += (q.z - p.z) * w; p.a += (q.a - p.a) * w; p.b += (q.b - p.b) * w; p.c += (q.c - p.c) * w; p.d = d; };
+    function query(x, y, z, reach, out) {
+      const lim = reach + 0.03; let any = false; for (const q of G) q.d = 1e3;
+      for (let i = 0; i < pre.length; i++) { const c = pre[i], dx = x - (c.a[0] + c.b[0]) / 2, dy = y - (c.a[1] + c.b[1]) / 2, dz = z - (c.a[2] + c.b[2]) / 2, R = c.l / 2 + Math.max(c.ra, c.rb) + lim + 0.03; if (dx * dx + dy * dy + dz * dz > R * R) continue;
+        cone(i, x, y, z, tmp); const q = G[c.g]; if (q.d > 100) Object.assign(q, tmp); else mix(q, tmp, c.g ? 0.010 : k); any = true; }
+      if (!any) return false; const T = G[0]; let r = null;
+      if (T.d < 100) Object.assign(trunk, T);
+      for (let q = 1; q < 5; q++) { const A = G[q]; if (A.d > 100) continue; if (trunk.d < 100 && T.d < 100) mix(A, trunk, k); if (!r || A.d < r.d) r = A; }
+      if (!r || (T.d < 100 && T.d < r.d)) r = T;
+      if (r.d >= reach) { out.d = r.d; return false; }
+      const l = Math.sqrt(r.x * r.x + r.y * r.y + r.z * r.z) || 1; out.d = r.d; out.nx = r.x / l; out.ny = r.y / l; out.nz = r.z / l; out.vx = r.a; out.vy = r.b; out.vz = r.c; out.mu = 1; return true;
+    }
+    return { set, query, mu: 1 };
+  }
+
+  /** 描画用の表面。円錐ごとの網目を、滑らかにつないだ表面まで押し出す。[x,y,z,nx,ny,nz] の列 */
+  const SEG = 20, RING = 11;
+  function skin(prims, blend) {
+    const S = Shape(blend, true), hit = {}, out = new Float32Array(prims.length * (RING + 1) * SEG * 6); S.set(prims); let o = 0;
+    for (const [a, b, ra, rb] of prims) {
+      const ax = unit(sub(b, a)), u = unit(cross(ax, Math.abs(ax[0]) < 0.8 ? [1, 0, 0] : [0, 0, 1])), v = cross(ax, u);
+      for (let i = 0; i <= RING; i++) { // 両端は半球
+        const q = i / RING; let c, r; if (i < 3) { const t = (i / 3) * PI2; c = add(a, mul(ax, -ra * Math.cos(t))); r = ra * Math.sin(t); } else if (i > RING - 3) { const t = ((RING - i) / 3) * PI2; c = add(b, mul(ax, rb * Math.cos(t))); r = rb * Math.sin(t); } else { const t = (i - 3) / (RING - 6); c = lerp(a, b, t); r = ra + (rb - ra) * t; } void q;
+        for (let k = 0; k < SEG; k++) {
+          const w = 2 * Math.PI * k / SEG, cw = Math.cos(w) * r, sw = Math.sin(w) * r; let x = c[0] + u[0] * cw + v[0] * sw, y = c[1] + u[1] * cw + v[1] * sw, z = c[2] + u[2] * cw + v[2] * sw;
+          for (let it = 0; it < 6; it++) { S.query(x, y, z, 9, hit); if (Math.abs(hit.d) < 1e-4 || (!it && hit.d < -0.045)) break; // 深く埋まった点は隠れるので動かさない
+            x -= hit.d * hit.nx; y -= hit.d * hit.ny; z -= hit.d * hit.nz; }
+          if (i < 3 || i > RING - 3) { x -= 8e-4 * hit.nx; y -= 8e-4 * hit.ny; z -= 8e-4 * hit.nz; } // 端の半球は隣の部位にわずかに沈め、面の重なりを避ける
+          out[o++] = x; out[o++] = y; out[o++] = z; out[o++] = hit.nx; out[o++] = hit.ny; out[o++] = hit.nz;
+        }
+      }
+    }
+    return out;
+  }
+  function skinIndex(count) { const id = []; for (let p = 0; p < count; p++) { const o = p * (RING + 1) * SEG; for (let i = 0; i < RING; i++) for (let k = 0; k < SEG; k++) { const a = o + i * SEG + k, b = o + i * SEG + (k + 1) % SEG; id.push(a, b, b + SEG, a, b + SEG, a + SEG); } } return id; }
+
+  /** ウエスト面で体表の輪郭を取り、周長が均等になるよう n 点に割る。[左, 前] の局所座標 [m] */
+  function waistCurve(P, ease, height) {
+    const W = frames(P).waist, S = Shape(); S.set(flesh(P)); const M = 360, r = [], hit = {}, y0 = height || 0;
+    for (let i = 0; i < M; i++) { const a = 2 * Math.PI * i / M - Math.PI / 2, c = Math.cos(a), s = Math.sin(a); let q = 0.30; for (let k = 0; k < 60; k++) { const p = at(W, c * q, y0, s * q); S.query(...p, 9, hit); q -= hit.d * 0.9; if (Math.abs(hit.d) < 1e-5) break; } r.push([c * (q + ease), s * (q + ease)]); }
+    const cum = [0]; for (let i = 0; i < M; i++) cum.push(cum[i] + Math.hypot(r[(i + 1) % M][0] - r[i][0], r[(i + 1) % M][1] - r[i][1]));
+    const girth = cum[M];
+    /** f = 0 が後ろ中心、右回りに 1 周（上から見て左へ回る） */
+    const point = f => { const s = ((f % 1) + 1) % 1 * girth; let i = 0, j = M; while (j - i > 1) { const m = (i + j) >> 1; if (cum[m] <= s) i = m; else j = m; } const u = (s - cum[i]) / (cum[i + 1] - cum[i]), a = r[i], b = r[(i + 1) % M]; return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]; };
+    return { girth, point };
+  }
+  /** 水平断面の周長 [m]（採寸用）。体の前後左右から包んだひもの長さではなく、輪郭の長さ */
+  function girthAt(P, y, group) {
+    const S = Shape(); S.set(flesh(P).filter(p => group === undefined || p[4] === group)); const c0 = group ? null : P.hips, hit = {}, M = 360; const cx = c0 ? c0[0] : 0, cz = c0 ? c0[2] : 0; const pts = [];
+    for (let i = 0; i < M; i++) { const a = 2 * Math.PI * i / M; let q = 0.4; for (let k = 0; k < 80; k++) { S.query(cx + Math.cos(a) * q, y, cz + Math.sin(a) * q, 9, hit); q -= hit.d * 0.9; if (Math.abs(hit.d) < 1e-5) break; } pts.push([q * Math.cos(a), q * Math.sin(a)]); }
+    let s = 0, w = 0, d = 0; pts.forEach((p, i) => { const b = pts[(i + 1) % M]; s += Math.hypot(b[0] - p[0], b[1] - p[1]); w = Math.max(w, Math.abs(p[0])); d = Math.max(d, Math.abs(p[1])); }); return { girth: s, halfWidth: w, halfDepth: d };
+  }
+  CP.body = { gaitPose, standPose, turnPose, frames, at, flesh, Shape, skin, skinIndex, waistCurve, girthAt, vec: { sub, add, mul, cross, len, unit, lerp } };
+})(globalThis.CP = globalThis.CP || {});
+
+/* 着て動く。スカートを体にはかせ、歩行・走行・ターン・風の中で動かして 1 周期を記録する。 */
+(function (CP) {
+  'use strict';
+  const B = () => CP.body, V = () => CP.body.vec;
+  const MOTIONS = { walk: '歩行', run: '走行', turn: '一回転', stand: '立位' };
+  const smooth = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * t * (t * (6 * t - 15) + 10);
+
+  /** motion ごとの姿勢。t は動き始めてからの秒 */
+  function actor(gait, motion) {
+    const stand = B().standPose(gait);
+    if (motion === 'walk' || motion === 'run') {
+      const c = gait.clips[motion], T = c.frames / 60;
+      return { period: T, frames: c.frames, cyclic: true, speed: c.speed, pose: t => B().gaitPose(gait, motion, ((t / T) % 1 + 1) % 1) };
+    }
+    const TURN = 1.0;
+    return { period: motion === 'turn' ? 2.6 : 2, frames: motion === 'turn' ? 156 : 120, cyclic: false, speed: 0, turnTime: TURN,
+      pose: motion === 'turn' ? t => B().turnPose(stand, 2 * Math.PI * smooth(t / TURN)) : () => stand };
+  }
+
+  function dress(gait, setting) {
+    const o = Object.assign({ motion: 'walk', fabric: 'F4', angle: 180, length: 0.55, h: 0.024, wind: 0, windFrom: 0, airLayer: 0.06, mu: 0.35, rate: 120, cycles: 3 }, setting || {});
+    const fabric = CP.atLoad(typeof o.fabric === 'string' ? CP.fabric(o.fabric) : o.fabric, 3), act = actor(gait, o.motion), { add, sub, mul } = V();
+    const P0 = act.pose(0), wc = B().waistCurve(B().standPose(gait), 0.004), theta = o.angle * Math.PI / 180, girth = wc.girth;
+    const sin = Math.min(0.999, theta / (2 * Math.PI)), cos = Math.sqrt(1 - sin * sin);
+    const W0 = B().frames(P0).waist;
+    const mesh = CP.mesh.flare(theta, girth, o.length, o.h, (s, f) => { // 円すいの形で始める
+      const p = wc.point(f), r = Math.hypot(p[0], p[1]), grow = 1 + s * sin / r, mean = girth / (2 * Math.PI), q = (mean + s * sin) / mean;
+      const k = Math.min(1, s / 0.25), g = grow * (1 - k) + q * mean / r * k; return B().at(W0, p[0] * g, -s * cos, p[1] * g);
+    });
+    // 歩く人から見た風: 前へ進む分だけ、前から風が当たる
+    const a = o.windFrom * Math.PI / 180, wind = [-o.wind * Math.sin(a), 0, -o.wind * Math.cos(a) - act.speed];
+    const cloth = CP.Cloth(mesh, fabric, { wind: [0, 0, 0], airLayer: o.airLayer, mu: o.mu, gap: 0.003, contact: 100, tol: 4e-4, maxIter: 300, self: true, selfGap: 0.65 * o.h });
+    const shape = B().Shape(); let clock = -1.4, prims = B().flesh(P0); shape.set(prims); cloth.bodies.push(shape);
+    const waistRow = mesh.rows[0], h = 1 / o.rate; let phase = 0;
+    // 静止で 1 秒なじませてから、0.4 秒で通常の速さまで立ち上げる（一回転は立位から始まる）
+    const ramp = t => t < 0 ? 0 : t < 0.4 ? t * t / 0.8 : t - 0.2;
+    function advance() {
+      clock += h; const s = act.cyclic ? ramp(clock + 0.4) : Math.max(0, clock); phase = s;
+      const P = act.pose(s), next = B().flesh(P); shape.set(next, prims, h); prims = next; const W = B().frames(P).waist;
+      waistRow.forEach(i => { const p = wc.point(mesh.sf[i][1]), q = B().at(W, p[0], 0, p[1]); cloth.pin(i, q[0], q[1], q[2]); });
+      const g = Math.min(1, Math.max(0, clock + 0.6) / 0.6); for (let k = 0; k < 3; k++) cloth.options.wind[k] = wind[k] * g;
+      cloth.options.drag = clock < -0.4 ? 3 : 0; cloth.step(h); return P;
+    }
+    /* 1 コマ分進める。{done, progress, frame} を返す。frame は記録区間に入ってから */
+    const warm = act.cyclic ? o.cycles * act.period + 0.2 : 0; let recorded = 0, total = Math.round((1.4 + warm) * 60) + act.frames, count = 0;
+    // 周期の頭（左足接地）から記録を始める
+    function frame() {
+      let P; for (let k = 0; k < o.rate / 60; k++) P = advance(); count++;
+      const ready = act.cyclic ? phase >= o.cycles * act.period - 1e-6 && (recorded > 0 || Math.abs(((phase / act.period) % 1 + 1e-6) % 1) < 1.01 / act.frames) : clock >= -1e-6;
+      if (!ready || recorded >= act.frames) return { progress: Math.min(0.99, count / total), pose: P, done: recorded >= act.frames };
+      recorded++; return { progress: Math.min(1, count / total), pose: P, done: recorded === act.frames, frame: measure(P) };
+    }
+
+    const hem = mesh.rows[mesh.rows.length - 1];
+    function measure(P) {
+      const F = B().frames(P), W = F.waist, x = cloth.x; let front = [0, 0, 0, 0], back = [0, 0, 0, 0], c = 0, s = 0, top = -1e9, low = 1e9, wide = 0;
+      const yawP = Math.atan2(F.pelvis.z[0], F.pelvis.z[2]); let cx = 0, cz = 0; for (const i of hem) { cx += x[3 * i] / hem.length; cz += x[3 * i + 2] / hem.length; }
+      for (const i of hem) {
+        const f = mesh.sf[i][1], X = x[3 * i], Y = x[3 * i + 1], Z = x[3 * i + 2]; top = Math.max(top, Y); low = Math.min(low, Y); wide = Math.max(wide, Math.hypot(X - W.o[0], Z - W.o[2]));
+        const w = Math.cos(2 * Math.PI * (f - 0.5)); const T = w > 0.8 ? front : w < -0.8 ? back : null; if (T) { T[0] += X; T[1] += Y; T[2] += Z; T[3]++; }
+        // 裾の向き: 型紙上の位置に対する、裾の重心から見た方位のずれの平均
+        const a0 = 2 * Math.PI * f - Math.PI / 2, a1 = Math.atan2(Z - cz, X - cx), r = Math.hypot(X - cx, Z - cz); c += r * Math.cos(a0 - a1); s += r * Math.sin(a0 - a1);
+      }
+      for (const T of [front, back]) for (let k = 0; k < 3; k++) T[k] /= T[3];
+      const st = cloth.stats, N = k => st[k].slice(); let pmax = 0, touch = 0; for (let i = 0; i < cloth.n; i++) { if (cloth.pressure[i] > pmax) pmax = cloth.pressure[i]; if (cloth.pressure[i] > 0) touch += cloth.nodeArea[i]; }
+      return { waist: W.o.slice(), yaw: yawP, hemYaw: Math.atan2(s, c), front: front.slice(0, 3), back: back.slice(0, 3), center: [cx, cz], low, top, wide, gravity: N('gravity'), air: N('air'), body: N('body'), pin: N('pin'), inertia: N('inertia'), residual: N('residual'), pmax, touch };
+    }
+    return { cloth, mesh, options: o, actor: act, waist: wc, frame, hem, fabric, weightN: cloth.mass.reduce((a, b) => a + b, 0) * CP.G0, get clock() { return clock; } };
+  }
+  CP.wear = { MOTIONS, actor, dress };
+})(globalThis.CP = globalThis.CP || {});
+
+/* しわの実験と布の試験。どれも同じソルバーで、つかむ所・押す所だけが違う。
+   scene = { cloth, mesh, prims(描画用の体), step(h), read() → 表示する数値, line(任意の線) } */
+(function (CP) {
+  'use strict';
+  const V = () => CP.body.vec, PI = Math.PI;
+  const ease = (now, goal, rate, h) => now + Math.max(-rate * h, Math.min(rate * h, goal - now));
+  const base = { airLayer: 0, cn: 1.2, tol: 1e-3, maxIter: 200, lossShear: 0.03, lossBend: 0.03 };
+  function jitter(cloth, amp, seed) { const r = CP.drape.random(seed || 5); for (let i = 0; i < cloth.n; i++) if (!cloth.pinned[i]) for (let a = 0; a < 3; a++) cloth.x[3 * i + a] += amp * (r() - 0.5); cloth.rest(); }
+
+  /** 床（y = level より下へ行かせない） */
+  const floor = level => ({ query(x, y, z, reach, out) { const d = y - level; if (d >= reach) return false; out.d = d; out.nx = 0; out.ny = 1; out.nz = 0; out.vx = out.vy = out.vz = 0; out.mu = 1; return true; } });
+
+  /* 1 引きつれ: 上下をつかんだ布を横にずらす */
+  function pull(o) {
+    const W = 0.24, H = 0.12, h = o.h || 0.0055, grain = (o.grain || 0) * PI / 180;
+    const load = 20, fabric = CP.atLoad(o.fabric, load), mesh = CP.mesh.sheet(W, H, h, (p, q) => [p - W / 2, H / 2 - q, 0], grain);
+    const cloth = CP.Cloth(mesh, fabric, { ...base, gravity: 0, cn: 0, ct: 0, drag: 12 }); let now = 0; const top = mesh.rows[0], bottom = mesh.rows[mesh.rows.length - 1];
+    const hold = () => { for (const i of top) cloth.pin(i, mesh.pq[i][0] - W / 2, H / 2, 0); for (const i of bottom) cloth.pin(i, mesh.pq[i][0] - W / 2 + now, -H / 2, 0); };
+    hold(); jitter(cloth, 2e-4);
+    return { cloth, mesh, prims: [], camera: { target: [0, 0, 0], distance: 0.58, yaw: 0.25, pitch: 0.18 },
+      step(h1, amount) { now = ease(now, amount * 0.014, 0.012, h1); hold(); cloth.step(h1); },
+      read() {
+        // 中央の高さで、面外変位が中心線を横切る回数から波長を測る（両端 1/4 は除く）
+        const row = mesh.rows[mesh.rows.length >> 1], z = row.map(i => cloth.x[3 * i + 2]), a = Math.floor(row.length * 0.2), b = Math.ceil(row.length * 0.8);
+        let up = [], last = 0; for (let k = a + 1; k < b; k++) { if (z[k - 1] <= 0 && z[k] > 0 || z[k - 1] > 0 && z[k] <= 0) { up.push(k - 1 + z[k - 1] / (z[k - 1] - z[k])); last++; } }
+        const pitch = W / (row.length - 1), along = last > 1 ? 2 * (up[last - 1] - up[0]) / (last - 1) * pitch : null; const amp = Math.max(...z.slice(a, b).map(Math.abs));
+        // しわは 45° に走るので、しわに直交する波長は横方向の間隔 × sin45°。張力は中央部の最大主張力
+        let T = 0, A = 0; for (let t = 0; t < cloth.nt; t++) { const i = cloth.tris[3 * t], p = mesh.pq[i]; if (Math.abs(p[0] - W / 2) > W * 0.25 || Math.abs(p[1] - H / 2) > H * 0.25) continue; const s = principal(cloth, t); T += s.max * cloth.area[t]; A += cloth.area[t]; }
+        T /= A; const bend = Math.sqrt(fabric.bendWarp * fabric.bendWeft), lam = along ? along * Math.SQRT1_2 : null;
+        return { shift: now, angle: now / H * 180 / PI, tension: T, wave: amp > 2e-4 ? lam : null, theory: T > 0.05 ? CP.theory.wrinkle(bend, T, H * Math.SQRT2) : null, amplitude: amp };
+      } };
+  }
+
+  /** 主張力 [N/m]。布目座標の (Tu, Tv, S) から */
+  function principal(cloth, t) {
+    const a = cloth.tension[3 * t], b = cloth.tension[3 * t + 1], s = cloth.tension[3 * t + 2], m = (a + b) / 2, r = Math.hypot((a - b) / 2, s); return { max: m + r, min: m - r };
+  }
+
+  /* 2 肘: 袖の筒の中で腕を曲げる */
+  function elbow(o) {
+    const ease1 = o.ease === undefined ? 0.30 : o.ease, h = o.h || 0.0085, fabric = CP.atLoad(o.fabric, 5), L = 0.34, arm = 0.043, girth = 2 * PI * (arm + 0.003) * (1 + ease1), R = girth / (2 * PI);
+    const mesh = CP.mesh.flare(0, girth, L, h, (s, f) => [R * Math.sin(2 * PI * f), L / 2 - s, -R * Math.cos(2 * PI * f)]);
+    const cloth = CP.Cloth(mesh, fabric, { ...base, self: true, selfGap: 0.0075, contact: 160, gap: 0.002, mu: 0.3, drag: 1.5 }), shape = CP.body.Shape(0.02); cloth.bodies.push(shape); let now = 0.08, prims = null;
+    const pose = a => { const c = Math.cos(a), s = Math.sin(a), P = [[0, L / 2 + 0.05, 0], [0, 0, 0], [0, -c * (L / 2 + 0.05), s * (L / 2 + 0.05)]]; return [[P[0], P[1], arm + 0.004, arm - 0.002, 0], [P[1], P[2], arm - 0.002, arm - 0.012, 0]]; };
+    const top = mesh.rows[0], cuff = mesh.rows[mesh.rows.length - 1];
+    const hold = () => { const c = Math.cos(now), s = Math.sin(now); for (const i of top) { const f = mesh.sf[i][1]; cloth.pin(i, R * Math.sin(2 * PI * f), L / 2, -R * Math.cos(2 * PI * f)); }
+      // 外側の道のりは腕の半径 × 角度だけ長くなる。袖口はその分ひじ側へずり上がる
+      const ride = arm * now * 0.95;
+      for (const i of cuff) { const f = mesh.sf[i][1], x = R * Math.sin(2 * PI * f), z = -R * Math.cos(2 * PI * f), y = -L / 2 + ride; cloth.pin(i, x, c * y + s * z, -s * y + c * z); } };
+    prims = pose(now); shape.set(prims); hold(); jitter(cloth, 3e-4);
+    return { cloth, mesh, get prims() { return prims; }, camera: { target: [0, -0.02, 0.04], distance: 0.80, yaw: 1.15, pitch: 0.12 },
+      step(h1, amount) { now = ease(now, 0.08 + amount * 2.0, 0.9, h1); const next = pose(now); shape.set(next, prims, h1); prims = next; hold(); cloth.step(h1); },
+      read() { const c = crease(cloth); return { angle: now * 180 / PI, radius: c.radius, slack: ease1, pressure: Math.max(...cloth.pressure), pairs: cloth.selfPairs, spare: 2 * R * Math.sin(now / 2) }; } };
+  }
+  /** 面積の 2% がそれより鋭く曲がっている曲率半径 [m] */
+  function crease(cloth) { const k = Array.from({ length: cloth.nt }, (_, t) => cloth.curvature(t)).sort((a, b) => b - a), q = k[Math.floor(cloth.nt * 0.02)]; return { radius: 1 / Math.max(q, 1e-3) }; }
+
+  /* 3 裾だまり: ズボンの裾が足の甲で止まり、上から余りが降りてくる */
+  function stack(o) {
+    const h = o.h || 0.0105, fabric = CP.atLoad(o.fabric, 3), L = 0.42, girth = o.girth || 0.40, R = girth / (2 * PI), y0 = 0.40;
+    const mesh = CP.mesh.flare(0, girth, L, h, (s, f) => [R * Math.sin(2 * PI * f), y0 + 0.075 - s, -R * Math.cos(2 * PI * f) + 0.0]);
+    const cloth = CP.Cloth(mesh, fabric, { ...base, self: true, selfGap: 0.0085, contact: 120, gap: 0.002, mu: 0.4, drag: 1 }), shape = CP.body.Shape(0.02);
+    const prims = [[[0, 0.52, 0], [0, 0.30, -0.008], 0.052, 0.050, 0], [[0, 0.30, -0.008], [0, 0.085, 0], 0.050, 0.036, 0], [[0, 0.045, -0.035], [0, 0.075, 0.0], 0.038, 0.040, 0], [[0, 0.075, 0.005], [0, 0.032, 0.145], 0.040, 0.030, 0], [[0, 0.03, -0.04], [0, 0.028, 0.15], 0.030, 0.027, 0]];
+    shape.set(prims); cloth.bodies.push(shape, floor(0)); let now = 0; const top = mesh.rows[0];
+    const hold = () => { for (const i of top) { const f = mesh.sf[i][1]; cloth.pin(i, R * Math.sin(2 * PI * f), y0 + 0.075 - now, -R * Math.cos(2 * PI * f)); } }; hold(); jitter(cloth, 3e-4);
+    return { cloth, mesh, prims, floor: 0, camera: { target: [0, 0.2, 0.02], distance: 0.95, yaw: 0.75, pitch: 0.1 },
+      step(h1, amount) { now = ease(now, amount * 0.17, 0.10, h1); hold(); cloth.step(h1); },
+      read() { const hem = mesh.rows[mesh.rows.length - 1]; let low = 1; for (const i of hem) low = Math.min(low, cloth.x[3 * i + 1]); const c = crease(cloth), top0 = cloth.x[3 * top[0] + 1]; return { drop: now, extra: Math.max(0, L - (top0 - low)), radius: c.radius, pin: cloth.stats.pin[1], weight: -cloth.stats.gravity[1], body: cloth.stats.body[1] }; } };
+  }
+
+  /* 4 ねじり: 胴を包む筒の上下を逆に回す */
+  function twist(o) {
+    const h = o.h || 0.0125, fabric = CP.atLoad(o.fabric, 10), L = 0.34, a = 0.134, b = 0.099, n = 720, cum = [0];
+    for (let i = 0; i < n; i++) { const t = 2 * PI * i / n, u = 2 * PI * (i + 1) / n; cum.push(cum[i] + Math.hypot(a * (Math.sin(u) - Math.sin(t)), b * (Math.cos(u) - Math.cos(t)))); }
+    const ease1 = 1.06, girth = cum[n] * ease1, at = f => { const s = f * cum[n]; let i = 0, j = n; while (j - i > 1) { const m = (i + j) >> 1; if (cum[m] <= s) i = m; else j = m; } const t = 2 * PI * (i + (s - cum[i]) / (cum[i + 1] - cum[i])) / n; return [a * ease1 * Math.sin(t), -b * ease1 * Math.cos(t)]; };
+    const mesh = CP.mesh.flare(0, girth, L, h, (s, f) => { const p = at(f % 1); return [p[0], L / 2 - s, p[1]]; });
+    const cloth = CP.Cloth(mesh, fabric, { ...base, self: true, selfGap: 0.010, contact: 60, gap: 0.002, mu: 0.3, drag: 2 }), shape = CP.body.Shape(0.03); let now = 0;
+    const e = 0.036, r = 0.088, shown = [1, -1].map(s => [[s * e, L / 2 + 0.03, 0], [s * e * 0.8, 0, 0], r, r - 0.012, 0]).concat([1, -1].map(s => [[s * e * 0.8, 0, 0], [s * e, -L / 2 - 0.03, 0], r - 0.012, r, 0])); shape.set(shown); cloth.bodies.push(shape); const T = mesh.rows[0], U = mesh.rows[mesh.rows.length - 1];
+    const ring = (row, y, w) => { const c = Math.cos(w), s = Math.sin(w); for (const i of row) { const p = at(mesh.sf[i][1]); cloth.pin(i, c * p[0] + s * p[1], y, -s * p[0] + c * p[1]); } }, hold = () => { ring(T, L / 2, now / 2); ring(U, -L / 2, -now / 2); };
+    hold(); jitter(cloth, 3e-4);
+    return { cloth, mesh, prims: shown, camera: { target: [0, 0, 0], distance: 0.85, yaw: 0.3, pitch: 0.1 },
+      step(h1, amount) { now = ease(now, amount * 0.9, 0.7, h1); hold(); cloth.step(h1); },
+      read() { const c = crease(cloth), slide = now * girth / (2 * PI); let P = 0, M = 0; for (let i = 0; i < cloth.n; i++) P = Math.max(P, cloth.pressure[i]); for (const i of T) M += cloth.x[3 * i + 2] * cloth.fPin[3 * i] - cloth.x[3 * i] * cloth.fPin[3 * i + 2]; return { angle: now * 180 / PI, shear: Math.atan2(slide, L) * 180 / PI, radius: c.radius, pressure: P, torque: Math.abs(M) }; } };
+  }
+
+  /* 5 吊りしわ: 正方形の布を 2 点で吊り、間隔を詰める（カウルネック、たるみ） */
+  function cowl(o) {
+    const S = 0.40, h = o.h || 0.012, fabric = CP.atLoad(o.fabric, 3), bias = (o.grain === undefined ? 45 : o.grain) * PI / 180, mesh = CP.mesh.sheet(S, S, h, (p, q) => [p - S / 2, -q, 0.0], bias);
+    const cloth = CP.Cloth(mesh, fabric, { ...base, self: true, selfGap: 0.0095, contact: 40, drag: 1.2 }); let now = 0; const row = mesh.rows[0], ends = [row[0], row[1], row[row.length - 2], row[row.length - 1]];
+    const hold = () => ends.forEach((i, k) => { const s = k < 2 ? -1 : 1, w = (S / 2 - now / 2); cloth.pin(i, s * (w - (k === 1 || k === 2 ? 0.7 * h : 0)), 0, 0); }); hold();
+    for (let i = 0; i < cloth.n; i++) if (!cloth.pinned[i]) { const p = mesh.pq[i]; cloth.x[3 * i + 2] = 0.01 * Math.sin(PI * p[0] / S) * Math.exp(-p[1] / 0.12); } jitter(cloth, 2e-4);
+    return { cloth, mesh, prims: [], camera: { target: [0, -0.21, 0], distance: 0.95, yaw: 0.35, pitch: 0.12 },
+      step(h1, amount) { now = ease(now, amount * 0.20, 0.09, h1); hold(); cloth.step(h1); },
+      read() { let sag = 0; for (const i of row) sag = Math.max(sag, -cloth.x[3 * i + 1]); const F = [0, 0, 0]; for (const k of [0, 1]) for (let a = 0; a < 3; a++) F[a] += cloth.fPin[3 * ends[k] + a]; let g = 0; for (let t = 0; t < cloth.nt; t++) g = Math.max(g, Math.abs(Math.asin(Math.max(-1, Math.min(1, cloth.strain(t)[2]))))); return { gap: S - now, sag, pull: Math.hypot(...F), weight: -cloth.stats.gravity[1], shear: g * 180 / PI, radius: crease(cloth).radius }; } };
+  }
+
+  /* 6 ドレープ試験 */
+  function drapeTest(o) {
+    const s = CP.drape.setup(CP.atLoad(o.fabric, 0), { h: o.h || 0.0075, seed: o.seed || 3, start: o.start === undefined ? 6 : o.start, solver: { drag: 1, tol: 1e-3, maxIter: 200 } }); let time = 0;
+    return { ...s, prims: [], disk: { r: 0.09, y: -0.004 }, camera: { target: [0, -0.03, 0], distance: 0.62, yaw: 0.5, pitch: 0.55 },
+      step(h1) { time += h1; s.cloth.options.gravity = CP.G0 * Math.min(1, time / 1.2); s.cloth.step(h1); },
+      read() { const d = CP.drape.coefficient(s.cloth, s.options, 0.0015), f = CP.drape.folds(s.cloth, s.mesh), e = s.cloth.energy(); return { dc: d.dc, folds: f.count, measured: o.fabric.drape, measuredFolds: o.fabric.nodes, energy: e, settled: time > 1.5 && s.cloth.rms() < 1e-3 }; } };
+  }
+
+  /* 7 曲げ試験: 台から張り出した細い帯 */
+  function cantilever(o) {
+    const W = 0.025, h = o.h || 0.003, dir = o.grain ? 'bendWeft' : 'bendWarp', fabric = CP.atLoad(o.fabric, 0), c = CP.theory.bendingLength(fabric[dir], fabric.weight), L = Math.max(0.02, o.overhang === undefined ? 2 * c : o.overhang);
+    const hs = Math.max(h, L / 60), nq = Math.max(8, Math.round(L / (hs * 0.8660254))), hq = L / nq, mesh = CP.mesh.sheet(W, L + 2 * hq, hs, (p, q) => [q - 2 * hq, 0, p - W / 2], o.grain ? 0 : -PI / 2);
+    mesh.clamped = mesh.pq.map(p => p[1] <= 2.01 * hq ? 1 : 0); const cloth = CP.Cloth(mesh, fabric, { ...base, cn: 0, ct: 0, drag: 5, tol: 1e-5 }); for (const r of [0, 1, 2]) for (const i of mesh.rows[r]) cloth.pin(i, cloth.x[3 * i], 0, cloth.x[3 * i + 2]);
+    const th = CP.theory.cantilever(L, fabric.weight, fabric[dir], 400);
+    return { cloth, mesh, prims: [], line: th.pts.map(p => [p[0], p[1], W / 2 + 0.002]), desk: { w: W, l: 0.06 }, camera: { target: [L * 0.35, -L * 0.3, 0], distance: Math.max(0.16, L * 3.2), yaw: 0.35, pitch: 0.12 },
+      step(h1) { cloth.step(h1); },
+      read() { const row = mesh.rows[mesh.rows.length - 1]; let x = 0, y = 0; for (const i of row) { x += cloth.x[3 * i] / row.length; y += cloth.x[3 * i + 1] / row.length; } return { length: L, c, angle: Math.atan2(-y, x) * 180 / PI, theory: th.chord * 180 / PI, B: fabric[dir], settled: cloth.rms() < 1e-4 }; } };
+  }
+
+  /* 8 揺れの周期: 吊った布を傾けて放す */
+  function swing(o) {
+    const L = o.length || 0.4, W = Math.min(0.24, L * 0.6), h = o.h || 0.02, fabric = CP.atLoad(o.fabric, 2), a0 = 0.14, mesh = CP.mesh.sheet(W, L, h, (p, q) => [p - W / 2, -q, a0 * L * CP.theory.swingShape(1 - q / L)], 0);
+    const cloth = CP.Cloth(mesh, fabric, { ...base, lossShear: 0.02, lossBend: 0.02, cn: o.air ? 1.2 : 0, ct: o.air ? 0.02 : 0, airLayer: o.air ? (o.airLayer === undefined ? 0.06 : o.airLayer) : 0, tol: 1e-4 }); for (const i of mesh.rows[0]) cloth.pin(i, cloth.x[3 * i], 0, 0);
+    const last = mesh.rows[mesh.rows.length - 1], trace = []; let time = 0; const mean = () => last.reduce((s, i) => s + cloth.x[3 * i + 2], 0) / last.length;
+    return { cloth, mesh, prims: [], trace, camera: { target: [0, -L * 0.5, 0], distance: Math.max(0.5, L * 2.3), yaw: 1.15, pitch: 0.05 },
+      step(h1) { cloth.step(h1); time += h1; trace.push([time, mean()]); },
+      read() { // ゼロを横切る時刻の間隔から周期を測る
+        const z = []; for (let k = 1; k < trace.length; k++) { const a = trace[k - 1], b = trace[k]; if (a[1] * b[1] < 0) z.push(a[0] + (b[0] - a[0]) * a[1] / (a[1] - b[1])); }
+        const m = Math.min(z.length - 1, 4); return { length: L, period: m >= 1 ? 2 * (z[m] - z[0]) / m : null, theory: CP.theory.swingPeriod(L), stride: null, time }; } };
+  }
+
+  CP.scenes = { pull, elbow, stack, twist, cowl, drapeTest, cantilever, swing, principal, crease };
+})(globalThis.CP = globalThis.CP || {});
+
+/* 三角形ごとの量を節点に配り、色分けに使う。単位つき */
+(function (CP) {
+  'use strict';
+  const FIELDS = [
+    { key: 'tension', name: '張力', unit: 'N/m', note: '布 1 m 幅あたりの引っ張り。最大主張力' },
+    { key: 'shear', name: 'せん断', unit: '°', note: 'たて糸とよこ糸の直角からのずれ' },
+    { key: 'bend', name: '曲がり', unit: '1/m', note: '曲率。10 なら半径 10 cm、100 なら 1 cm' },
+    { key: 'press', name: '体の圧力', unit: 'Pa', note: '体の表面が布を押す圧力' },
+  ];
+  function sample(cloth) {
+    const n = cloth.n, out = new Float32Array(4 * n), w = new Float64Array(n);
+    for (let t = 0; t < cloth.nt; t++) {
+      const a = cloth.area[t], T = Math.max(0, CP.scenes.principal(cloth, t).max), g = Math.abs(Math.asin(Math.max(-1, Math.min(1, cloth.tension[3 * t + 2] / cloth.fabric.shear)))) * 180 / Math.PI, k = cloth.curvature(t);
+      for (let q = 0; q < 3; q++) { const i = cloth.tris[3 * t + q]; w[i] += a; out[4 * i] += a * T; out[4 * i + 1] += a * g; out[4 * i + 2] += a * k; }
+    }
+    for (let i = 0; i < n; i++) { for (let q = 0; q < 3; q++) out[4 * i + q] /= w[i]; out[4 * i + 3] = cloth.pressure[i]; }
+    return out;
+  }
+  CP.fields = { FIELDS, sample };
+})(globalThis.CP = globalThis.CP || {});
+
+</script>
+<script id="worker" type="text/plain">
+/* 計算役。画面を止めないよう別スレッドで動く。GAIT は build.js が埋め込む */
+(function (CP) {
+  'use strict';
+  let job = 0, scene = null, amount = 0, idle = false, busy = false;
+  const send = (m, t) => self.postMessage(m, t || []);
+  function meshMessage(id, cloth, mesh, extra) {
+    return Object.assign({ type: 'mesh', id, n: cloth.n, tris: cloth.tris.slice(), uv: Float32Array.from(mesh.uv), color: cloth.fabric.color, weight: cloth.fabric.weight }, extra);
+  }
+  function wear(id, setting) {
+    const w = CP.wear.dress(GAIT, setting), prims = CP.body.flesh(w.actor.pose(0));
+    send(meshMessage(id, w.cloth, w.mesh, { index: CP.body.skinIndex(prims.length), weightN: w.weightN, girth: w.waist.girth, period: w.actor.period, frames: w.actor.frames, cyclic: w.actor.cyclic, speed: w.actor.speed, hem: w.hem, floor: 0, nodes: w.cloth.n }));
+    let last = 0;
+    const loop = () => {
+      if (id !== job) return; const until = Date.now() + 24;
+      try {
+        do {
+          const r = w.frame(), live = Date.now() - last > 90;
+          if (r.frame || live) { last = Date.now(); const pos = Float32Array.from(w.cloth.x), field = CP.fields.sample(w.cloth), body = CP.body.skin(CP.body.flesh(r.pose), 0.035); send({ type: 'frame', id, pos, field, body, metric: r.frame || null, progress: r.progress }, [pos.buffer, field.buffer, body.buffer]); }
+          if (r.done) { send({ type: 'done', id }); return; }
+        } while (Date.now() < until);
+      } catch (e) { send({ type: 'error', id, message: e.message }); return; }
+      setTimeout(loop, 0);
+    }; loop();
+  }
+  function play(id, name, o, a) {
+    o.fabric = CP.fabric(o.fabric); scene = CP.scenes[name](o); amount = a; idle = false;
+    const prims = scene.prims, skinned = prims.length > 0;
+    send(meshMessage(id, scene.cloth, scene.mesh, { index: skinned ? CP.body.skinIndex(prims.length) : [], camera: scene.camera, floor: scene.floor, line: scene.line, disk: scene.disk, desk: scene.desk, nodes: scene.cloth.n }));
+    let clock = Date.now(), quiet = 0, readAt = 0; const h = 1 / 120;
+    const loop = () => {
+      if (id !== job) { busy = false; return; } busy = true;
+      try {
+        let k = 0; const t0 = Date.now(), behind = Math.min(6, Math.max(1, Math.round((t0 - clock) / 1000 / h))); clock = t0;
+        for (; k < behind && Date.now() - t0 < 60; k++) scene.step(h, amount);
+        const now = Date.now(), pos = Float32Array.from(scene.cloth.x), field = CP.fields.sample(scene.cloth), body = skinned ? CP.body.skin(scene.prims, 0.02) : null, msg = { type: 'frame', id, pos, field, body, metric: null };
+        if (now - readAt > 180) { msg.metric = scene.read(); if (scene.trace) msg.trace = scene.trace.slice(-1800); readAt = now; }
+        send(msg, body ? [pos.buffer, field.buffer, body.buffer] : [pos.buffer, field.buffer]);
+        quiet = scene.cloth.speed() < 0.006 ? quiet + 1 : 0;
+        if (quiet > 40) { idle = true; busy = false; send({ type: 'rest', id, metric: scene.read() }); return; }
+      } catch (e) { busy = false; send({ type: 'error', id, message: e.message }); return; }
+      setTimeout(loop, 4);
+    }; wake = () => { if (!busy && id === job) { clock = Date.now(); quiet = 0; idle = false; loop(); } }; loop();
+  }
+  let wake = () => {};
+  self.onmessage = e => {
+    const m = e.data;
+    if (m.type === 'stop') { job = m.id; return; }
+    if (m.type === 'amount') { if (m.id === job) { amount = m.value; wake(); } return; }
+    job = m.id; setTimeout(() => { if (m.id !== job) return; try { if (m.type === 'wear') wear(m.id, m.setting); else play(m.id, m.name, m.options, m.amount); } catch (err) { send({ type: 'error', id: m.id, message: err.message }); } }, 0);
+  };
+  void idle; send({ type: 'ready' });
+})(globalThis.CP);
+
+</script>
+<script id="gait" type="application/json">{"names":["hips","sacrum","asis.L","asis.R","L5","L3","L1","lower_chest","mid_chest","chest","neck","head","head_end","thigh.L","shin.L","foot.L","heel.L","toe.L","toe.L_end","upper_arm.L","forearm.L","hand.L","hand.L_end","thigh.R","shin.R","foot.R","heel.R","toe.R","toe.R_end","upper_arm.R","forearm.R","hand.R","hand.R_end"],"harmonics":12,"unit":"0.01 mm","clips":{"walk":{"frames":62,"speed":1.0976,"height_cm":158.63,"fit_max_mm":3.61,"fit_rms_mm":0.6,"coef":[1,-127,1,-9,0,-8,0,-4,0,1,0,0,0,1650,1,19,0,-4,0,-5,0,-4,0,-1,0,78736,-2,-1042,0,103,1,43,0,32,0,22,0,13,-1,-550,1,76,0,46,0,13,0,17,0,14,-17,23,-708,-1,-192,1,34,0,8,0,-20,0,-5,6,462,1,-69,1,-48,0,14,0,-2,0,-5,1,151,1,18,0,-7,0,-4,0,1,0,0,0,1323,1,-31,0,-9,0,-5,0,-4,0,-1,0,86637,-2,-942,0,132,1,43,0,32,0,22,0,13,-1,-565,1,77,0,47,0,13,0,17,0,14,-4864,23,-524,-1,-143,1,35,0,8,0,-20,0,-5,6,433,1,-71,1,-48,0,14,0,-2,0,-5,11178,-826,-16,17,1,-8,0,-4,0,1,0,0,0,1525,4,-22,0,-6,0,-5,0,-4,0,-1,0,85817,161,-1209,-54,62,-3,43,0,32,0,22,0,13,362,-550,74,76,6,46,0,13,0,17,0,14,7078,953,-561,-1,-150,1,34,0,7,0,-20,0,-5,-158,441,1,-70,1,-48,0,14,0,-2,0,-5,-11177,-826,18,17,-1,-8,0,-4,0,1,0,0,0,1525,-2,-22,0,-6,0,-5,0,-4,0,-1,0,85817,-166,-1209,54,62,5,43,0,32,0,22,0,13,-363,-550,-71,76,-5,46,0,13,0,17,0,14,7078,-907,-561,-1,-150,1,34,0,7,0,-20,0,-5,169,441,1,-70,1,-48,0,14,0,-2,0,-5,1,-315,1,27,0,-7,0,-4,0,1,0,0,0,1354,1,-42,0,-9,0,-5,0,-4,0,-1,0,88560,-2,-1044,0,101,1,43,0,32,0,22,0,13,-1,-573,1,77,0,47,0,13,0,17,0,14,652,23,-491,-1,-132,1,34,0,8,0,-20,0,-5,6,431,1,-71,1,-48,0,14,0,-2,0,-5,1,-450,1,45,0,-6,0,-4,0,1,0,0,0,1158,1,-73,0,-11,0,-5,0,-4,0,-1,0,96439,-2,-1028,0,101,1,43,0,32,0,22,0,13,-1,-582,1,77,0,47,0,13,0,17,0,14,1095,23,-369,-1,-88,1,34,0,8,0,-20,0,-5,6,441,1,-73,1,-48,0,14,0,-2,0,-5,1,-555,1,48,0,-6,0,-4,0,1,0,0,0,1024,1,-79,0,-11,0,-5,0,-4,0,-1,0,104321,-2,-1005,0,101,1,42,0,32,0,22,0,13,-1,-578,1,78,0,47,0,13,0,17,0,14,1426,23,-309,-1,-50,1,34,0,8,0,-20,0,-5,6,463,1,-75,1,-48,0,14,0,-2,0,-5,1,-514,1,42,0,-7,0,-4,0,1,0,0,0,982,1,-69,0,-10,0,-5,0,-4,0,-1,0,109262,-2,-982,0,105,1,42,0,32,0,22,0,13,-1,-555,1,78,0,47,0,13,0,17,0,14,1581,23,-303,-1,-30,1,35,0,8,0,-20,0,-5,6,465,1,-75,1,-48,0,14,0,-2,0,-5,1,-300,1,20,0,-7,0,-4,0,1,0,0,0,995,1,-33,0,-8,0,-5,0,-4,0,-1,0,117068,-2,-1002,0,114,1,43,0,32,0,22,0,13,-1,-527,1,77,0,47,0,13,0,17,0,14,1791,23,-317,-1,-7,1,35,0,8,0,-20,0,-5,6,425,1,-76,1,-48,0,14,0,-2,0,-5,1,19,1,-1,0,-8,0,-4,0,1,0,0,0,1121,1,2,0,-5,0,-5,0,-4,0,-1,0,124734,-2,-1046,0,124,1,43,0,32,0,22,0,13,-1,-589,1,76,0,47,0,13,0,17,0,14,2097,23,-294,-1,5,1,34,0,8,0,-20,0,-5,6,384,1,-77,1,-48,0,14,0,-2,0,-5,1,144,1,-8,0,-8,0,-4,0,1,0,0,0,1252,1,17,0,-4,0,-5,0,-4,0,-1,0,131329,-2,-1032,0,127,1,43,0,32,0,22,0,13,-1,-637,1,76,0,47,0,13,0,17,0,14,2578,23,-252,-1,8,1,35,0,8,0,-20,0,-5,6,419,1,-77,1,-48,0,14,0,-2,0,-5,1,92,1,-8,0,-8,0,-4,0,1,0,0,0,1239,1,18,0,-4,0,-5,0,-4,0,-1,0,137344,-2,-1014,0,127,1,43,0,32,0,22,0,13,-1,-643,1,76,0,47,0,13,0,17,0,14,3062,23,-251,-1,8,1,35,0,8,0,-20,0,-5,6,482,1,-77,1,-48,0,14,0,-2,0,-5,1,78,1,-10,0,-8,0,-4,0,1,0,0,0,1324,1,19,0,-4,0,-5,0,-4,0,-1,0,155985,-2,-1012,0,128,1,43,0,32,0,22,0,13,-1,-646,1,77,0,47,0,13,0,17,0,14,3388,23,-369,-1,8,1,35,0,8,0,-20,0,-5,6,669,1,-77,1,-48,0,14,0,-2,0,-5,8284,-122,-11,-11,1,-9,0,-4,0,1,0,0,0,1663,3,21,0,-4,0,-5,0,-4,0,-1,0,78737,121,-1051,-42,103,-3,43,0,32,0,22,0,13,275,-556,56,76,4,46,-1,13,0,17,0,14,-16,709,-702,0,-192,1,34,1,8,0,-20,0,-5,-127,457,0,-69,1,-48,0,14,0,-2,0,-5,6675,151,-498,-159,14,9,-25,9,3,-3,3,-2,1,-313,-97,285,64,19,17,20,0,8,3,1,2,42741,1724,-686,-524,34,32,-8,-18,47,-1,21,7,8,-352,-1177,449,216,49,-1,59,28,2,35,-2,16,5792,12731,-2647,-1080,-45,67,-309,178,-36,-52,62,-48,11,-4202,1048,291,719,-545,208,126,-102,146,-19,-3,12,4485,187,-488,-272,10,36,-22,11,1,-4,2,-2,1,-1371,-298,250,83,45,17,22,3,15,3,3,3,10852,-2047,-1294,996,172,110,-168,22,35,0,6,-4,41,-4742,2057,18,-136,-312,-26,86,-11,14,4,32,4,-4061,26064,2250,-140,-77,-92,-297,119,-74,-65,94,-20,11,3501,-4412,-1015,-87,-360,125,71,-116,103,7,-42,28,4222,203,-578,-238,-7,16,-15,6,0,-3,3,-2,1,-1032,-292,175,113,17,13,16,-1,8,2,1,3,5046,-4314,-2225,1801,-267,188,-224,-6,19,-33,22,-15,55,-7175,4242,-227,-113,-186,-69,122,-34,29,11,25,5,-10232,27869,3144,38,-10,-25,-208,141,-22,-41,101,-16,8,4782,-5595,-1265,-481,-345,-9,50,-140,79,-11,-50,28,5118,292,-554,-321,29,5,-16,7,-3,-1,2,-2,0,-899,-411,214,137,3,26,14,3,8,2,2,2,1935,1101,44,1108,355,189,-5,57,122,48,13,2,36,-2311,-145,-373,-717,-351,-235,36,-43,-34,-27,23,2,5800,29466,3579,-1440,649,-232,-226,169,-64,-9,66,-2,-9,7161,-7724,-563,-59,-585,224,15,-74,85,-3,-27,25,5463,296,-544,-334,26,7,-16,6,-3,-1,1,-1,0,-877,-421,210,146,5,26,15,4,8,3,2,2,1407,2127,1249,879,471,217,99,67,156,80,4,23,14,-1075,-1055,-888,-755,-461,-253,-44,-13,-82,-15,5,3,11969,29536,3764,-1678,591,-185,-228,151,-68,-1,58,1,-16,7540,-7904,-641,107,-551,224,23,-49,86,2,-22,25,15934,-311,-37,-5,0,-8,0,-4,0,1,0,0,0,1066,0,5,0,-5,0,-5,0,-4,0,-1,0,126345,192,-1059,26,124,2,43,0,32,0,22,0,13,-21,-580,-34,77,-2,47,0,13,0,17,0,14,2213,-1493,-309,-1,6,1,34,0,8,0,-20,0,-5,-342,396,2,-77,1,-48,0,14,0,-2,0,-5,19541,-504,-906,18,4,-8,0,-4,0,1,0,0,0,1001,-100,-3,4,-5,0,-5,0,-4,0,-1,0,98849,821,-785,-17,130,2,43,0,32,0,22,0,13,176,-362,3,75,-2,47,0,13,0,17,0,14,-467,-8449,14,11,2,1,35,0,8,0,-20,0,-5,-1891,44,19,-75,1,-48,0,14,0,-2,0,-5,20629,870,-1086,20,8,-8,0,-4,0,1,0,0,0,1215,-168,-30,3,-4,0,-5,0,-4,0,-1,0,76814,-1148,10,-143,123,3,42,0,32,0,22,0,13,-360,29,104,67,-2,47,0,13,0,17,0,14,4807,-16749,305,73,-12,0,35,0,8,0,-20,0,-5,-4851,-737,45,-69,-1,-48,0,14,0,-2,0,-5,21643,1482,-1154,25,10,-9,0,-4,0,1,0,0,0,1601,-215,-46,3,-4,0,-5,0,-4,0,-1,0,64353,-1932,349,-222,121,3,42,0,32,0,22,0,13,-648,355,148,61,-2,47,0,13,0,17,0,14,7104,-21182,520,93,-21,0,35,0,8,0,-20,0,-5,-7089,-1173,67,-68,-2,-48,0,14,0,-2,0,-5,-8282,-122,14,-11,-1,-9,0,-4,0,1,0,0,0,1663,-2,21,0,-4,0,-5,0,-4,0,-1,0,78737,-125,-1051,41,103,4,43,0,32,0,22,0,13,-277,-556,-53,76,-4,46,0,13,0,17,0,14,-16,-663,-702,-3,-192,0,34,0,8,0,-20,0,-5,138,457,2,-69,1,-48,0,14,0,-2,0,-5,-6672,148,502,-160,-13,9,25,9,-3,-3,-3,-2,-1,-312,96,286,-65,19,-17,20,0,8,-3,1,-2,42735,-1712,-694,532,34,-32,-4,18,47,1,21,-7,8,346,-1172,-455,224,-53,-1,-59,27,-2,34,2,16,5759,-12681,-2681,1096,-50,-77,-308,-181,-35,52,62,48,11,4205,1059,-311,732,535,212,-122,-101,-145,-18,3,12,-4485,187,488,-272,-10,36,22,11,-1,-4,-2,-2,-1,-1371,298,250,-83,45,-17,22,-3,15,-3,3,-3,10851,2049,-1295,-995,175,-114,-166,-22,34,1,5,4,41,4741,2059,-21,-133,313,-29,-84,-12,-14,4,-32,4,-4061,-26064,2250,139,-77,92,-297,-119,-74,64,94,20,11,-3500,-4412,1016,-88,361,125,-72,-116,-103,7,42,28,-4222,203,578,-238,7,16,15,6,0,-3,-3,-2,-1,-1032,292,175,-113,17,-13,16,1,8,-2,1,-3,5045,4316,-2227,-1800,-264,-193,-222,7,18,34,21,15,55,7174,4243,224,-109,187,-72,-120,-34,-29,11,-26,5,-10232,-27869,3144,-39,-10,25,-208,-141,-21,41,101,16,8,-4782,-5595,1265,-482,346,-9,-51,-140,-79,-11,50,28,-5118,292,554,-321,-29,5,16,7,3,-1,-2,-2,0,-899,411,214,-137,3,-26,14,-3,8,-2,2,-2,1934,-1099,42,-1107,358,-194,-3,-57,121,-47,12,-2,36,2309,-144,369,-714,352,-238,-34,-44,34,-27,-23,2,5801,-29466,3579,1439,649,233,-227,-169,-64,9,66,2,-10,-7161,-7724,564,-60,585,224,-15,-74,-85,-3,27,25,-5463,296,544,-334,-26,7,16,6,3,-1,-1,-1,0,-877,421,210,-146,5,-26,15,-4,8,-3,2,-2,1405,-2125,1247,-878,474,-221,101,-66,155,-79,4,-23,13,1074,-1054,885,-751,461,-256,46,-14,83,-15,-5,3,11969,-29536,3764,1677,591,186,-229,-151,-68,1,58,-1,-16,-7540,-7904,642,106,552,224,-23,-49,-86,2,23,26,-15935,-290,37,-5,0,-8,0,-4,0,1,0,0,0,1072,1,5,0,-5,0,-5,0,-4,0,-1,0,126345,-189,-1058,-26,124,0,43,0,32,0,22,0,13,40,-580,37,77,3,47,0,13,0,17,0,14,2212,1501,-310,-1,6,0,34,0,8,0,-20,0,-5,346,396,0,-77,1,-48,0,14,0,-2,0,-5,-19559,-480,893,16,-3,-8,0,-4,0,1,0,0,0,1009,93,-3,-3,-5,0,-5,0,-4,0,-1,0,98796,-779,-832,11,130,0,43,0,32,0,22,0,13,-142,-386,4,76,3,47,0,13,0,17,0,14,-473,8025,-9,-11,3,1,35,0,8,0,-20,0,-5,1800,64,-14,-76,1,-48,0,14,0,-2,0,-5,-20657,873,1063,19,-7,-8,0,-4,0,1,0,0,0,1219,156,-27,-3,-4,0,-5,0,-4,0,-1,0,76684,1098,-103,129,124,-1,43,0,32,0,22,0,13,382,-34,-88,68,3,47,0,13,0,17,0,14,4819,15957,285,-67,-10,1,35,0,8,0,-20,0,-5,4665,-690,-36,-70,2,-48,0,14,0,-2,0,-5,-21681,1479,1129,24,-9,-9,0,-4,0,1,0,0,0,1586,201,-42,-3,-4,0,-5,0,-4,0,-1,0,64182,1846,209,203,122,-1,42,0,32,0,22,0,13,662,262,-129,63,3,47,0,13,0,17,0,14,7126,20199,496,-85,-17,1,35,0,8,0,-20,0,-5,6812,-1112,-56,-69,3,-48,0,14,0,-2,0,-5]},"run":{"frames":42,"speed":2.5624,"height_cm":158.63,"fit_max_mm":3.33,"fit_rms_mm":0.92,"coef":[-4,709,1,-40,0,-2,0,0,0,0,0,-1,0,573,0,54,0,-19,0,0,0,-2,0,0,0,76553,0,2223,-1,-32,0,42,0,-49,0,-36,0,-36,-2,-3148,-1,-3,0,7,0,0,0,25,0,3,495,20,1316,-2,-315,0,-29,0,-10,0,-1,0,-3,-3,1040,0,-245,0,43,0,-7,0,-3,0,1,-4,866,1,81,0,-8,0,-2,0,0,0,-1,0,376,0,-119,0,-13,0,1,0,-2,0,0,0,84693,0,2243,-1,68,0,40,0,-49,0,-36,0,-36,-2,-3446,-1,36,0,13,0,0,0,25,0,3,-3921,20,1374,-2,-153,0,-27,0,-10,0,-1,0,-3,-3,507,0,-184,0,39,0,-7,0,-3,0,1,11161,-157,-34,-169,-3,-1,1,-2,0,0,0,-1,0,984,34,198,18,-11,3,2,0,-2,0,0,0,83239,298,2172,-36,-179,0,40,0,-49,0,-36,0,-36,-24,-2684,104,-65,0,11,0,0,0,25,0,3,7936,1029,1335,229,-173,0,-30,0,-11,0,-1,0,-3,-587,625,-296,-174,1,50,0,-8,0,-3,0,1,-11169,-157,37,-169,2,-1,-1,-2,0,0,0,-1,0,984,-34,198,-18,-11,-3,2,0,-2,0,0,0,83239,-298,2172,34,-179,0,40,0,-49,0,-36,0,-36,19,-2684,-105,-65,0,11,0,0,0,25,0,3,7936,-988,1335,-233,-173,0,-30,0,-11,0,-1,0,-3,581,625,297,-174,0,50,0,-8,0,-3,0,1,-4,340,1,-23,0,-6,0,-3,0,0,0,-1,0,690,0,9,0,-10,0,2,0,-2,0,0,0,86293,0,2244,-1,-41,0,39,0,-50,0,-36,0,-36,-2,-3135,-1,-9,0,14,0,0,0,25,0,3,1674,20,1371,-2,-116,0,-28,0,-10,0,-1,0,-3,-3,414,0,-161,0,44,0,-7,0,-3,0,1,-4,79,1,-17,0,-8,0,-4,0,0,0,-1,0,711,0,-9,0,-7,0,3,0,-2,0,0,0,94096,0,2291,-1,-46,0,38,0,-50,0,-36,0,-36,-2,-3135,-1,-14,0,18,0,-1,0,25,0,3,2589,20,1328,-2,29,0,-28,0,-11,0,-1,0,-3,-3,26,0,-102,0,44,0,-7,0,-3,0,1,-4,-125,1,-23,0,-9,0,-4,0,0,0,-1,0,650,0,-1,0,-6,0,3,0,-2,0,0,0,101899,0,2355,-1,-50,0,39,0,-51,0,-36,0,-36,-2,-3136,-1,-19,0,21,0,-2,0,25,0,3,3473,20,1174,-2,155,0,-28,0,-11,0,-1,0,-3,-3,-262,0,-50,0,44,0,-7,0,-3,0,1,-4,-102,1,-20,0,-9,0,-4,0,0,0,-1,0,559,0,3,0,-8,0,3,0,-2,0,0,0,106762,0,2423,-1,-43,0,39,0,-51,0,-36,0,-36,-2,-3151,-1,-19,0,22,0,-2,0,25,0,3,4022,20,1021,-2,222,0,-28,0,-11,0,-1,0,-3,-3,-410,0,-25,0,44,0,-7,0,-3,0,1,-4,172,1,-21,0,-6,0,-2,0,0,0,-1,0,358,0,22,0,-13,0,2,0,-2,0,0,0,114444,0,2461,-1,-22,0,41,0,-51,0,-36,0,-36,-2,-3227,-1,-14,0,24,0,-2,0,25,0,3,4941,20,710,-2,301,0,-28,0,-11,0,-1,0,-3,-3,-590,0,6,0,42,0,-7,0,-3,0,1,-4,646,1,-23,0,-3,0,0,0,0,0,-1,0,275,0,37,0,-17,0,1,0,-2,0,0,0,122008,0,2466,-1,3,0,41,0,-51,0,-36,0,-36,-2,-3461,-1,-5,0,25,0,-2,0,25,0,3,5998,20,421,-2,345,0,-29,0,-11,0,-1,0,-3,-3,-628,0,26,0,42,0,-6,0,-3,0,1,-4,858,1,-34,0,-2,0,0,0,0,0,-1,0,363,0,48,0,-19,0,0,0,-2,0,0,0,128733,0,2460,-1,13,0,41,0,-51,0,-36,0,-36,-2,-3563,-1,4,0,24,0,-2,0,25,0,3,7134,20,184,-2,354,0,-29,0,-11,0,-1,0,-3,-3,-418,0,31,0,42,0,-6,0,-3,0,1,-4,797,1,-39,0,-2,0,0,0,0,0,-1,0,355,0,53,0,-19,0,0,0,-2,0,0,0,134833,0,2434,-1,14,0,41,0,-51,0,-36,0,-36,-2,-3537,-1,6,0,24,0,-2,0,25,0,3,7828,20,89,-2,354,0,-29,0,-11,0,-1,0,-3,-3,-275,0,30,0,42,0,-6,0,-3,0,1,-4,789,1,-41,0,-2,0,0,0,0,0,-1,0,441,0,55,0,-19,0,0,0,-2,0,0,0,153471,0,2437,-1,14,0,41,0,-51,0,-36,0,-36,-2,-3541,-1,6,0,24,0,-2,0,25,0,3,8310,20,-28,-2,354,0,-29,0,-11,0,-1,0,-3,-3,-87,0,30,0,42,0,-6,0,-3,0,1,8270,719,-24,-43,-2,-3,1,0,0,0,0,-1,0,587,25,55,14,-18,2,0,0,-2,0,0,0,76553,227,2216,-29,-32,0,42,0,-49,0,-36,0,-36,-9,-3156,77,-2,1,7,0,0,0,25,0,3,497,760,1323,172,-315,0,-28,0,-10,0,-1,0,-2,-448,1031,-220,-244,0,43,0,-7,0,-3,0,1,6469,228,-368,14,29,7,-19,4,9,1,-2,1,0,-1271,226,156,139,37,-7,-4,11,7,1,-1,0,43105,2181,-880,-443,401,64,23,-107,-15,28,-52,-7,-55,-5418,-3558,2195,367,-26,-129,1,68,-43,1,-16,-6,12861,8602,-3546,184,-895,-139,152,-125,50,-17,5,-28,5,-12386,3520,1747,275,225,-146,152,11,-77,16,-67,1,4174,-836,-233,106,58,-22,-28,17,16,0,-4,6,0,-1418,153,-46,83,29,-4,-11,15,15,3,2,-1,16018,-7410,260,-131,28,-51,-15,27,-117,40,-48,3,-72,-4925,-1020,828,212,-338,-52,-115,36,-3,-45,9,-25,-5539,24788,-311,538,-542,212,239,-202,122,43,13,-46,3,-16089,-2174,261,-136,174,-344,151,21,-126,-9,-117,-5,3978,-765,-206,-9,-17,-5,-9,-6,-3,3,-2,5,2,-1169,324,13,35,-14,15,9,4,5,4,1,0,12710,-13122,1012,278,-430,18,12,25,-164,11,-46,-26,-58,-5882,-706,1367,403,-521,92,-142,15,13,-52,-7,-22,-12768,27209,397,389,-428,375,180,-205,160,78,40,-36,17,-15743,-2176,-311,-476,109,-339,90,17,-113,-8,-108,4,4512,-510,-288,-28,7,-18,-8,-5,-2,3,-3,6,1,-1127,306,3,38,0,6,14,5,4,5,2,-1,5128,-2706,1191,-554,213,193,-99,17,-62,101,-3,27,-49,-4046,-800,-107,-400,-448,-63,-194,32,8,-40,28,-10,502,33543,-1621,-76,171,68,213,-200,188,86,3,1,-20,-14699,-2625,-551,-393,472,-583,210,51,-155,2,-96,-13,4727,-452,-303,-33,11,-21,-6,-6,-2,3,-4,7,1,-1092,275,15,37,3,4,15,6,3,5,2,-2,2995,345,1140,-522,405,142,-126,68,-36,112,21,54,-52,-2584,-1544,-525,-547,-427,-203,-200,73,-2,-51,49,-1,5856,34972,-2004,-210,274,-14,256,-223,200,92,-8,9,-29,-13832,-3397,-270,-430,535,-614,235,70,-178,9,-91,-22,15840,-29,-108,-33,0,-3,0,0,0,0,0,-1,0,112,-43,44,-2,-17,0,1,0,-2,0,0,0,123590,418,2462,6,1,0,41,-2,-51,0,-36,0,-36,521,-3469,-42,-2,4,24,1,-2,0,25,0,3,6309,-2633,363,6,347,0,-29,0,-11,0,-1,0,-3,-539,-560,-32,28,0,42,0,-6,0,-3,0,1,19576,-1302,-1469,75,27,-4,0,0,0,0,0,-1,0,14,-49,-46,0,-12,0,1,0,-2,0,0,0,99023,4910,4003,-56,-5,-1,42,-2,-51,0,-36,0,-36,101,-3650,264,-15,2,25,1,-2,0,25,0,3,-2262,-16425,1258,157,340,-4,-29,0,-11,0,-1,0,-3,1499,-1744,-2,68,-2,41,0,-6,0,-3,0,1,17097,2653,-1119,-94,22,3,0,0,0,0,0,-1,0,231,178,68,-59,-13,1,1,0,-2,0,0,0,88668,-9572,5942,270,-59,-26,44,-1,-51,0,-36,0,-36,1288,-5710,689,143,-13,22,1,-2,0,25,0,3,14739,-24479,-1542,387,431,-17,-33,0,-11,0,-1,0,-3,1122,-2597,-837,160,18,39,-1,-6,0,-3,0,1,16042,4725,-908,-183,25,7,0,0,0,0,0,-1,0,908,396,98,-90,-13,2,0,0,-2,0,0,0,82255,-16988,7020,378,-108,-36,46,-1,-51,0,-36,0,-36,1117,-6601,995,210,-23,21,1,-2,0,25,0,3,24143,-29280,-2853,556,463,-27,-35,1,-11,0,-1,0,-3,463,-3480,-1222,217,25,38,-1,-6,0,-3,0,1,-8278,719,27,-43,1,-3,-1,0,0,0,0,-1,0,587,-24,55,-13,-18,-2,0,0,-2,0,0,0,76553,-228,2216,26,-32,1,42,0,-49,0,-36,0,-36,5,-3156,-78,-2,0,7,0,0,0,25,0,3,497,-719,1323,-175,-315,-1,-28,0,-10,0,-1,0,-2,442,1031,220,-244,0,43,0,-7,0,-3,0,1,-6473,229,370,13,-29,7,18,4,-9,1,2,1,0,-1271,-225,156,-139,37,7,-4,-11,7,-1,-1,0,43110,-2189,-882,452,396,-65,25,107,-15,-27,-52,7,-55,5419,-3570,-2197,373,23,-130,0,68,43,1,16,-6,12855,-8588,-3554,-173,-901,139,152,125,50,17,5,28,5,12392,3517,-1742,278,-228,-145,-152,11,77,16,67,1,-4174,-836,233,106,-58,-22,28,17,-16,0,4,6,0,-1418,-153,-46,-83,29,4,-11,-15,15,-3,2,1,16021,7402,260,141,24,46,-14,-26,-117,-39,-48,-3,-72,4931,-1030,-824,221,337,-54,117,36,3,-45,-9,-25,-5539,-24785,-309,-538,-541,-212,239,202,122,-43,13,46,3,16088,-2173,-261,-136,-174,-344,-151,21,126,-9,117,-5,-3978,-765,206,-9,17,-6,9,-6,3,3,2,5,-2,-1169,-324,13,-35,-14,-15,9,-4,5,-4,1,0,12714,13115,1012,-268,-433,-23,13,-24,-165,-11,-46,26,-58,5888,-716,-1363,412,519,90,144,14,-13,-52,7,-22,-12768,-27206,399,-389,-428,-375,180,205,160,-78,40,36,17,15742,-2175,310,-476,-109,-339,-90,17,113,-8,108,4,-4512,-510,288,-28,-7,-18,8,-5,2,3,3,6,-1,-1127,-306,3,-38,0,-6,14,-5,4,-5,2,1,5131,2698,1191,564,210,-198,-98,-17,-62,-101,-3,-27,-49,4051,-810,111,-391,447,-65,195,31,-8,-41,-28,-10,502,-33540,-1620,76,171,-68,213,200,188,-87,3,-1,-20,14698,-2624,550,-393,-472,-583,-210,51,155,2,96,-13,-4727,-452,303,-33,-11,-21,6,-6,2,3,4,7,-1,-1092,-275,15,-37,3,-4,15,-6,3,-5,2,2,2999,-352,1140,532,402,-147,-125,-67,-36,-111,21,-54,-52,2589,-1554,529,-538,426,-204,201,73,2,-51,-49,-1,5856,-34969,-2003,209,275,14,256,222,200,-92,-8,-9,-29,13830,-3396,269,-430,-535,-614,-235,70,178,9,91,-22,-15852,-9,107,-33,0,-3,0,0,0,0,0,-1,0,118,42,44,2,-17,0,1,0,-2,0,0,0,123590,-409,2463,-9,1,1,41,2,-51,0,-36,0,-36,-505,-3469,41,-2,-4,24,-1,-2,0,25,0,3,6307,2638,362,-10,347,0,-29,0,-11,0,-1,0,-3,528,-561,32,28,0,42,0,-6,0,-3,0,1,-19617,-1265,1441,71,-25,-4,0,0,0,0,0,-1,0,17,52,-44,0,-12,0,1,0,-2,0,0,0,98916,-4773,3901,47,-4,2,42,2,-51,0,-36,0,-36,-95,-3618,-255,-15,-2,25,-1,-2,0,25,0,3,-2300,16048,1222,-147,341,3,-29,0,-11,0,-1,0,-3,-1453,-1739,-1,66,2,41,0,-6,0,-3,0,1,-17122,2653,1107,-90,-20,3,0,0,0,0,0,-1,0,240,-183,67,57,-13,-1,1,0,-2,0,0,0,88494,9455,5775,-257,-58,26,44,1,-51,0,-36,0,-36,-1234,-5678,-677,136,12,22,-1,-2,0,25,0,3,14816,23958,-1468,-366,428,16,-33,0,-11,0,-1,0,-3,-1068,-2620,817,155,-17,39,1,-6,0,-3,0,1,-16060,4702,903,-174,-24,7,0,0,0,0,0,-1,0,921,-404,96,87,-13,-1,1,0,-2,0,0,0,82042,16730,6814,-353,-106,36,46,1,-51,0,-36,0,-36,-1033,-6572,-978,201,22,21,-2,-2,0,25,0,3,24279,28668,-2720,-530,460,27,-35,-1,-11,0,-1,0,-3,-401,-3511,1195,210,-23,38,1,-6,0,-3,0,1]}}}</script>
+<script id="drape" type="application/json">{"rows":[{"code":"F1","measured":0.222,"measuredFolds":null,"fast":{"dc":0.2931,"folds":8,"min":0.2931,"max":0.3431},"kes":{"dc":0.202,"folds":11,"min":0.202,"max":0.259}},{"code":"F2","measured":0.227,"measuredFolds":null,"fast":{"dc":0.3018,"folds":8,"min":0.2856,"max":0.3146},"kes":{"dc":0.2035,"folds":8,"min":0.1986,"max":0.2207}},{"code":"F3","measured":0.285,"measuredFolds":null,"fast":{"dc":0.3062,"folds":8,"min":0.3014,"max":0.3332},"kes":{"dc":0.1981,"folds":10,"min":0.1981,"max":0.2194}},{"code":"F4","measured":0.319,"measuredFolds":null,"fast":{"dc":0.3883,"folds":8,"min":0.3883,"max":0.4117},"kes":{"dc":0.2442,"folds":8,"min":0.2442,"max":0.2833}},{"code":"F5","measured":0.348,"measuredFolds":null,"fast":{"dc":0.3599,"folds":8,"min":0.3599,"max":0.3985},"kes":{"dc":0.2275,"folds":8,"min":0.2247,"max":0.261}},{"code":"F6","measured":0.403,"measuredFolds":null,"fast":{"dc":0.5098,"folds":5,"min":0.4841,"max":0.5633},"kes":{"dc":0.2925,"folds":8,"min":0.2925,"max":0.3614}},{"code":"F7","measured":0.442,"measuredFolds":null,"fast":{"dc":0.5455,"folds":6,"min":0.4991,"max":0.5711},"kes":{"dc":0.3247,"folds":8,"min":0.3247,"max":0.3711}},{"code":"F8","measured":0.548,"measuredFolds":null,"fast":{"dc":0.5943,"folds":6,"min":0.5339,"max":0.6043},"kes":{"dc":0.2848,"folds":8,"min":0.2848,"max":0.324}},{"code":"F9","measured":0.647,"measuredFolds":null,"fast":{"dc":0.7041,"folds":6,"min":0.6679,"max":0.7357},"kes":{"dc":0.4923,"folds":7,"min":0.464,"max":0.5033}},{"code":"FB1","measured":0.244,"measuredFolds":7,"fast":{"dc":0.3157,"folds":6,"min":0.3157,"max":0.3395},"kes":null},{"code":"FB2","measured":0.918,"measuredFolds":9,"fast":{"dc":0.9879,"folds":0,"min":0.9879,"max":0.9879},"kes":null},{"code":"FB3","measured":0.304,"measuredFolds":8,"fast":{"dc":0.287,"folds":8,"min":0.287,"max":0.3676},"kes":null}],"stats":{"fast":{"n":12,"mae":0.06,"bias":0.057,"r":0.986,"max":0.107},"kes":{"n":9,"mae":0.108,"bias":-0.108,"r":0.896,"max":0.263},"bracketed":9,"both":9},"finding":"曲げ剛性が2通りの方法で測られている9布は、すべて実測が2つの予測の間に入りました。同じ布でも、片持ち試験（FAST）の曲げ剛性は純曲げ試験（KES）の約2〜4倍あります。予測を外す一番の原因は計算ではなく、入れる曲げ剛性の測り方です。","method":"初期の波の数を4〜9に変えて6回落とし、全エネルギーが最も低い状態を採りました。布ごとの調整はしていません。布の値は Petrak ほか 2021（F1–F9）と Rudolf ほか 2016（FB1–FB3）。FB の3布は FAST だけです。KESのよこ方向が表の誤記とみられる2布（中厚の服地、張りのある服地）は、たて方向の値にFASTのよこ/たて比を掛けています。"}</script>
+<script>
+/* WebGL2 の描画。布は描画のときだけ 1 回細分して滑らかにする（計算結果は変えない） */
+function Stage(canvas) {
+  'use strict';
+  const gl = canvas.getContext('webgl2', { antialias: true, preserveDrawingBuffer: true }); if (!gl) return null;
+  const COMMON = `vec3 ramp(float t){t=clamp(t,0.,1.);vec3 a=vec3(.24,.29,.47),b=vec3(.62,.27,.47),c=vec3(.93,.55,.33),d=vec3(1.,.94,.68);return t<.34?mix(a,b,t/.34):t<.68?mix(b,c,(t-.34)/.34):mix(c,d,(t-.68)/.32);}`;
+  const VS = `#version 300 es
+  layout(location=0) in vec3 p;layout(location=1) in vec3 n;layout(location=2) in vec2 uv;layout(location=3) in vec2 q;
+  uniform mat4 V,L;out vec3 w,m;out vec2 g;out vec4 s;out vec2 f;void main(){w=p;m=n;g=uv;f=q;s=L*vec4(p,1.);gl_Position=V*vec4(p,1.);}`;
+  const FS = `#version 300 es
+  precision highp float;in vec3 w,m;in vec2 g;in vec4 s;in vec2 f;out vec4 o;uniform vec3 eye,col,lit,back;uniform float kind,map,top,lines;uniform highp sampler2DShadow sh;
+  ${COMMON}
+  float shade(vec3 N){vec3 c=s.xyz/s.w*.5+.5;if(any(lessThan(c,vec3(0.)))||any(greaterThan(c,vec3(1.))))return 1.;float b=.0012+.003*(1.-abs(dot(N,lit))),r=0.;for(int i=-1;i<2;i++)for(int j=-1;j<2;j++)r+=texture(sh,vec3(c.xy+vec2(i,j)*.0011,c.z-b));return r/9.;}
+  float thread(float x,float step,float wide){float d=abs(fract(x/step-.5)-.5)*step,a=fwidth(x);return 1.-smoothstep(wide,wide+a*1.2,d);}
+  void main(){
+    vec3 N=normalize(m),E=normalize(eye-w);if(kind<2.5&&dot(N,E)<0.)N=-N;
+    float k=max(dot(N,lit),0.),S=shade(N);vec3 c=col;
+    if(kind>2.5){ // 床: 薄い方眼と影
+      float r=length(w.xz);float l=max(thread(w.x,.1,.0006),thread(w.z,.1,.0006))*.10;c=mix(back,col,.55*(1.-smoothstep(.2,1.5,r)))+l*(1.-smoothstep(.3,1.3,r));c*=mix(.55,1.,S);o=vec4(c,1.);return;}
+    float rim=pow(1.-max(dot(N,E),0.),3.);
+    if(kind>1.5){ // 布
+      if(map>.5)c=ramp(f.x/top);bool back=!gl_FrontFacing;if(back&&map<.5)c*=.82;
+      float warp=thread(g.y,.04,.0007),weft=thread(g.x,.04,.0004);if(lines>.5)c=mix(c,map>.5?vec3(0.05,.07,.13):vec3(1.),(warp*.55+weft*.20)*(map>.5?.45:1.));
+      float cav=clamp(f.y,-1.,1.)*(back?-1.:1.);float amb=.36+.15*N.y+.20*cav;float d=.86*k*S;vec3 H=normalize(lit+E);float sp=pow(max(dot(N,H),0.),18.)*.07*S;
+      if(map>.5)c=c*(.62+.30*amb+.28*k*mix(.5,1.,S));else c=c*(amb*vec3(.93,.97,1.1)+d*vec3(1.06,1.,.93))+sp+rim*.05;o=vec4(c,1.);
+    }else{float amb=.36+.14*N.y;c=c*(amb*vec3(.90,.96,1.12)+.72*k*mix(.25,1.,S)*vec3(1.05,1.,.95))+rim*.10*vec3(.7,.8,1.);o=vec4(c,1.);}
+  }`;
+  const DV = `#version 300 es
+  layout(location=0) in vec3 p;uniform mat4 L;void main(){gl_Position=L*vec4(p,1.);}`, DF = `#version 300 es
+  precision mediump float;void main(){}`;
+  const PV = `#version 300 es
+  layout(location=2) in vec2 uv;layout(location=3) in vec2 q;uniform vec4 box;out vec2 g,f;void main(){g=uv;f=q;gl_Position=vec4((uv.y-box.y)*box.z,-(uv.x-box.x)*box.w,0.,1.);}`;
+  const PF = `#version 300 es
+  precision highp float;in vec2 g,f;out vec4 o;uniform vec3 col;uniform float map,top;${COMMON}
+  float thread(float x,float step,float wide){float d=abs(fract(x/step-.5)-.5)*step,a=fwidth(x);return 1.-smoothstep(wide,wide+a*1.2,d);}
+  void main(){vec3 c=map>.5?ramp(f.x/top):col*.92;float w=thread(g.y,.10,.0006);o=vec4(mix(c,map>.5?vec3(.05,.07,.13):vec3(1.),w*.45),1.);}`;
+  const LV = `#version 300 es
+  layout(location=0) in vec3 p;uniform mat4 V;void main(){gl_Position=V*vec4(p,1.);}`, LF = `#version 300 es
+  precision mediump float;uniform vec3 col;out vec4 o;void main(){o=vec4(col,1.);}`;
+  function program(v, f) { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(h)); gl.attachShader(p, h); } gl.linkProgram(p); const u = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n); } return { p, u }; }
+  const main = program(VS, FS), depth = program(DV, DF), flat = program(PV, PF), wire = program(LV, LF);
+  const SM = 1536, shadow = gl.createTexture(), fb = gl.createFramebuffer(); gl.bindTexture(gl.TEXTURE_2D, shadow); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SM, SM);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadow, 0); gl.drawBuffers([gl.NONE]); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+  const buf = () => gl.createBuffer();
+  function object(stride, parts) { const vao = gl.createVertexArray(), vb = buf(), ib = buf(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, vb); for (const [loc, size, off] of parts) { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, stride * 4, off * 4); } gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bindVertexArray(null); return { vao, vb, ib, count: 0 }; }
+  const cloth = object(10, [[0, 3, 0], [1, 3, 3], [2, 2, 6], [3, 2, 8]]), body = object(6, [[0, 3, 0], [1, 3, 3]]), ground = object(6, [[0, 3, 0], [1, 3, 3]]), prop = object(6, [[0, 3, 0], [1, 3, 3]]), line = object(3, [[0, 3, 0]]);
+  const fill = (o, v, i, mode) => { gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, o.vb); gl.bufferData(gl.ARRAY_BUFFER, v, mode || gl.STATIC_DRAW); if (i) { gl.bindVertexArray(o.vao); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, i, gl.STATIC_DRAW); gl.bindVertexArray(null); o.count = i.length; } };
+
+  // ---- 細分（Loop） ----
+  let sub = null, mesh = null, scene = { floor: null };
+  function setMesh(m) {
+    mesh = m; const nt = m.tris.length / 3, n = m.n, edges = new Map(), tri = m.tris, mid = new Int32Array(3 * nt);
+    for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) { const a = tri[3 * t + k], b = tri[3 * t + (k + 1) % 3], key = Math.min(a, b) * 1048576 + Math.max(a, b); let e = edges.get(key); if (!e) { e = { a, b, opp: [], id: n + edges.size }; edges.set(key, e); } e.opp.push(tri[3 * t + (k + 2) % 3]); mid[3 * t + k] = e.id; }
+    const total = n + edges.size, start = [0], from = [], w = [], ring = Array.from({ length: n }, () => []), rim = Array.from({ length: n }, () => []);
+    for (const e of edges.values()) { ring[e.a].push(e.b); ring[e.b].push(e.a); if (e.opp.length < 2) { rim[e.a].push(e.b); rim[e.b].push(e.a); } }
+    for (let i = 0; i < n; i++) { if (rim[i].length === 2) { from.push(i, rim[i][0], rim[i][1]); w.push(0.75, 0.125, 0.125); } else if (rim[i].length || !ring[i].length) { from.push(i); w.push(1); } else { const q = ring[i].length, b = q === 3 ? 3 / 16 : 3 / (8 * q); from.push(i); w.push(1 - q * b); for (const j of ring[i]) { from.push(j); w.push(b); } } start.push(from.length); }
+    for (const e of edges.values()) { if (e.opp.length === 2) { from.push(e.a, e.b, e.opp[0], e.opp[1]); w.push(0.375, 0.375, 0.125, 0.125); } else { from.push(e.a, e.b); w.push(0.5, 0.5); } start.push(from.length); }
+    const lin = new Int32Array(2 * total); for (let i = 0; i < n; i++) lin[2 * i] = lin[2 * i + 1] = i; for (const e of edges.values()) { lin[2 * e.id] = e.a; lin[2 * e.id + 1] = e.b; }
+    // 縫い目では同じ点が 2 つの布目座標を持つので、描画用の点を分ける
+    const ids = new Map(), node = [], uv = [], index = [], faces = []; let bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9;
+    const vertex = (i, u, v) => { const key = i + '|' + Math.round(u * 1e4) + '|' + Math.round(v * 1e4); let id = ids.get(key); if (id === undefined) { id = node.length; ids.set(key, id); node.push(i); uv.push(u, v); bx0 = Math.min(bx0, u); bx1 = Math.max(bx1, u); by0 = Math.min(by0, v); by1 = Math.max(by1, v); } return id; };
+    for (let t = 0; t < nt; t++) {
+      const c = [0, 1, 2].map(k => [m.uv[6 * t + 2 * k], m.uv[6 * t + 2 * k + 1]]), h = [0, 1, 2].map(k => [(c[k][0] + c[(k + 1) % 3][0]) / 2, (c[k][1] + c[(k + 1) % 3][1]) / 2]);
+      const V = [0, 1, 2].map(k => vertex(tri[3 * t + k], ...c[k])), M = [0, 1, 2].map(k => vertex(mid[3 * t + k], ...h[k]));
+      index.push(V[0], M[0], M[2], M[0], V[1], M[1], M[2], M[1], V[2], M[0], M[1], M[2]);
+      faces.push(tri[3 * t], mid[3 * t], mid[3 * t + 2], mid[3 * t], tri[3 * t + 1], mid[3 * t + 1], mid[3 * t + 2], mid[3 * t + 1], tri[3 * t + 2], mid[3 * t], mid[3 * t + 1], mid[3 * t + 2]);
+    }
+    const nbr = new Float32Array(total); sub = { total, start: Int32Array.from(start), from: Int32Array.from(from), w: Float32Array.from(w), lin, node: Int32Array.from(node), uv: Float32Array.from(uv), faces: Int32Array.from(faces), P: new Float32Array(3 * total), N: new Float32Array(3 * total), A: new Float32Array(3 * total), C: nbr, data: new Float32Array(10 * node.length), box: [bx0, by0, bx1, by1] };
+    fill(cloth, sub.data, Uint32Array.from(index), gl.DYNAMIC_DRAW);
+    if (m.index && m.index.length) { gl.bindVertexArray(body.vao); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, Uint32Array.from(m.index), gl.STATIC_DRAW); gl.bindVertexArray(null); body.count = m.index.length; } else body.count = 0;
+    scene.floor = m.floor === undefined || m.floor === null ? null : m.floor;
+    if (scene.floor !== null) { const y = scene.floor, r = 3, v = []; for (const [a, b] of [[-r, -r], [r, -r], [r, r], [-r, r]]) v.push(a, y, b, 0, 1, 0); fill(ground, Float32Array.from(v), Uint32Array.from([0, 1, 2, 0, 2, 3])); }
+    prop.count = 0; if (m.disk) cylinder(m.disk); if (m.desk) desk(m.desk);
+    line.count = 0; if (m.line) { gl.bindBuffer(gl.ARRAY_BUFFER, line.vb); gl.bufferData(gl.ARRAY_BUFFER, Float32Array.from(m.line.flat()), gl.STATIC_DRAW); line.count = m.line.length; }
+    has = false;
+  }
+  function cylinder(d) { const v = [], id = [], S = 72, y1 = d.y, y0 = d.y - 0.16, R = d.r - 0.002; v.push(0, y1, 0, 0, 1, 0); for (let i = 0; i < S; i++) { const a = 2 * Math.PI * i / S, c = Math.cos(a), s = Math.sin(a); v.push(c * R, y1, s * R, 0, 1, 0, c * 0.03, y1, s * 0.03, c, 0, s, c * 0.03, y0, s * 0.03, c, 0, s); } for (let i = 0; i < S; i++) { const a = 1 + 3 * i, b = 1 + 3 * ((i + 1) % S); id.push(0, b, a, a + 1, b + 1, b + 2, a + 1, b + 2, a + 2); } fill(prop, Float32Array.from(v), Uint32Array.from(id)); }
+  function desk(d) { const v = [], id = [], x0 = -d.l, x1 = 0, y0 = -0.05, y1 = -0.0006, z = d.w * 1.6; const quad = (a, b, c, e, n) => { const o = v.length / 6; for (const p of [a, b, c, e]) v.push(...p, ...n); id.push(o, o + 1, o + 2, o, o + 2, o + 3); }; quad([x0, y1, -z], [x0, y1, z], [x1, y1, z], [x1, y1, -z], [0, 1, 0]); quad([x1, y0, -z], [x1, y1, -z], [x1, y1, z], [x1, y0, z], [1, 0, 0]); quad([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], [0, 0, 1]); quad([x0, y0, -z], [x0, y1, -z], [x1, y1, -z], [x1, y0, -z], [0, 0, -1]); fill(prop, Float32Array.from(v), Uint32Array.from(id)); }
+
+  let has = false;
+  function update(pos, field, channel, skin) {
+    if (!sub) return; const { total, start, from, w, lin, node, uv, faces, P, N, A, C, data } = sub;
+    for (let i = 0; i < total; i++) { let x = 0, y = 0, z = 0; for (let k = start[i]; k < start[i + 1]; k++) { const j = 3 * from[k], q = w[k]; x += q * pos[j]; y += q * pos[j + 1]; z += q * pos[j + 2]; } P[3 * i] = x; P[3 * i + 1] = y; P[3 * i + 2] = z; }
+    N.fill(0); A.fill(0); C.fill(0);
+    for (let t = 0; t < faces.length; t += 3) {
+      const a = 3 * faces[t], b = 3 * faces[t + 1], c = 3 * faces[t + 2], ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      for (const q of [a, b, c]) { N[q] += nx; N[q + 1] += ny; N[q + 2] += nz; }
+      for (const [q, r, s] of [[a, b, c], [b, c, a], [c, a, b]]) { A[q] += P[r] + P[s] - 2 * P[q]; A[q + 1] += P[r + 1] + P[s + 1] - 2 * P[q + 1]; A[q + 2] += P[r + 2] + P[s + 2] - 2 * P[q + 2]; C[q / 3] += 2; }
+    }
+    for (let i = 0; i < node.length; i++) {
+      const j = node[i], q = 3 * j, l = Math.hypot(N[q], N[q + 1], N[q + 2]) || 1, nx = N[q] / l, ny = N[q + 1] / l, nz = N[q + 2] / l, o = 10 * i;
+      data[o] = P[q]; data[o + 1] = P[q + 1]; data[o + 2] = P[q + 2]; data[o + 3] = nx; data[o + 4] = ny; data[o + 5] = nz; data[o + 6] = uv[2 * i]; data[o + 7] = uv[2 * i + 1];
+      data[o + 8] = channel < 0 ? 0 : (field[4 * lin[2 * j] + channel] + field[4 * lin[2 * j + 1] + channel]) / 2;
+      const edge = mesh.h || 0.01; data[o + 9] = -(A[q] * nx + A[q + 1] * ny + A[q + 2] * nz) / C[j] / edge * 9; // くぼみを暗く、山を明るく
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, cloth.vb); gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
+    if (skin) { gl.bindBuffer(gl.ARRAY_BUFFER, body.vb); gl.bufferData(gl.ARRAY_BUFFER, skin, gl.DYNAMIC_DRAW); } has = true;
+  }
+
+  const cam = { yaw: 0.6, pitch: 0.08, distance: 2, target: [0, 0.7, 0] }; let view = new Float32Array(16);
+  const mulM = (a, b) => { const o = new Float32Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + j] * b[i * 4 + k]; o[i * 4 + j] = s; } return o; };
+  const norm = a => { const l = Math.hypot(...a); return a.map(v => v / l); }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  function look(eye, to, up) { const z = norm([eye[0] - to[0], eye[1] - to[1], eye[2] - to[2]]), x = norm(cross(up, z)), y = cross(z, x); return Float32Array.from([x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, eye), -dot(y, eye), -dot(z, eye), 1]); }
+  function draw(o) {
+    const dpr = Math.min(2, window.devicePixelRatio || 1), W = Math.round(canvas.clientWidth * dpr), H = Math.round(canvas.clientHeight * dpr); if (!W || !H) return; if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+    const cp = Math.cos(cam.pitch), eye = [cam.target[0] + cam.distance * Math.sin(cam.yaw) * cp, cam.target[1] + cam.distance * Math.sin(cam.pitch), cam.target[2] + cam.distance * Math.cos(cam.yaw) * cp];
+    const near = cam.distance * 0.1, far = cam.distance * 6 + 3, aspect = W / H, ff = 1 / Math.tan(0.5 * 0.55) * Math.min(1, aspect / 0.8), proj = Float32Array.from([ff / aspect, 0, 0, 0, 0, ff, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, 2 * far * near / (near - far), 0]); view = mulM(proj, look(eye, cam.target, [0, 1, 0]));
+    const a = cam.yaw - 0.75, lit = norm([Math.sin(a) * 0.62, 0.74, Math.cos(a) * 0.62]), R = cam.distance * 0.52, c = cam.target, LP = look([c[0] + lit[0] * 3 * R, c[1] + lit[1] * 3 * R, c[2] + lit[2] * 3 * R], c, [0, 1, 0]), LO = Float32Array.from([1 / R, 0, 0, 0, 0, 1 / R, 0, 0, 0, 0, -2 / (6 * R), 0, 0, 0, -1, 1]), L = mulM(LO, LP);
+    gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, SM, SM); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(depth.p); gl.uniformMatrix4fv(depth.u.L, false, L); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 2);
+    const solid = q => { if (!q.count) return; gl.bindVertexArray(q.vao); gl.drawElements(gl.TRIANGLES, q.count, gl.UNSIGNED_INT, 0); }; if (has) { solid(cloth); if (o.body) solid(body); solid(prop); } gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); const bg = o.back; gl.clearColor(bg[0], bg[1], bg[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); if (!has) return;
+    gl.useProgram(main.p); const u = main.u; gl.uniformMatrix4fv(u.V, false, view); gl.uniformMatrix4fv(u.L, false, L); gl.uniform3fv(u.eye, eye); gl.uniform3fv(u.lit, lit); gl.uniform3fv(u.back, bg); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, shadow); gl.uniform1i(u.sh, 0);
+    if (scene.floor !== null) { gl.uniform1f(u.kind, 3); gl.uniform3fv(u.col, o.floor); solid(ground); }
+    gl.uniform1f(u.kind, 1); gl.uniform3fv(u.col, [0.80, 0.78, 0.75]); if (o.body) solid(body); gl.uniform3fv(u.col, [0.52, 0.56, 0.63]); solid(prop);
+    gl.uniform1f(u.kind, 2); gl.uniform1f(u.map, o.map ? 1 : 0); gl.uniform1f(u.top, o.top || 1); gl.uniform1f(u.lines, o.lines ? 1 : 0); gl.uniform3fv(u.col, o.color); solid(cloth);
+    if (line.count) { gl.useProgram(wire.p); gl.uniformMatrix4fv(wire.u.V, false, view); gl.uniform3fv(wire.u.col, [1, 0.72, 0.35]); gl.bindVertexArray(line.vao); gl.drawArrays(gl.LINE_STRIP, 0, line.count); }
+    if (o.pattern) { // 型紙。たて糸が縦になるように置く
+      const p = o.pattern, x = Math.round(p.x * dpr), y = Math.round(p.y * dpr), w = Math.round(p.w * dpr), h = Math.round(p.h * dpr); gl.enable(gl.SCISSOR_TEST); gl.scissor(x, y, w, h); gl.viewport(x, y, w, h); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.DEPTH_TEST);
+      gl.useProgram(flat.p); const [x0, y0, x1, y1] = sub.box, s = 1.86 * Math.min(w / (y1 - y0), h / (x1 - x0)); gl.uniform4f(flat.u.box, (x0 + x1) / 2, (y0 + y1) / 2, s / w, s / h); gl.uniform1f(flat.u.map, o.map ? 1 : 0); gl.uniform1f(flat.u.top, o.top || 1); gl.uniform3fv(flat.u.col, o.color); solid(cloth); gl.disable(gl.SCISSOR_TEST);
+    }
+    gl.bindVertexArray(null);
+  }
+  function project(p) { const x = view[0] * p[0] + view[4] * p[1] + view[8] * p[2] + view[12], y = view[1] * p[0] + view[5] * p[1] + view[9] * p[2] + view[13], w = view[3] * p[0] + view[7] * p[1] + view[11] * p[2] + view[15]; return [(x / w + 1) / 2 * canvas.clientWidth, (1 - y / w) / 2 * canvas.clientHeight]; }
+  return { setMesh, update, draw, cam, project };
+}
+
+(function () {
+  'use strict';
+  const CP = globalThis.CP, $ = id => document.getElementById(id), GAIT = JSON.parse($('gait').textContent), DRAPE = JSON.parse($('drape').textContent);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const fix = (v, d) => v === null || v === undefined || !Number.isFinite(v) ? '–' : (Math.abs(v) < 0.5 * Math.pow(10, -(d || 0)) ? 0 : v).toFixed(d === undefined ? 1 : d).replace('-', '−');
+  const DEG = 180 / Math.PI;
+
+  // ---- 計算役 ----
+  let worker = null, job = 0, ready = false;
+  function start() {
+    const src = $('engine').textContent + '\n;const GAIT=' + $('gait').textContent + ';\n' + $('worker').textContent, url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    worker = new Worker(url); worker.onmessage = receive; worker.onerror = e => note('計算を始められませんでした（' + (e.message || 'Worker が使えません') + '）。ブラウザを新しくすると動くことがあります。');
+  }
+  const stage = Stage($('view'));
+
+  // ---- 状態 ----
+  const S = { tab: 'wear', fabric: 'F4', map: -1, wear: { motion: 'walk', angle: 180, length: 0.55, wind: 0, windFrom: 0, airLayer: 0.06, mu: 0.35, h: 0.024 }, fold: 'elbow', amount: 0.75, grain: { pull: 45, cowl: 45 }, slack: 0.3, girth: 0.40, test: 'drapeTest', overhang: null, drapeStart: 6, stripGrain: 0, strip: 0.40, air: false };
+  let mesh = null, frames = [], shown = 0, playing = false, rate = 0.25, finished = false, latest = null, past = null, quantity = 'yaw', scaleTop = [1, 1, 1, 1], trace = null, lastMetric = null, clock = 0, dirty = true, runLabel = '';
+  const FOLDS = {
+    elbow: { name: '肘の内側', slider: '曲げる', start: 0.75, out: m => fix(m.angle, 0) + '°' },
+    pull: { name: '引きつれ', slider: 'ずらす', start: 0.6, out: m => fix(m.shift * 1000, 1) + ' mm' },
+    stack: { name: '裾だまり', slider: '下ろす', start: 0.6, out: m => fix(m.extra * 100, 1) + ' cm' },
+    twist: { name: 'ねじり', slider: 'ひねる', start: 0.7, out: m => fix(m.angle, 0) + '°' },
+    cowl: { name: '吊りしわ', slider: '寄せる', start: 0.7, out: m => fix(m.gap * 100, 0) + ' cm' },
+  };
+  const TESTS = { drapeTest: 'ドレープ', cantilever: '曲げ', swing: '揺れ' };
+  const SHAPES = [[90, '台形', '1/4円'], [180, '半円', '1/2円'], [360, '全円', 'サーキュラー']];
+
+  function note(text) { $('status').textContent = text; }
+  function fabricName(code) { const f = CP.fabric(code); return f.use; }
+
+  // ---- 計算の依頼 ----
+  let timer = 0;
+  function run(delay) { clearTimeout(timer); timer = setTimeout(launch, delay || 0); dirty = true; }
+  function launch() {
+    if (!ready || !stage) return; job++; const id = job; finished = false; trace = null; lastMetric = null; mesh = null;
+    if (S.tab === 'wear') {
+      if (frames.length && frames[0].metric && S.lastTab === 'wear') past = { label: runLabel, metrics: frames.map(f => f.metric), weightN: S.weightN };
+      frames = []; playing = false; runLabel = fabricName(S.fabric) + ' ' + SHAPES.find(s => s[0] === S.wear.angle)[1] + Math.round(S.wear.length * 100) + 'cm' + (S.wear.wind ? ' 風' + S.wear.wind : '') + ' ' + CP.wear.MOTIONS[S.wear.motion];
+      note('布をなじませています'); worker.postMessage({ type: 'wear', id, setting: Object.assign({ fabric: S.fabric }, S.wear) });
+    } else {
+      frames = []; const name = S.tab === 'fold' ? S.fold : S.test, o = { fabric: S.fabric };
+      if (name === 'pull' || name === 'cowl') o.grain = S.grain[name]; if (name === 'elbow') o.ease = S.slack; if (name === 'stack') o.girth = S.girth;
+      if (name === 'drapeTest') o.start = S.drapeStart; if (name === 'cantilever') { o.grain = S.stripGrain; if (S.overhang) o.overhang = S.overhang; } if (name === 'swing') { o.length = S.strip; o.air = S.air; }
+      note(''); worker.postMessage({ type: 'scene', id, name, options: o, amount: S.amount });
+    }
+    S.lastTab = S.tab; panel();
+  }
+
+  function receive(e) {
+    const m = e.data;
+    if (m.type === 'ready') { ready = true; launch(); return; } if (m.id !== job) return;
+    if (m.type === 'mesh') {
+      mesh = m; scaleTop = [1e-6, 1e-6, 1e-6, 1e-6]; m.h = 0.02; let a = 0; for (let t = 0; t < m.uv.length; t += 6) a += Math.abs((m.uv[t + 2] - m.uv[t]) * (m.uv[t + 5] - m.uv[t + 1]) - (m.uv[t + 4] - m.uv[t]) * (m.uv[t + 3] - m.uv[t + 1])) / 2; m.h = Math.sqrt(a / (m.tris.length / 3) * 2.31); m.areaM2 = a;
+      stage.setMesh(m); if (m.weightN) S.weightN = m.weightN; if (m.camera && S.cameraFor !== S.tab + S.fold + S.test) { Object.assign(stage.cam, m.camera, { target: m.camera.target.slice() }); S.cameraFor = S.tab + S.fold + S.test; }
+      if (!m.camera && S.cameraFor !== 'wear') { Object.assign(stage.cam, { yaw: 0.85, pitch: 0.06, distance: 2.3, target: [0, 0.74, 0] }); S.cameraFor = 'wear'; } return;
+    }
+    if (m.type === 'frame') {
+      if (S.tab === 'wear' && m.metric && !frames.length) scaleTop = [1e-6, 1e-6, 1e-6, 1e-6]; latest = m; grow(m.field); if (m.trace) trace = m.trace; if (m.metric) lastMetric = m.metric;
+      if (S.tab === 'wear') { if (m.metric) { frames.push(m); shown = frames.length - 1; } if (!finished) note('計算中 ' + Math.round(m.progress * 100) + '%' + (m.metric ? '（記録中）' : '（なじませています）')); }
+      else if (m.metric) scenePanel(m.metric);
+      dirty = true;
+    }
+    if (m.type === 'rest') { if (S.tab !== 'wear') { lastMetric = m.metric; scenePanel(m.metric, true); } }
+    if (m.type === 'done') { finished = true; note(''); shown = 0; clock = 0; playing = !matchMedia('(prefers-reduced-motion:reduce)').matches; wearPanel(); dirty = true; }
+    if (m.type === 'error') { finished = true; note('この条件では計算が続きませんでした（' + m.message + '）。変形量を小さくするか、別の布で試してください。'); }
+  }
+  /* 色の上限。飛び値に引きずられないよう上位 1% を除いた最大に合わせる */
+  function grow(field) { for (let q = 0; q < 4; q++) { const v = []; for (let i = q; i < field.length; i += 12) v.push(field[i]); v.sort((a, b) => a - b); scaleTop[q] = Math.max(scaleTop[q], v[Math.floor(v.length * 0.985)]); } }
+  const nice = v => { const p = Math.pow(10, Math.floor(Math.log10(Math.max(v, 1e-6)))); for (const k of [1, 1.5, 2, 3, 5, 7, 10]) if (v <= k * p) return k * p; return v; };
+
+  // ---- 選択欄 ----
+  function group(host, title, items, value, pick) {
+    const h = document.createElement('h2'); h.textContent = title; const g = document.createElement('div'); g.className = 'group'; g.setAttribute('role', 'group'); g.setAttribute('aria-label', title);
+    for (const [v, label, small] of items) { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = esc(label) + (small ? '<small>' + esc(small) + '</small>' : ''); b.setAttribute('aria-pressed', v === value); b.onclick = () => { for (const c of g.children) c.setAttribute('aria-pressed', c === b); pick(v); }; g.append(b); } host.append(h, g);
+  }
+  function slide(host, label, min, max, step, value, show, set, hint) {
+    const d = document.createElement('div'); d.className = 'slide'; const id = 's' + Math.random().toString(36).slice(2); d.innerHTML = '<label for="' + id + '">' + esc(label) + '</label><output for="' + id + '">' + esc(show(value)) + '</output><input type="range" id="' + id + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + value + '">' + (hint ? '<small>' + esc(hint) + '</small>' : '');
+    const i = d.querySelector('input'), o = d.querySelector('output'); i.oninput = () => { o.textContent = show(+i.value); }; i.onchange = () => { set(+i.value); run(120); }; host.append(d);
+  }
+  function build() {
+    document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === S.tab));
+    const c = $('choices'), p = $('params'); c.replaceChildren(); p.replaceChildren(); const w = S.wear;
+    if (S.tab === 'wear') {
+      group(c, '動き', [['walk', '歩行'], ['run', '走行'], ['turn', '一回転'], ['stand', '立って風']], w.motion, v => { w.motion = v; if (v === 'stand' && !w.wind) w.wind = 3; if (v !== 'stand' && w.wind === 3) w.wind = 0; build(); run(); });
+      group(p, 'スカートの型紙', SHAPES, w.angle, v => { w.angle = v; run(); });
+      slide(p, '丈', 35, 85, 5, Math.round(w.length * 100), v => v + ' cm', v => { w.length = v / 100; });
+      slide(p, '風', 0, 8, 1, w.wind, v => v + ' m/s', v => { w.wind = v; }, w.motion === 'walk' || w.motion === 'run' ? '進む速さの向かい風は、0 m/s でも自動で入ります。' : '');
+      const d = document.createElement('details'); d.innerHTML = '<summary>風向き・空気・摩擦・細かさ</summary>'; p.append(d);
+      slide(d, '風が来る向き', 0, 180, 45, w.windFrom, v => ['前', '斜め前', '横', '斜め後ろ', '後ろ'][v / 45], v => { w.windFrom = v; });
+      slide(d, '一緒に動く空気の厚み', 0, 15, 1, Math.round(w.airLayer * 100), v => v + ' cm', v => { w.airLayer = v / 100; }, '布が揺れると、周りの空気も連れて動きます。0にすると真空に近い揺れ方です。実測のない仮定値です。');
+      slide(d, '体との摩擦係数', 0, 0.8, 0.05, w.mu, v => v.toFixed(2), v => { w.mu = v; });
+      slide(d, '網目の間隔', 1.6, 3.2, 0.2, w.h * 100, v => v.toFixed(1) + ' cm', v => { w.h = v / 100; }, '細かいほどひだの形が正確になり、計算は長くなります。');
+    } else if (S.tab === 'fold') {
+      group(c, 'しわの種類', Object.entries(FOLDS).map(([k, f]) => [k, f.name]), S.fold, v => { S.fold = v; S.amount = FOLDS[v].start; build(); run(); });
+      if (S.fold === 'pull') group(p, '布目の向き', [[0, 'たて地', '線がずれと直角'], [45, 'バイアス', '線が45°']], S.grain.pull, v => { S.grain.pull = v; run(); });
+      if (S.fold === 'cowl') group(p, '布目の向き', [[0, 'たて地'], [45, 'バイアス']], S.grain.cowl, v => { S.grain.cowl = v; run(); });
+      if (S.fold === 'elbow') slide(p, '袖のゆとり', 10, 70, 10, Math.round(S.slack * 100), v => '腕まわりの ' + v + '%', v => { S.slack = v / 100; });
+      if (S.fold === 'stack') slide(p, '裾幅（一周）', 34, 52, 2, Math.round(S.girth * 100), v => v + ' cm', v => { S.girth = v / 100; });
+      $('amount').value = S.amount * 100; $('amountName').textContent = FOLDS[S.fold].slider;
+    } else {
+      group(c, '試験', Object.entries(TESTS), S.test, v => { S.test = v; build(); run(); });
+      if (S.test === 'drapeTest') slide(p, '落とし始めの波の数', 3, 10, 1, S.drapeStart, v => v + '', v => { S.drapeStart = v; }, '同じ布でも、落とし方で最後の山の数が変わります。');
+      if (S.test === 'cantilever') { group(p, '帯の向き', [[0, 'たて'], [1, 'よこ']], S.stripGrain, v => { S.stripGrain = v; S.overhang = null; build(); run(); }); const f = CP.fabric(S.fabric), cl = CP.theory.bendingLength(S.stripGrain ? f.bendWeft : f.bendWarp, f.weight) * 100; slide(p, '張り出し', +(cl).toFixed(1), +(cl * 4).toFixed(1), 0.1, +((S.overhang || cl / 50) * 100).toFixed(1), v => v.toFixed(1) + ' cm', v => { S.overhang = v / 100; }); }
+      if (S.test === 'swing') { slide(p, '吊る長さ', 20, 90, 5, Math.round(S.strip * 100), v => v + ' cm', v => { S.strip = v / 100; }); group(p, '空気', [[false, 'なし', '理論と比べる'], [true, 'あり']], S.air, v => { S.air = v; run(); }); }
+    }
+    $('transport').hidden = S.tab !== 'wear'; $('amountRow').hidden = S.tab !== 'fold'; spec(); explain();
+  }
+  function fabrics() {
+    const host = $('fabrics'); host.replaceChildren();
+    for (const f of CP.fabrics) { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', f.code === S.fabric); b.innerHTML = '<i style="background-color:' + f.color + '"></i><b>' + esc(f.use) + '</b><span>' + Math.round(f.weight * 1000) + ' g/m²</span>'; b.onclick = () => { S.fabric = f.code; S.overhang = null; for (const c of host.children) c.setAttribute('aria-pressed', c === b); build(); run(); }; host.append(b); if (f.code === S.fabric) requestAnimationFrame(() => { host.scrollLeft = b.offsetLeft - host.offsetLeft - 40; }); }
+  }
+  function spec() {
+    const f = CP.fabric(S.fabric), c = CP.theory.bendingLength(Math.sqrt(f.bendWarp * f.bendWeft), f.weight) * 100, fall = CP.theory.terminal(f.weight);
+    $('spec').innerHTML = '<div class="wide">' + esc(f.spec) + '</div><dt>曲げ たて/よこ</dt><dd>' + fix(f.bendWarp * 1e6, 1) + ' / ' + fix(f.bendWeft * 1e6, 1) + ' µN·m</dd><dt>せん断</dt><dd>' + fix(f.shear, 0) + ' N/m</dd><dt>曲げ長さ</dt><dd>' + fix(c, 2) + ' cm</dd><dt>落ちる速さ</dt><dd>' + fix(fall, 1) + ' m/s</dd>';
+  }
+
+  // ---- 結果の欄 ----
+  const figure = (name, value, unit, sub) => '<div><dt>' + esc(name) + '</dt><dd>' + value + '<small>' + esc(unit || '') + '</small>' + (sub ? '<span>' + esc(sub) + '</span>' : '') + '</dd></div>';
+  const wave = (v, k) => { let c = 0, s = 0; v.forEach((q, i) => { const a = 2 * Math.PI * k * i / v.length; c += q * Math.cos(a); s += q * Math.sin(a); }); return { amp: 2 * Math.hypot(c, s) / v.length, phase: Math.atan2(s, c) }; };
+  const unwrap = a => { const o = [a[0]]; for (let i = 1; i < a.length; i++) { let d = a[i] - a[i - 1]; d -= 2 * Math.PI * Math.round(d / (2 * Math.PI)); o.push(o[i - 1] + d); } return o; };
+  function panel() { $('graphBox').hidden = $('ledger').hidden = true; $('results').innerHTML = S.tab === 'wear' ? '' : '<dl class="figures"></dl>'; $('validation').hidden = !(S.tab === 'test' && S.test === 'drapeTest'); if (!$('validation').hidden) validate(); }
+  function summary(list) {
+    const yaw = unwrap(list.map(m => m.yaw)), hem = unwrap(list.map(m => m.hemYaw)), rel = list.map(m => ({ f: (m.front[1] + m.back[1]) / 2 - m.waist[1] })), y = rel.map(r => r.f);
+    return { yaw, hem, A: wave(yaw, 1), B: wave(hem, 1), bounce: Math.max(...y) - Math.min(...y), wide: Math.max(...list.map(m => m.wide)), start: list[0].wide, twist: Math.max(...yaw.map((v, i) => Math.abs(v - hem[i]))) };
+  }
+  function wearPanel() {
+    const list = frames.map(f => f.metric), s = summary(list), w = S.wear, T = mesh.period, cyc = mesh.cyclic; let lag = (s.B.phase - s.A.phase); lag -= 2 * Math.PI * Math.round(lag / (2 * Math.PI)); const ms = lag / (2 * Math.PI) * T * 1000, air = Math.max(...list.map(m => Math.hypot(...m.air))) / mesh.weightN, contact = Math.max(...list.map(m => Math.hypot(...m.body))) / mesh.weightN;
+    let h = '<dl class="figures">' + figure('スカートの重さ', fix(mesh.weightN / CP.G0 * 1000, 0), 'g', '布 ' + fix(mesh.areaM2, 2) + ' m²・裾まわり ' + fix((mesh.girth + w.angle * Math.PI / 180 * w.length) * 100, 0) + ' cm');
+    let say;
+    if (cyc) {
+      h += figure('裾の回り', '±' + fix(s.B.amp * DEG, 1), '°', '骨盤は ±' + fix(s.A.amp * DEG, 1) + '°') + figure('裾の遅れ', fix(ms, 0), 'ミリ秒', (ms < 0 ? '負は骨盤より先。' : '') + '周期ごとに±20ほど変わる') + figure('裾の上下', fix(s.bounce * 100, 1), 'cm', 'ウエストから見た動き');
+      const g = s.B.amp / s.A.amp; { const y = list.map(m => m.pin[1] / mesh.weightN); say = '裾は骨盤の約' + fix(g, 1) + '倍の大きさで回ります。ウエストが布を引き上げる力は、重さの' + fix(Math.min(...y), 1) + '倍から' + fix(Math.max(...y), 1) + '倍まで変わります' + (Math.min(...y) < 0 ? '（負の間は、布が体を押し上げています）。' : '。') + (air > 0.35 ? '空気から受ける力は最大で重さの' + fix(air * 100, 0) + '%あり、この布の動きは空気が大きく左右しています。' : '空気から受ける力は最大でも重さの' + fix(air * 100, 0) + '%で、布の重さが動きを決めています。'); }
+    } else if (w.motion === 'turn') {
+      h += figure('いちばん広がった半径', fix(s.wide * 100, 0), 'cm', '回り始めは ' + fix(s.start * 100, 0) + ' cm') + figure('腰に対する裾のねじれ', fix(s.twist * DEG, 0), '°', '最大') + figure('空気の力', fix(air * 100, 0), '%', '服の重さに対する最大');
+      const k = s.hem.reduce((b, v, i) => v > s.hem[b] ? i : b, 0); say = '腰が1秒で一回転する間に、裾は最大' + fix(s.twist * DEG, 0) + '°遅れます。腰が止まった後も回り続け、行き過ぎは' + fix((s.hem[k] - s.yaw[s.yaw.length - 1]) * DEG, 0) + '°です。';
+    } else {
+      h += figure('いちばん広がった半径', fix(s.wide * 100, 0), 'cm') + figure('空気の力', fix(air * 100, 0), '%', '服の重さに対する最大') + figure('体が押す力', fix(contact * 100, 0), '%', '服の重さに対する最大'); say = '風 ' + w.wind + ' m/s の中で、風上側の布は体に貼り付き、風下側だけがはためきます。';
+    }
+    $('results').innerHTML = h + '</dl><p class="finding">' + esc(say) + '</p><div class="actions"><button type="button" id="csv">数値をCSVで保存</button><button type="button" id="obj">このコマをOBJで保存</button></div>';
+    $('csv').onclick = saveCSV; $('obj').onclick = saveOBJ; $('graphBox').hidden = $('ledger').hidden = false; $('graphBox').querySelector('h2').textContent = cyc ? '1周期の動き' : '時間の経過'; $('scrub').max = frames.length - 1; graph();
+  }
+
+  // ---- グラフ ----
+  const xyz = (m, k, a) => m[k][a];
+  const QUANT = {
+    yaw: { name: '向き（骨盤と裾）', unit: '°', lines: [['骨盤', '--s1', m => m.yaw * DEG], ['裾', '--s2', m => m.hemYaw * DEG]], turn: true, note: '左向きが正。裾の線が右へずれている分が、布の遅れです。' },
+    z: { name: '裾の前後', unit: 'cm', lines: [['前の裾', '--s1', m => (m.front[2] - m.waist[2]) * 100], ['後ろの裾', '--s2', m => (m.back[2] - m.waist[2]) * 100]], note: 'ウエスト中心から見た位置。前が正。' },
+    y: { name: '裾の高さ', unit: 'cm', lines: [['前の裾', '--s1', m => m.front[1] * 100], ['後ろの裾', '--s2', m => m.back[1] * 100]], note: '床からの高さ。' },
+    fy: { name: '上下の力', unit: '重さ比', lines: [['ウエスト', '--s1', (m, w) => m.pin[1] / w], ['体', '--s2', (m, w) => m.body[1] / w], ['空気', '--s3', (m, w) => m.air[1] / w]], note: '上向きが正。スカートの重さを1とします。ウエストが1を超える瞬間は、落ちてくる布を引き上げています。' },
+    fz: { name: '前後の力', unit: '重さ比', lines: [['ウエスト', '--s1', (m, w) => m.pin[2] / w], ['体', '--s2', (m, w) => m.body[2] / w], ['空気', '--s3', (m, w) => m.air[2] / w]], note: '前向きが正。体の山は、膝や腿が前の布を押し出す瞬間です。' },
+  };
+  function series(q, list, w) { return QUANT[q].lines.map(l => { const v = list.map(m => l[2](m, w)); return QUANT[q].turn ? unwrap(v.map(a => a / DEG)).map(a => a * DEG) : v; }); }
+  let plot = null;
+  function graph() {
+    const q = QUANT[quantity], list = frames.map(f => f.metric), W = Math.max(300, $('graph').clientWidth || 340), H = W > 700 ? 230 : 190, L = 40, R = 8, Tp = 10, Bt = 24, data = series(quantity, list, mesh.weightN), old = past && past.metrics.length > 1 ? series(quantity, past.metrics, past.weightN) : [], all = data.concat(old).flat(); let lo = Math.min(...all), hi = Math.max(...all); const step = (() => { const r = (hi - lo) / 4 || 1, p = Math.pow(10, Math.floor(Math.log10(r))); return [1, 2, 5, 10].find(k => k * p >= r) * p; })(); lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+    const X = (i, n) => L + (W - L - R) * i / (n - 1), Y = v => Tp + (H - Tp - Bt) * (hi - v) / (hi - lo); let s = '<svg class="plot" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(q.name) + '">'; const dec = step < 0.1 ? 2 : step < 1 ? 1 : 0;
+    for (let v = lo; v <= hi + step / 2; v += step) s += '<line class="grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '"/><text x="' + (L - 6) + '" y="' + (Y(v) + 4) + '" text-anchor="end">' + fix(v, dec) + '</text>';
+    for (let k = 0; k <= 4; k++) s += '<text x="' + (L + (W - L - R) * k / 4) + '" y="' + (H - 5) + '" text-anchor="' + (k === 0 ? 'start' : k === 4 ? 'end' : 'middle') + '">' + (mesh.cyclic ? k * 25 + '%' : fix(mesh.period * k / 4, 1) + '秒') + '</text>';
+    const path = (v, col, dash) => '<polyline fill="none" stroke="var(' + col + ')" stroke-width="' + (dash ? 1.5 : 2) + '"' + (dash ? ' stroke-dasharray="5 4" opacity=".55"' : '') + ' stroke-linejoin="round" points="' + v.map((a, i) => X(i, v.length).toFixed(1) + ',' + Y(a).toFixed(1)).join(' ') + '"/>';
+    old.forEach((v, i) => { s += path(v, q.lines[i][1], true); }); data.forEach((v, i) => { s += path(v, q.lines[i][1]); }); s += '<line id="cursor" y1="' + Tp + '" y2="' + (H - Bt) + '" stroke="var(--soft)"/></svg>'; $('graph').innerHTML = s; plot = { X, data, W, L, R }; cursor();
+    $('graphNote').textContent = q.note + '単位は' + (q.unit === '重さ比' ? '服の重さに対する比' : q.unit) + '。' + (mesh.cyclic ? '0%は左足の接地。' : '') + (old.length ? '破線は1つ前の計算（' + past.label + '）。' : '布や丈を変えて計算すると、いまの線が破線で残り、比べられます。');
+  }
+  function cursor() { if (!plot || $('graphBox').hidden || !finished) return; const c = $('cursor'); if (!c) return; const x = plot.X(shown, frames.length); c.setAttribute('x1', x); c.setAttribute('x2', x); const q = QUANT[quantity]; $('legend').innerHTML = q.lines.map((l, i) => '<span><i style="border-color:var(' + l[1] + ')"></i>' + l[0] + ' ' + fix(plot.data[i][shown], q.unit === '重さ比' ? 2 : 1) + (q.unit === '重さ比' ? '' : ' ' + q.unit) + '</span>').join(''); }
+  function ledger() {
+    if (!finished || !frames.length) return; const m = frames[shown].metric, rows = [['ウエストが引く', m.pin], ['体が押す', m.body], ['空気', m.air], ['重力', m.gravity]], sum = [0, 1, 2].map(a => rows.reduce((t, r) => t + r[1][a], 0)), cell = v => '<td>' + fix(v[1], 3) + '</td><td>' + fix(v[2], 3) + '</td><td>' + fix(v[0], 3) + '</td>', diff = Math.hypot(...sum.map((v, a) => v - m.inertia[a]));
+    $('ledger').innerHTML = '<h2>この瞬間の力を検算</h2><div class="scroll"><table><thead><tr><th>スカート全体にかかる力（N）</th><th>上</th><th>前</th><th>左</th></tr></thead><tbody>' + rows.map(r => '<tr><th>' + r[0] + '</th>' + cell(r[1]) + '</tr>').join('') + '<tr class="sum"><th>合計</th>' + cell(sum) + '</tr><tr class="sum"><th>質量 × 加速度</th>' + cell(m.inertia) + '</tr></tbody></table></div><p class="hint">4つの力は別々に求めています。合計が質量×加速度と一致するのが運動方程式で、差は ' + (diff * 1000).toFixed(1) + ' mN（服の重さの ' + (diff / mesh.weightN * 100).toFixed(1) + '%）。連立方程式を途中で打ち切った分の誤差です。</p>';
+  }
+
+  // ---- しわ・試験の数値 ----
+  function scenePanel(m, rest) {
+    const F = CP.fabric(S.fabric); let h = '', say = ''; const f = (...a) => { h += figure(...a); };
+    if (S.tab === 'fold') {
+      $('amountOut').textContent = FOLDS[S.fold].out(m);
+      if (S.fold === 'pull') { f('引っ張る力', fix(m.tension, 1), 'N/m', '中央部の最大主張力'); f('しわの間隔（計算）', m.wave ? fix(m.wave * 1000, 0) : '–', 'mm', 'しわに直角に測った値'); f('しわの間隔（目安の式）', m.theory ? fix(m.theory * 1000, 0) : '–', 'mm', '2√π (B/T)^¼ √L'); f('しわの高さ', fix(m.amplitude * 1000, 1), 'mm'); say = S.grain.pull ? 'バイアスに裁つと、ずれの方向がたて糸そのものになります。糸は伸びないので張力が跳ね上がり、細い引きつれが走ります。' : 'たて地では、糸が互いに傾くだけでずれを吸収できます。同じずれでも張力は小さく、しわは太く浅くなります。'; if (m.theory && m.theory < 0.026) say += '理論の間隔が網目に近いので、計算のしわは実際より太く出ています。'; }
+      if (S.fold === 'elbow') { f('肘の角度', fix(m.angle, 0), '°'); f('いちばん鋭い折れ', fix(m.radius * 1000, 1), 'mm', '曲率半径（鋭い側2%の境）'); f('内側で余る長さ', fix(m.spare * 100, 1), 'cm', '筒の直径と曲げ角から'); f('布どうしの接触', String(m.pairs), '組'); say = '肘を曲げると、内側の道のりは外側より' + fix(m.spare * 100, 1) + 'cm短くなります。布は縮めないので、余りは必ず内側の折れに変わります。外側は張って、しわが消えます。'; }
+      if (S.fold === 'stack') { f('余った丈', fix(m.extra * 100, 1), 'cm'); f('いちばん鋭い折れ', fix(m.radius * 1000, 1), 'mm', '曲率半径'); f('靴と床が支える力', fix(m.body / m.weight * 100, 0), '%', 'ズボン片脚分の重さに対して'); f('上端を引く力', fix(m.pin / m.weight * 100, 0), '%', '負なら上から押し下げている'); say = '裾が甲で止まると、筒は上から押しつぶされます。筒は真っ直ぐには縮めないので、折れ目を互い違いに作って短くなります。'; }
+      if (S.fold === 'twist') { f('ねじり', fix(m.angle, 0), '°'); f('布目の傾き', fix(m.shear, 0), '°', '筒の周と高さから'); f('必要な力', fix(m.torque, 2), 'N·m', 'ひねる力のモーメント'); f('体を締める圧力', fix(m.pressure, 0), 'Pa', '最大。100 Pa は約 1 gf/cm²'); say = 'ねじると、らせんの片方の対角線だけが伸び、もう片方が縮みます。伸びた方向に張り、縮んだ方向に折れるので、しわは必ずらせんになります。'; }
+      if (S.fold === 'cowl') { f('つり点の間隔', fix(m.gap * 100, 0), 'cm'); f('中央のたるみ', fix(m.sag * 100, 1), 'cm'); f('つり点の力', fix(m.pull / m.weight * 100, 0), '%', '片側、布の重さに対して'); f('布目のずれ', fix(m.shear, 0), '°', '最大'); say = S.grain.cowl ? 'バイアスでは糸の格子がひし形につぶれて縁が縮むので、たるみは浅く、折れは丸くなります。' : 'たて地では縁の長さが変わらないので、余りがそのまま深くとがった折れになります。'; }
+    } else if (S.test === 'drapeTest') {
+      f('ドレープ係数（計算）', fix(m.dc, 3), ''); f('実測', fix(m.measured, 3), '', '同じ布の論文値'); f('山の数（計算）', String(m.folds), '', m.measuredFolds ? '実測は ' + m.measuredFolds : '実測の記載なし'); f('蓄えた曲げのエネルギー', fix(m.energy.bend * 1000, 2), 'mJ', 'せん断は ' + fix(m.energy.shear * 1000, 3) + ' mJ'); say = m.settled || rest ? 'ドレープ係数は、台からはみ出した輪のうち影になって残った割合です。0ならだらりと垂れ、1なら板のように張り出します。' : '重力をゆっくりかけています。落ち着くまで待ってください。';
+    } else if (S.test === 'cantilever') {
+      f('たれ角（計算）', fix(m.angle, 1), '°'); f('たれ角（理論）', fix(m.theory, 1), '°', '重い弾性線の厳密解'); f('曲げ長さ', fix(m.c * 100, 2), 'cm', '(B / 重さ)^⅓'); f('張り出し', fix(m.length * 100, 1), 'cm', '曲げ長さの ' + fix(m.length / m.c, 2) + ' 倍'); say = '橙の線が理論です。張り出しが曲げ長さのちょうど2倍になると、たれ角は41.5°になります。剛軟度試験の斜面が41.5°なのは、読んだ長さを半分にするだけで曲げ長さになるからです。';
+    } else {
+      f('周期（計算）', m.period ? fix(m.period, 2) : '測定中', m.period ? '秒' : ''); f('周期（空気なしの理論）', fix(m.theory, 2), '秒', '5.23 √(長さ/g)'); f('歩行1周期', fix(GAIT.clips.walk.frames / 60, 2), '秒', 'このラボの歩行モデル'); f('吊った長さ', fix(m.length * 100, 0), 'cm'); const T = GAIT.clips.walk.frames / 60, L = CP.G0 * (T / 5.2254) ** 2 * 100; say = '布の重さも硬さも周期には入りません。空気がなければ、決めるのは長さだけです。歩行の1周期と揃うのは約' + fix(L, 0) + 'cm。' + (S.air ? '空気を入れると、軽い布ほど周期が延び、早く止まります。' : '');
+    }
+    const box = $('results').querySelector('.figures'); if (box) box.innerHTML = h; let p = $('results').querySelector('.finding'); if (!p) { p = document.createElement('p'); p.className = 'finding'; $('results').append(p); } if (p.textContent !== say) p.textContent = say; if (S.test === 'swing' && S.tab === 'test' && trace) swingPlot(); void F;
+  }
+  function swingPlot() { let g = $('trace'); if (!g) { g = document.createElement('div'); g.id = 'trace'; $('results').append(g); } const W = Math.max(300, g.clientWidth), H = 120, t = trace.filter((_, i) => i % 3 === 0), t1 = Math.max(4, t[t.length - 1][0]), t0 = t[0][0], a = Math.max(...t.map(p => Math.abs(p[1])), 0.01); g.innerHTML = '<svg class="plot" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="裾の位置の時間変化"><line class="grid" x1="0" x2="' + W + '" y1="50" y2="50"/><polyline fill="none" stroke="var(--s1)" stroke-width="2" points="' + t.map(p => ((p[0] - t0) / (t1 - t0) * W).toFixed(1) + ',' + (50 - 42 * p[1] / a).toFixed(1)).join(' ') + '"/><text x="0" y="114">裾の振れ（最大 ' + fix(a * 100, 1) + ' cm）</text><text x="' + W + '" y="114" text-anchor="end">' + fix(t1, 0) + ' 秒</text></svg>'; }
+
+  /* 実測と予測。1 行 1 布、棒は曲げ剛性の測定法による予測の幅 */
+  function validate() {
+    const rows = DRAPE.rows.slice().sort((a, b) => a.measured - b.measured), W = Math.max(300, document.querySelector('main').clientWidth - (innerWidth >= 900 ? 82 : 32)), L = W > 600 ? 150 : 104, R = 14, rh = 27, H = rows.length * rh + 34, X = v => L + (W - L - R) * v; let s = '<svg class="plot" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="12布のドレープ係数。予測と実測">';
+    for (let k = 0; k <= 5; k++) s += '<line class="grid" x1="' + X(k / 5) + '" x2="' + X(k / 5) + '" y1="4" y2="' + (H - 26) + '"/><text x="' + X(k / 5) + '" y="' + (H - 8) + '" text-anchor="middle">' + (k / 5).toFixed(1) + '</text>';
+    rows.forEach((r, i) => { const y = 18 + i * rh, on = r.code === S.fabric; s += '<text x="0" y="' + (y + 4) + '" style="fill:var(--ink);font-weight:' + (on ? 700 : 400) + '">' + esc(CP.fabric(r.code).use) + '</text>'; if (r.kes) s += '<line x1="' + X(r.kes.dc) + '" x2="' + X(r.fast.dc) + '" y1="' + y + '" y2="' + y + '" stroke="var(--s1)" stroke-width="6" opacity=".28" stroke-linecap="round"/><circle cx="' + X(r.kes.dc) + '" cy="' + y + '" r="4.5" fill="var(--sheet)" stroke="var(--s1)" stroke-width="2"/>'; s += '<circle cx="' + X(r.fast.dc) + '" cy="' + y + '" r="4.5" fill="var(--s1)" stroke="var(--sheet)" stroke-width="1.5"/><path d="M' + X(r.measured) + ' ' + (y - 8) + 'v16" stroke="var(--s2)" stroke-width="3.5" stroke-linecap="round"/><title>' + r.code + '</title>'; });
+    s += '</svg>'; $('validation').innerHTML = '<h2>12布の予測と実測</h2><div class="legend"><span><i style="border-color:var(--s2);border-top-width:4px"></i>実測</span><span>● FAST法の曲げ剛性で予測</span><span>○ KES法の曲げ剛性で予測</span></div>' + s + '<p class="finding">' + esc(DRAPE.finding) + '</p><details><summary>数値の表</summary><div class="scroll"><table><thead><tr><th>布</th><th>実測</th><th>FAST</th><th>KES</th><th>山 実測</th><th>山 計算</th></tr></thead><tbody>' + rows.map(r => '<tr><th>' + r.code + ' ' + esc(CP.fabric(r.code).use) + '</th><td>' + fix(r.measured, 3) + '</td><td>' + fix(r.fast.dc, 3) + '</td><td>' + (r.kes ? fix(r.kes.dc, 3) : '–') + '</td><td>' + (r.measuredFolds || '–') + '</td><td>' + r.fast.folds + '</td></tr>').join('') + '</tbody></table></div></details><p class="hint">' + esc(DRAPE.method) + '</p>';
+  }
+
+  // ---- 解説 ----
+  const WHY = {"walk":["裾は、骨盤の動きを遅れて大きくなぞる","スカートはウエストだけで吊られています。骨盤が回ると、その動きはまずウエスト際の布に伝わり、布を下りながら裾へ届きます。だから裾は遅れ、先に行くほど大きく振れます。丈を35cmから85cmに伸ばすと、前の裾が前後に動く幅は約4cmから約24cmに増えました（夏スーツ地・半円）。","歩行中のウエストは、スカートの重さの0.5〜1.6倍の間で引かれています。グラフを「上下の力」にすると、1周期に2回の山が見えます。体が上下するたびに、布を引き上げては落としているからです。","絵や動きを作るなら、骨盤、腿、裾の順にずらすのが基本です。腿が前の布を押す瞬間は「体の圧力」で確かめられます。前の布は脚に押されて動き、後ろの布は風で脚から離れます。前後で動きの原因が違います。","同じ条件でも、周期ごとに裾の回りは±1.5°、遅れは±20ミリ秒ほど変わります。布の動きは毎回少しずつ違うので、1周期分の細かな差を布の差と読まないでください。"],"run":["走ると、布の重さはなくなり、3倍になる","両足が浮いている間、体と布は一緒に落ちています。布はウエストにぶら下がっていないので、ウエストを引く力はゼロを下回り、布が体を押し上げる瞬間さえあります。着地すると布だけが落ち続けようとして、ウエストは重さの約3倍を受けます。","ウエストのゴムやファスナーが受けるのは、静かに立ったときの重さではなく、この山です。スカートが走ると下がってくるのも、1歩ごとに引き下ろす力が3倍になるためです。","向かい風は体の速さで決まります。歩行の約2.3倍の速さなら、空気の力はその2乗の約5倍です。「前後の力」に切り替えると、夏スーツ地でも空気の力が布の重さと同じくらいになります。"],"turn":["回ると広がり、止まるとねじれる","回っている布の粒は、真っ直ぐ進もうとします。ウエストが引き戻しきれない分だけ外へ逃げ、裾が上がります。広がりを決めるのは回転の速さと型紙です。台形は布が足りず、全円は平らな円盤まで開けます。","腰が1秒で一回転するとき、裾の遅れは台形で約14°、半円で約46°、全円で約83°でした（夏スーツ地・55cm）。布が多いほど裾が重く遠くなり、回し始めにくく、止めにくくなるからです。","腰が止まった後が見どころです。半円と全円では、裾は遅れた分とほぼ同じ角度だけ行き過ぎ、脚に巻き付いて戻ります。台形はほとんど行き過ぎません。止まった瞬間に裾も止めると、布は板に見えます。"],"stand":["風上は貼り付き、風下ははためく","風の力は布の面に直角な成分でほぼ決まります。風上側は体に押し付けられて脚の形が出ます。風下側には支えがないので、布の重さと風がつり合う角度まで持ち上がります。","つり合いの目安は布の重さだけで決まります。布の欄の「落ちる速さ」は、水平に広げて落としたときに行き着く速さです。これより強い風なら、その布を持ち上げられます。サテンは約1m/s、コート地は約2.2m/sです。","ここでの風は一様で、体の後ろにできる渦は入っていません。布の後ろ側が実際に受ける風は、もっと弱く乱れています。"],"elbow":["布は縮めない。余りは内側に折れる","織物は、引いても押しても長さがほとんど変わりません。肘を曲げると、内側の道のりは「筒の太さ×曲げた角度」だけ外側より短くなります。縮めない布は、その差を折って隠すしかありません。","折れの鋭さは、布の曲げにくさで決まります。同じ角度まで曲げると、サテンはコート地より鋭く折れ、布どうしの重なりは2倍以上になりました。布を変えて「曲がり」の色で比べてください。","外側では布が張り、しわが消えて腕の形が出ます。内側の折れと外側の張りが揃って初めて、曲がった袖に見えます。ゆとりを増やすと、張りが消えて折れが深くなります。","袖口は、外側が張る分だけ肘へずり上がります。手首に固定した袖を曲げると、肘がつっぱるのはこのためです。"],"pull":["引きつれは、引っ張られた向きに走る","しわを寄せているのは、しわに直角な向きの圧縮です。布は押されるとすぐ座屈するので、引っ張りだけが残り、その向きに筋が並びます。しわの向きをたどれば、どこから引かれているかが分かります。","間隔の目安は λ = 2√π (B/T)^¼ √L です。Bは曲げ剛性、Tは張力、Lはしわの長さ。張力を16倍にしても間隔は半分にしかなりません。長さの方がよく効きます。","補正の現場でいえば、しわの間隔より向きと起点を見る方が確実です。間隔は布が変われば変わりますが、向きは力の向きのままです。","この布目の実験は、つかんだ布を真横にずらしています。たて地では格子が傾いて逃げますが、バイアスでは糸が突っ張ります。脇や股で引きつれの出方が布目によって違うのは、同じ理由です。"],"stack":["筒は、真っ直ぐには縮まない","裾が靴に当たると、余った丈は筒を上から押しつぶします。紙筒を押したときと同じで、筒は縮む代わりに、へこみと山を互い違いに並べて短くなります。","余りの少ないうちは足首の一か所だけが折れ、増えると上へ重なっていきます。下ほど深くつぶれるのは、自分より上の布の重さを受けるからです。","裾幅も効きます。幅34cmでは裾が足の甲で止まり、下ろした分がそのまま余ります。幅52cmでは裾が靴の外へ落ちて床に近づき、同じだけ下ろしても余りは半分ほどでした。ズボンの「クッション」は、丈だけでなく裾幅との組み合わせで決まります。"],"twist":["ねじると、片方の対角線だけが余る","筒をねじると、布の小さな四角はひし形になります。一方の対角線は伸び、もう一方は縮みます。布は縮む側を折って逃がすので、しわは伸びた対角線に沿って、らせんに並びます。","体をひねったときに脇から反対の肩へ走るしわ、絞った雑巾、ずれたストッキングは同じ形です。逆にひねると、しわの傾きも逆になります。","ねじりの力の多くは、布目をひし形に変えるために使われます。せん断の柔らかい布は静かに回り、硬い布は早く折れます。"],"cowl":["2点で吊ると、U字が重なる","上の縁は、2点の間隔より長いので垂れます。その下の布は縁に押し下げられ、また余って垂れます。こうしてU字が縦に重なります。首の後ろを留めたカウルネックや、座ったときの腿の布がこの形です。","つり点には布の重さの半分ずつがかかり、力は扇のように広がって下ります。筋がつり点に集まって見えるのは、そこから張力が出ているからです。","布目を45°にすると、自分の重さで格子がひし形につぶれ、縁の長さそのものが縮みます。このため縁のたるみは浅くなり（この条件で約9cm、たて地は約13cm）、折れは鋭さが取れて丸くなります。カウルネックをバイアスで裁つと、角のない柔らかいひだになる理由です。","代わりに、バイアスの服は着ているうちに裾が下がります。縫う前に吊っておく「吊り込み」は、この伸びを先に済ませる作業です。"],"drapeTest":["ひだの数は、一つには決まらない","台からはみ出した布は、下がるほど周が余ります。余りを波に変えるのがひだです。山を増やすと曲げのエネルギーが増え、減らすと布が十分に下がれません。山の数は、曲げにくさと重さの綱引きで決まります。","ただし答えは一つではありません。「落とし始めの波の数」を変えると、同じ布が違う山の数で落ち着きます。上位の状態どうしのエネルギーの差は2%以内で、どれも安定です。試験で同じ布を何度も落とし、裏返しても測るのはこのためでもあります。","曲げ長さは (B/重さ)^⅓ なので、曲げ剛性が8倍でも、重さが同じなら2倍です。硬さだけでなく重さも見ないと、落ち方は読めません。硬くて重い布と、柔らかくて軽い布は、同じように落ちます。"],"cantilever":["41.5°の斜面は、計算を省くためにある","細く切った布を台から押し出すと、自分の重さで垂れます。どれだけ出したらどれだけ垂れるかは、曲げ剛性と重さの比だけで決まります。この比の3乗根が「曲げ長さ」で、長さの単位を持ちます。","垂れ角がちょうど41.5°になる張り出しは、曲げ長さの2倍です。だから試験機の斜面は41.5°に作られ、目盛りを半分に読むだけで済みます。橙の理論線も、この角度を再現しています。","たてとよこを切り替えると、同じ布でも垂れ方が違います。型紙を90°回して置くだけで、フレアの落ち方が変わる理由です。"],"swing":["揺れの速さを決めるのは、長さだけ","吊った布の周期は 5.23 √(長さ/g) です。重い布でも軽い布でも、空気がなければ同じ速さで揺れます。振り子の2π（6.28）より短いのは、下ほど張力が小さく、裾が鞭のようにしなうからです。","空気を入れると、布の差が出ます。40cmの布では、サテンの周期が約4割、コート地が約1割延びました（一緒に動く空気を厚み6cmと仮定）。軽い布はゆっくり揺れて、早く止まります。","衣装の動きを作るときの目安になります。丈が4倍なら、揺れの周期は2倍です。長い裾を短い裾と同じ速さで揺らすと、布が軽く小さく見えます。"]};
+  function explain() { const key = S.tab === 'wear' ? S.wear.motion : S.tab === 'fold' ? S.fold : S.test, w = WHY[key]; $('why').innerHTML = w ? '<h2>' + esc(w[0]) + '</h2>' + w.slice(1).map(p => '<p>' + esc(p) + '</p>').join('') : ''; }
+
+  // ---- 書き出し ----
+  function save(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+  const fileName = () => 'cloth_' + S.fabric + '_' + S.wear.motion + '_' + S.wear.angle + '_' + Math.round(S.wear.length * 100);
+  function saveCSV() { const keys = ['front', 'back', 'gravity', 'air', 'body', 'pin', 'inertia'], head = ['frame', 't_s', 'pelvis_yaw_deg', 'hem_yaw_deg', 'hem_low_m', 'hem_top_m', 'hem_radius_m', 'body_pressure_max_Pa', ...keys.flatMap(k => ['x', 'y', 'z'].map(a => k + '_' + a + (k === 'front' || k === 'back' ? '_m' : '_N')))]; const list = frames.map(f => f.metric); save(fileName() + '.csv', '\ufeff' + head.join(',') + '\n' + list.map((m, i) => [i, (i / 60).toFixed(4), m.yaw * DEG, m.hemYaw * DEG, m.low, m.top, m.wide, m.pmax, ...keys.flatMap(k => m[k])].map(v => typeof v === 'number' && !Number.isInteger(v) ? v.toFixed(5) : v).join(',')).join('\n') + '\n', 'text/csv'); }
+  function saveOBJ() { const p = frames[shown].pos, out = ['# cloth-physics-lab ' + runLabel + ' frame ' + shown + ' / unit m, Y up, +Z front, UV m (U weft, V warp)']; for (let i = 0; i < p.length; i += 3) out.push('v ' + p[i].toFixed(5) + ' ' + p[i + 1].toFixed(5) + ' ' + p[i + 2].toFixed(5)); for (let i = 0; i < mesh.uv.length; i += 2) out.push('vt ' + mesh.uv[i + 1].toFixed(5) + ' ' + (-mesh.uv[i]).toFixed(5)); for (let t = 0; t < mesh.tris.length; t += 3) out.push('f ' + [0, 1, 2].map(k => (mesh.tris[t + k] + 1) + '/' + (t + k + 1)).join(' ')); save(fileName() + '_f' + shown + '.obj', out.join('\n') + '\n', 'text/plain'); }
+
+  // ---- 描画ループ ----
+  const rgb = h => [1, 3, 5].map(i => Math.pow(parseInt(h.slice(i, i + 2), 16) / 255, 1.0));
+  function arrows(m) {
+    if (!m || !finished || S.tab !== 'wear' || S.map >= 0) return ''; const W = $('stage').clientWidth, H = $('stage').clientHeight, k = 0.26 / mesh.weightN, o = m.waist, mid = [o[0], o[1] - S.wear.length * 0.45, o[2]]; let s = '';
+    for (const [name, from, f, col] of [['ウエスト', o, m.pin, '#7fb4ff'], ['重力', mid, m.gravity, '#c5b8ff'], ['体', mid, m.body, '#ffa377'], ['空気', mid, m.air, '#6fe0b4']]) { const a = stage.project(from), b = stage.project([0, 1, 2].map(i => from[i] + f[i] * k)), dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy); if (l < 9) continue; const ux = dx / l, uy = dy / l; s += '<g stroke="' + col + '" fill="' + col + '"><line x1="' + a[0] + '" y1="' + a[1] + '" x2="' + (b[0] - 7 * ux) + '" y2="' + (b[1] - 7 * uy) + '" stroke-width="3"/><path stroke="none" d="M' + b[0] + ' ' + b[1] + 'L' + (b[0] - 10 * ux - 5 * uy) + ' ' + (b[1] - 10 * uy + 5 * ux) + 'L' + (b[0] - 10 * ux + 5 * uy) + ' ' + (b[1] - 10 * uy - 5 * ux) + 'Z"/></g><text x="' + Math.max(4, Math.min(W - 48, b[0] + 6)) + '" y="' + Math.max(12, Math.min(H - 4, b[1] + (uy > 0 ? 14 : -4))) + '">' + name + '</text>'; } return s;
+  }
+  let lastTime = 0, lastLedger = -1;
+  function tick(now) {
+    requestAnimationFrame(tick); const dt = Math.min(0.1, (now - lastTime) / 1000); lastTime = now;
+    if (S.tab === 'wear' && finished && playing && frames.length) { clock += dt * rate * 60; const n = frames.length, i = Math.floor(clock) % n; if (i !== shown) { shown = i; dirty = true; } }
+    if (!dirty || !mesh || !latest) return; dirty = false; const f = S.tab === 'wear' && finished && frames.length ? frames[shown] : latest; if (f.pos.length !== mesh.n * 3) return;
+    stage.update(f.pos, f.field, S.map, f.body); const box = $('piece').getBoundingClientRect(), st = $('stage').getBoundingClientRect(), F = CP.fabric(S.fabric);
+    stage.draw({ back: [0.094, 0.129, 0.227], floor: [0.20, 0.26, 0.40], color: rgb(F.color), map: S.map >= 0, top: nice(scaleTop[Math.max(0, S.map)]), lines: true, body: !!f.body, pattern: { x: box.left - st.left + 4, y: st.bottom - box.bottom + 4, w: box.width - 8, h: box.height - 8 } });
+    $('overlay').innerHTML = arrows(f.metric);
+    if (S.tab === 'wear' && finished) { $('scrub').value = shown; $('frameNo').textContent = 'コマ ' + shown + ' / ' + (frames.length - 1) + '　' + (mesh.cyclic ? '周期の ' + Math.round(shown / frames.length * 100) + '%' : fix(shown / 60, 2) + ' 秒'); cursor(); if (!playing || now - lastLedger > 250) { ledger(); lastLedger = now; } }
+    if (S.map >= 0) $('scaleMax').textContent = fix(nice(scaleTop[S.map]), 0) + ' ' + CP.fields.FIELDS[S.map].unit;
+  }
+
+  // ---- 操作 ----
+  function maps() { const host = $('maps'); [['布地', -1], ...CP.fields.FIELDS.map((f, i) => [f.name, i])].forEach(([n, i]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.setAttribute('aria-pressed', i === S.map); b.onclick = () => { S.map = i; for (const c of host.children) c.setAttribute('aria-pressed', c === b); $('scale').hidden = i < 0; if (i >= 0) $('scaleName').textContent = CP.fields.FIELDS[i].name; note(i >= 0 ? CP.fields.FIELDS[i].note : ''); dirty = true; }; host.append(b); }); }
+  document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; if (S.tab === 'fold') S.amount = FOLDS[S.fold].start; past = S.tab === 'wear' ? past : null; build(); run(); });
+  document.querySelectorAll('[data-angle]').forEach(b => b.onclick = () => { stage.cam.yaw = +b.dataset.angle; dirty = true; });
+  $('play').onclick = () => { playing = !playing; $('play').textContent = playing ? '止める' : '再生'; clock = shown; dirty = true; }; setInterval(() => { const t = playing ? '止める' : '再生'; if ($('play').textContent !== t) $('play').textContent = t; $('play').disabled = !finished; }, 200);
+  $('scrub').oninput = () => { playing = false; shown = +$('scrub').value; clock = shown; dirty = true; }; $('rate').value = '0.25'; $('rate').onchange = () => { rate = +$('rate').value; };
+  $('amount').oninput = () => { S.amount = $('amount').value / 100; worker.postMessage({ type: 'amount', id: job, value: S.amount }); };
+  for (const k in QUANT) $('quantity').add(new Option(QUANT[k].name, k)); $('quantity').onchange = () => { quantity = $('quantity').value; if (finished) graph(); };
+  const pick = e => { if (!plot || !finished) return; const r = $('graph').getBoundingClientRect(), x = (e.clientX - r.left) / r.width * plot.W; playing = false; shown = Math.max(0, Math.min(frames.length - 1, Math.round((x - plot.L) / (plot.W - plot.L - plot.R) * (frames.length - 1)))); clock = shown; dirty = true; };
+  $('graph').onpointerdown = pick; $('graph').onpointermove = e => { if (e.buttons || e.pointerType === 'touch') pick(e); };
+  $('about').onclick = () => $('guide').showModal(); $('closeGuide').onclick = () => $('guide').close(); $('guide').onclick = e => { if (e.target === $('guide')) $('guide').close(); };
+  (function orbit() { const c = $('view'), P = new Map(); let gap = 0; c.onpointerdown = e => { P.set(e.pointerId, [e.clientX, e.clientY]); c.setPointerCapture(e.pointerId); gap = 0; }; const up = e => { P.delete(e.pointerId); gap = 0; }; c.onpointerup = c.onpointercancel = up;
+    c.onpointermove = e => { const a = P.get(e.pointerId); if (!a) return; const dx = e.clientX - a[0], dy = e.clientY - a[1]; P.set(e.pointerId, [e.clientX, e.clientY]); if (P.size === 1) { stage.cam.yaw -= dx * 0.0085; if (e.pointerType === 'mouse') stage.cam.pitch = Math.max(-0.35, Math.min(1.45, stage.cam.pitch + dy * 0.006)); } else { const q = [...P.values()], d = Math.hypot(q[0][0] - q[1][0], q[0][1] - q[1][1]); if (gap) stage.cam.distance *= Math.max(0.9, Math.min(1.1, gap / d)); gap = d; stage.cam.pitch = Math.max(-0.35, Math.min(1.45, stage.cam.pitch + dy * 0.003)); } dirty = true; };
+    c.addEventListener('wheel', e => { if (!e.ctrlKey && !e.altKey) return; e.preventDefault(); stage.cam.distance *= Math.exp(e.deltaY * 0.004); dirty = true; }, { passive: false }); })();
+  document.addEventListener('keydown', e => { if (S.tab !== 'wear' || !finished || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) || $('guide').open) return; if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { playing = false; shown = (shown + (e.key === 'ArrowRight' ? 1 : -1) + frames.length) % frames.length; clock = shown; dirty = true; e.preventDefault(); } });
+  let wide = 0; new ResizeObserver(() => { dirty = true; const w = document.body.clientWidth; if (w === wide) return; wide = w; if (finished && !$('graphBox').hidden) graph(); if (!$('validation').hidden) validate(); }).observe(document.body);
+  $('foot').innerHTML = '計算の式と検証は <a href="https://github.com/Aqq443/-/tree/main/cloth-physics-lab">cloth-physics-lab</a> にあります。歩行と走行の骨格は <a href="https://github.com/na-bey/gait-motion-lab">gait-motion-lab</a>（na-bey、MIT）で作ったものです。教育用の計算で、製品の品質や安全の判断には使えません。';
+  if (!stage) { note('この端末では立体表示（WebGL2）が使えません。'); return; }
+  window.__lab = { S, get frames() { return frames; }, get finished() { return finished; }, get metric() { return lastMetric; }, stage, run, redraw() { dirty = true; }, show(i) { playing = false; shown = i; clock = i; dirty = true; } };
+  maps(); fabrics(); build(); start(); requestAnimationFrame(tick);
+})();
+
+</script>
+</body>
+</html>

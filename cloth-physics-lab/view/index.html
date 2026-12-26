@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="description" content="実測された布の曲げ・せん断・目付から、歩く人のスカート、しわ、ドレープをその場で計算する教材">
+<title>服の物理ラボ</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<!-- cloth-physics-lab/build.js が作るファイルです。直すときは cloth-physics-lab/ の中を編集して作り直します -->
+<header>
+  <div><h1>服の物理ラボ</h1><p>実測された布の数値だけを入れて、動き・しわ・ドレープを計算します。</p></div>
+  <button type="button" id="about">読み方</button>
+</header>
+<main>
+  <nav class="tabs" role="tablist" aria-label="実験の種類">
+    <button type="button" role="tab" data-tab="wear">着て動く</button><button type="button" role="tab" data-tab="fold">しわ</button><button type="button" role="tab" data-tab="test">布を測る</button>
+  </nav>
+  <div class="bench">
+    <section class="table" aria-label="計算結果">
+      <div class="stage" id="stage">
+        <canvas id="view" aria-label="布の立体図。左右になぞると回ります"></canvas>
+        <svg id="overlay" aria-hidden="true"></svg>
+        <div class="status" id="status" role="status"></div>
+        <div class="angles" role="group" aria-label="見る向き"><button type="button" data-angle="0">前</button><button type="button" data-angle="1.5708">横</button><button type="button" data-angle="3.1416">後</button></div>
+        <div class="piece" id="piece"><span>型紙</span></div>
+        <div class="scale" id="scale" hidden><span id="scaleName"></span><i></i><span id="scaleMax"></span></div>
+      </div>
+      <div class="maps" role="group" aria-label="布の色分け" id="maps"></div>
+      <div class="transport" id="transport">
+        <button type="button" id="play" aria-label="再生">再生</button>
+        <input type="range" id="scrub" min="0" max="1" value="0" aria-label="コマを移動">
+        <select id="rate" aria-label="再生速度"><option value="0.125">⅛倍</option><option value="0.25">¼倍</option><option value="0.5">½倍</option><option value="1">等速</option></select>
+        <output id="frameNo"></output>
+      </div>
+      <div class="force" id="amountRow" hidden><label for="amount" id="amountName"></label><input type="range" id="amount" min="0" max="100" value="0"><output id="amountOut"></output></div>
+    </section>
+    <section class="notes">
+      <div class="block" id="choices"></div>
+      <div class="block"><h2>布</h2><div class="swatches" id="fabrics" role="group" aria-label="布"></div><dl class="spec" id="spec"></dl></div>
+      <div class="block" id="params"></div>
+    </section>
+  </div>
+  <section class="sheet" id="results"></section>
+  <section class="sheet" id="graphBox" hidden>
+    <div class="row"><h2>1周期の動き</h2><select id="quantity" aria-label="グラフの項目"></select></div>
+    <div id="legend" class="legend"></div>
+    <div id="graph"></div>
+    <p class="hint" id="graphNote"></p>
+  </section>
+  <section class="sheet" id="ledger" hidden></section>
+  <section class="sheet" id="validation" hidden></section>
+  <section class="sheet prose" id="why"></section>
+  <footer id="foot"></footer>
+</main>
+<dialog id="guide" aria-labelledby="guideTitle">
+  <div class="row"><h2 id="guideTitle">読み方</h2><button type="button" id="closeGuide">閉じる</button></div>
+  <h3>布は12種、すべて実測</h3>
+  <p>目付（1m²の重さ）、曲げ剛性、せん断剛性、引張の伸びは、公開論文に載った測定値です。見た目に合わせた調整係数は入れていません。</p>
+  <h3>立体と型紙は同じ瞬間</h3>
+  <p>左下の型紙には、立体と同じ力が同じ色で出ます。白い線はたて糸の向き（地の目）です。力がかかる場所を、裁断前の型紙の上で探せます。</p>
+  <h3>計算はその場で</h3>
+  <p>条件を変えるたびに、この端末の中で解き直します。通信はしません。「着て動く」は3周期分なじませてから1周期を記録するので、端末によって20秒から1分ほどかかります。</p>
+  <h3>信じてよい範囲</h3>
+  <p>布の伸び・曲げ・重さ・接触は、理論解と実測ドレープで確かめています。空気は簡略化したモデルで、縫い代、裏地、アイロンの折り目、糸の摩擦によるしわの残りは入っていません。体は架空の1体型です。</p>
+</dialog>
+<script id="engine">
+/*ENGINE*/
+</script>
+<script id="worker" type="text/plain">
+/*WORKER*/
+</script>
+<script id="gait" type="application/json">/*GAIT*/</script>
+<script id="drape" type="application/json">/*DRAPE*/</script>
+<script>
+/*GL*/
+/*APP*/
+</script>
+</body>
+</html>
