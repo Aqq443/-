@@ -1,0 +1,1851 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ダンスの力学</title>
+<meta name="description" content="ダウン、ウェーブ、ピルエットなど8つの動きの床反力と重心を、1コマずつ見る教材">
+<style>
+/* 配色: 稽古場のリノリウム床の灰、墨、左右の足は青と橙、重心は金 */
+:root{
+  --floor:#e6e9ee; --panel:#fbfcfd; --ink:#161c2b; --mute:#5a6377; --line:#cdd3de; --grid:#c6ccd8;
+  --L:#1f5fc8; --R:#cf4a14; --L-soft:#8fb4ec; --R-soft:#f0a180; --com:#f2b41c; --com-edge:#7d5200;
+  --body:#c9cedaff; --body-edge:#3a4256; --head:#d9dde6; --hot:#161c2b; --hot-ink:#fbfcfd; --bad:#a3281c;
+  --font:"Hiragino Sans","Yu Gothic UI","Noto Sans JP",system-ui,sans-serif; color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){
+  --floor:#1b2130; --panel:#232a3b; --ink:#eef1f8; --mute:#a4aec4; --line:#3a4359; --grid:#364058;
+  --L:#74a8ff; --R:#ff8d5c; --L-soft:#4a72b5; --R-soft:#b4623f; --com:#ffc93f; --com-edge:#ffe4a0;
+  --body:#8791a8; --body-edge:#10141f; --head:#a3acc0; --hot:#eef1f8; --hot-ink:#1b2130; --bad:#ffaea4; color-scheme:dark}}
+:root[data-theme=dark]{
+  --floor:#1b2130; --panel:#232a3b; --ink:#eef1f8; --mute:#a4aec4; --line:#3a4359; --grid:#364058;
+  --L:#74a8ff; --R:#ff8d5c; --L-soft:#4a72b5; --R-soft:#b4623f; --com:#ffc93f; --com-edge:#ffe4a0;
+  --body:#8791a8; --body-edge:#10141f; --head:#a3acc0; --hot:#eef1f8; --hot-ink:#1b2130; --bad:#ffaea4; color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--floor);color:var(--ink);font:16px/1.7 var(--font);font-variant-numeric:tabular-nums;-webkit-text-size-adjust:100%;overflow-x:hidden}
+h1,h2,h3,p,ul,ol,dl,dd,figure{margin:0}
+h1{font-size:1.3rem;line-height:1.3;letter-spacing:.02em}
+h2{font-size:1.02rem;line-height:1.45}
+h3{font-size:.95rem;line-height:1.5}
+button,select,input{font:inherit;color:inherit}
+button,select{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 12px;min-height:40px;cursor:pointer;font-weight:600;font-size:.88rem}
+button[aria-pressed=true]{background:var(--hot);color:var(--hot-ink);border-color:var(--hot)}
+:focus-visible{outline:3px solid var(--L);outline-offset:2px}
+.small{font-size:.8rem;color:var(--mute);line-height:1.6}
+[hidden]{display:none!important}
+main{max-width:1240px;margin:0 auto;padding:14px 14px 48px}
+header{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+header button{margin-left:auto}
+header p{flex-basis:100%;order:3}
+
+/* 動作の選択 */
+.moves{display:flex;gap:6px;overflow-x:auto;margin:0 -14px 10px;padding:2px 14px 8px;scrollbar-width:none}
+.moves::-webkit-scrollbar{display:none}
+.moves button{flex:none;padding:6px 13px;line-height:1.3;text-align:left}
+.moves small{display:block;font-weight:400;font-size:.7rem;color:var(--mute)}
+.moves button[aria-pressed=true] small{color:inherit;opacity:.8}
+
+.lab{display:grid;gap:16px}
+.watch,.read{min-width:0}
+.stage{position:relative;border-top:3px solid var(--ink)}
+.stage canvas{display:block;width:100%;height:min(108vw,58vh);touch-action:pan-y;cursor:grab}
+.count{position:absolute;left:2px;top:4px;pointer-events:none;line-height:1;display:flex;align-items:baseline;gap:8px}
+.count b{font-size:clamp(3.6rem,17vw,5.6rem);font-weight:800;letter-spacing:-.04em;min-width:.62em}
+.count span{font-size:.82rem;color:var(--mute);font-weight:600}
+.views{position:absolute;right:0;top:8px;display:flex;flex-direction:column;gap:5px}
+.views button{min-height:34px;padding:3px 10px;font-size:.78rem}
+.show{display:flex;gap:6px;flex-wrap:wrap;padding:6px 0 8px}
+.show button{min-height:34px;padding:4px 11px;font-size:.78rem}
+.show button::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:var(--dot,transparent);border:1.5px solid currentColor;vertical-align:0}
+
+/* 荷重の譜面。中心線の上が左足、下が右足 */
+.score{position:relative;background:var(--panel);border-block:1px solid var(--line);margin-inline:-14px}
+.score canvas{display:block;width:100%;height:112px;touch-action:none;cursor:ew-resize}
+.transport{display:flex;gap:7px;align-items:center;flex-wrap:wrap;padding:10px 0 0}
+.transport button{min-width:44px;min-height:44px;padding:4px 10px}
+#play{min-width:64px;background:var(--hot);color:var(--hot-ink);border-color:var(--hot)}
+.transport select{min-height:44px}
+.state{margin-left:auto;font-size:.84rem;font-weight:700;text-align:right;line-height:1.35}
+.state small{display:block;font-weight:400;color:var(--mute)}
+
+.read>section{padding:18px 0;border-top:1px solid var(--line)}
+.read>section:first-child{border-top:3px solid var(--ink);padding-top:14px}
+#lead{font-size:1.28rem;font-weight:750;line-height:1.5;text-wrap:balance;margin-bottom:6px}
+.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin:14px 0 4px}
+.facts div{padding:0 10px;border-left:1px solid var(--line)}
+.facts div:first-child{padding-left:0;border-left:0}
+.facts{align-items:end}.facts dt{font-size:.76rem;color:var(--mute);line-height:1.45}
+.facts dd{font-size:1.32rem;font-weight:750;line-height:1.3}
+.facts dd small{font-size:.76rem;font-weight:600;margin-left:2px}
+.facts dd i{display:block;font-style:normal;font-size:.72rem;font-weight:500;color:var(--mute)}
+.pair{display:grid;grid-template-columns:1fr 1fr;margin:14px 0 8px}
+.pair button:first-child{border-radius:6px 0 0 6px}.pair button:last-child{border-radius:0 6px 6px 0;border-left:0}
+.knob{display:grid;grid-template-columns:1fr auto;gap:0 12px;align-items:baseline;margin-top:12px}
+.knob label{font-size:.86rem;font-weight:600}
+.knob output{font-weight:700;font-size:.92rem}
+.knob input[type=range]{grid-column:1/-1;width:100%;height:32px;margin:0;accent-color:var(--ink)}
+.knob .switch{grid-column:2;width:22px;height:22px;accent-color:var(--ink)}
+.note{border-left:3px solid var(--com);padding:2px 0 2px 10px;font-size:.84rem;margin-top:10px}
+details>summary{cursor:pointer;font-size:.88rem;font-weight:600;padding:8px 0;min-height:40px}
+.body{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px}
+
+.plotbar{display:flex;gap:8px 14px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.plotbar select{max-width:100%}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:.8rem;font-weight:600}
+.legend span::before{content:"";display:inline-block;width:14px;height:3px;background:var(--c);margin-right:5px;vertical-align:middle}
+#plot{display:block;width:100%;height:190px;touch-action:none;cursor:ew-resize}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.84rem}
+th,td{padding:6px 8px 6px 0;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+td.wide{white-space:normal;text-align:left;min-width:11em;padding-left:6px;line-height:1.45}
+thead th{font-size:.74rem;color:var(--mute);font-weight:600}
+.eq{font-size:.86rem;display:grid;gap:8px;margin-top:8px}
+.eq div{display:grid;grid-template-columns:1fr auto;gap:2px 12px;border-bottom:1px solid var(--line);padding-bottom:7px}
+.eq b{font-weight:700;text-align:right}.eq span:nth-child(3){grid-column:1/-1}
+.ok{color:var(--L)}.ng{color:var(--bad)}
+.exports{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+#busy{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);background:var(--hot);color:var(--hot-ink);padding:6px 14px;border-radius:4px;font-size:.84rem;font-weight:600;pointer-events:none}
+footer{border-top:1px solid var(--line);padding-top:14px;margin-top:18px}
+a{color:var(--L)}
+
+dialog{border:0;border-radius:8px;background:var(--panel);color:var(--ink);width:min(820px,calc(100vw - 20px));max-height:calc(100dvh - 24px);padding:0;overflow:auto;overscroll-behavior:contain}
+dialog::backdrop{background:rgba(10,14,24,.6)}
+.dhead{position:sticky;top:0;background:var(--panel);display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 18px;border-bottom:1px solid var(--line);z-index:2}
+.dbody{padding:6px 18px 30px;font-size:.94rem;line-height:1.85}
+.dbody h3{font-size:1.06rem;margin:26px 0 6px}.dbody h4{font-size:.94rem;margin:16px 0 2px}
+.dbody p,.dbody ul,.dbody ol{max-width:44em;margin-bottom:9px}.dbody ul,.dbody ol{padding-left:1.3em}
+.dbody pre{background:var(--floor);padding:10px 12px;overflow-x:auto;font:.8rem/1.75 ui-monospace,Menlo,Consolas,monospace;border-radius:4px;margin:0 0 12px}
+.dbody table{font-size:.82rem;margin-bottom:12px}.dbody td{white-space:normal;text-align:left;vertical-align:top}.dbody th{text-align:left}
+#sheetView{width:100%;display:block}
+
+@media (min-width:980px){
+  main{padding:20px 24px 60px}
+  .moves{margin-inline:0;padding-inline:0;overflow:visible;flex-wrap:wrap}
+  .lab{grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:34px;align-items:start}
+  .watch{position:sticky;top:12px}
+  .stage canvas{height:min(56vh,600px);touch-action:none}
+  .score{margin-inline:0}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>ダンスの力学</h1>
+  <button type="button" id="openGuide">しくみと出典</button>
+  <p class="small">8つの動きで、足が床をどう押しているかを1コマずつ見る教材です。数値はすべてこの画面の中で計算しています。</p>
+</header>
+<nav class="moves" id="moves" aria-label="動きを選ぶ"></nav>
+<div class="lab">
+  <div class="watch">
+    <div class="stage">
+      <canvas id="stage" role="img" aria-label="踊る人体と床反力。左右のドラッグで向きを変えられます"></canvas>
+      <div class="count" aria-hidden="true"><b id="count"></b><span id="half"></span></div>
+      <div class="views" id="views" role="group" aria-label="見る向き"><button type="button" data-az="25" data-el="7">斜め</button><button type="button" data-az="0" data-el="5">正面</button><button type="button" data-az="-90" data-el="4">横</button><button type="button" data-az="0" data-el="84">真上</button></div>
+      <div id="busy" role="status" hidden>計算中</div>
+    </div>
+    <div class="show" id="show" role="group" aria-label="重ねて表示するもの">
+      <button type="button" data-k="force" style="--dot:var(--L)">床反力</button><button type="button" data-k="com" style="--dot:var(--com)">重心と足圧中心</button><button type="button" data-k="trail">軌跡</button><button type="button" data-k="stick">骨だけ</button><button type="button" data-k="ghost">手本を重ねる</button>
+    </div>
+    <div class="score"><canvas id="score" role="slider" tabindex="0" aria-label="荷重の譜面。左右キーで1コマずつ動きます" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></canvas></div>
+    <div class="transport">
+      <button type="button" id="play" aria-label="再生">▶</button>
+      <button type="button" id="prev" aria-label="前のコマ">‹</button><button type="button" id="next" aria-label="次のコマ">›</button>
+      <select id="speed" aria-label="再生の速さ"><option value="1">等速</option><option value=".5">½ 倍</option><option value=".25">¼ 倍</option><option value=".125">⅛ 倍</option></select>
+      <button type="button" id="sound" aria-pressed="false">音 なし</button>
+      <p class="state"><span id="support"></span><small id="clock"></small></p>
+    </div>
+  </div>
+  <div class="read">
+    <section aria-live="polite">
+      <p id="lead"></p><p id="why"></p>
+      <dl class="facts" id="facts"></dl>
+      <div class="pair" id="pair" role="group" aria-label="手本と崩した例"><button type="button" data-set="good">手本</button><button type="button" data-set="bad">崩した例</button></div>
+      <p class="small" id="badNote"></p>
+    </section>
+    <section>
+      <h2>条件を変えて解き直す</h2>
+      <div id="knobs"></div>
+      <p class="note" id="limit" hidden></p>
+      <details><summary>体格を変える</summary><div class="body" id="bodyKnobs"></div></details>
+    </section>
+    <section>
+      <div class="plotbar"><select id="quantity" aria-label="グラフの項目"></select><div class="legend" id="legend"></div></div>
+      <canvas id="plot" role="img" aria-label="選んだ量のグラフ。ドラッグでコマを移動"></canvas>
+      <p class="small" id="plotNote"></p>
+    </section>
+    <section>
+      <h2>この瞬間、脚は何をしているか</h2>
+      <div class="scroll"><table><thead><tr><th>関節</th><th>角度</th><th>モーメント</th><th>パワー</th><th style="text-align:left;padding-left:6px">読み方</th></tr></thead><tbody id="joints"></tbody></table></div>
+      <p class="small" style="margin-top:8px">モーメントは関節まわりの正味の回す力（N·m）、パワーは正なら動きを生み、負なら受け止めています（W）。どの筋がどれだけ働いたかまでは分かりません。</p>
+    </section>
+    <section>
+      <h2>検算</h2>
+      <p class="small">はじめに今の1コマ、続けて全コマを調べた結果です。</p>
+      <div class="eq" id="equation"></div>
+      <h3 style="margin-top:18px">全コマの検査</h3>
+      <div class="eq" id="audit"></div>
+    </section>
+    <section>
+      <h2>手元に残す</h2>
+      <p class="small">BVH は24関節、cm。Blender などの3Dソフトで開けます。CSV は1コマ1行です。</p>
+      <div class="exports"><button type="button" id="bvh">BVH を保存</button><button type="button" id="csv">CSV を保存</button><button type="button" id="strip">連続図を見る</button></div>
+    </section>
+  </div>
+</div>
+<footer class="small">架空の体格で合成した動きです。実在の人を計測したものではなく、診断や指導の基準には使えません。<a href="./">画像生成パネル</a></footer>
+</main>
+<dialog id="sheet" aria-labelledby="sheetTitle"><div class="dhead"><h2 id="sheetTitle">連続図</h2><span style="display:flex;gap:8px"><button type="button" id="saveSheet">PNG を保存</button><button type="button" data-close>閉じる</button></span></div><canvas id="sheetView"></canvas></dialog>
+<dialog id="guide" aria-labelledby="guideTitle"><div class="dhead"><h2 id="guideTitle">しくみと出典</h2><button type="button" data-close>閉じる</button></div><div class="dbody"><h3>何を決めて、何を計算しているか</h3>
+<p>体の動きを手で全部描いてから力を測るのではなく、振付と力学で分担しています。</p>
+<div class="scroll"><table><thead><tr><th>振付として決めるもの</th><th>力学から決まるもの</th></tr></thead><tbody>
+<tr><td>関節の向き、足を置く場所と時刻</td><td>骨盤の前後左右の位置、重心の軌道</td></tr>
+<tr><td>左右の足に乗せる割合、膝の深さ</td><td>床反力、足圧中心、必要な摩擦</td></tr>
+<tr><td>ピルエットの回転数、力をかける時間帯</td><td>必要な角運動量、各瞬間の回転の速さ</td></tr>
+<tr><td>ジュテの滞空時間、脚と腕の形</td><td>踏み切りと着地の力、空中での胴体の傾き</td></tr></tbody></table></div>
+<p>だから、テンポや腕の開きを変えると、姿勢そのものが力の釣り合う位置へ動きます。</p>
+
+<h3>計算の順番</h3>
+<ol>
+<li>拍に合わせて関節の向きと足の置き場所を並べ、1秒約60コマにします。</li>
+<li>膝の深さから骨盤の高さを決めます。ジュテだけは、鉛直の床反力を先に設計して2回積分し、重心の高さを決めます。</li>
+<li>全身15分節の加速度と回転から、角運動量の変化を求めます。</li>
+<li>決めた荷重の割合に足圧中心が合うように、重心の前後左右の軌道を解きます。</li>
+<li>骨盤をその位置へ動かし、脚の逆運動学を解き直します。2〜5を、ずれが0.002 mm未満になるまで繰り返します。</li>
+<li>できあがった姿勢だけを使って、床反力と関節モーメントを最初から計算し直します。</li></ol>
+
+<h3>座標と式</h3>
+<p>本人から見て +X が左、+Y が上、+Z が前、床は Y＝0 です。D² は時間の2階差分、M は体重、c は重心、p は足圧中心、H は重心まわりの角運動量です。</p>
+<pre>床反力          F = M (D²c + g)
+角運動量        dH/dt = (p − c) × F + 鉛直軸の自由モーメント
+左右の重心      (Fy/(M·cy) − D²) cx = Fy/(M·cy) · px − (dHz/dt)/(M·cy)
+前後の重心      (Fy/(M·cy) − D²) cz = Fy/(M·cy) · pz + (dHx/dt)/(M·cy)
+空中            F = 0、D²c = −g、dH/dt = 0
+回転の速さ      ω = (H − 腕と脚だけが持つ分) / 慣性モーメント</pre>
+<p>重心の式は、ロボットの歩行で使われる「ZMP（足圧中心）を指定して重心を解く」方法と同じ考え方です。全身の質量分布を使って繰り返し補正する点は、Kagami らの方法に近いものです。</p>
+
+<h3>体のモデル</h3>
+<ul>
+<li>24関節、15分節。骨の長さは身長に対する比（Drillis と Contini の表。Winter の教科書などに収録）で決めています。</li>
+<li>質量、重心位置、慣性モーメントは de Leva（1996）の男女別の平均値です。質量比は合計が1になるよう補正しています。</li>
+<li>足は、かかと・母趾球・つま先の3点。かかとを上げるときは母趾球、つま先を上げるときはかかとが軸です。</li></ul>
+
+<h3>置いている仮定</h3>
+<ul>
+<li><b>両足で立つときの分担。</b>全身の合計は動きから一つに決まりますが、左右への分け方は決まりません。鉛直の割合は振付で与え、水平の力は各足から重心へ向かう成分と、両足で体をねじる成分に分けています。ねじる成分は、必要な摩擦係数が0.5を超えない範囲に抑え、残りを足裏のねじれに回しています。</li>
+<li><b>足裏の中の圧力。</b>平らな足では足首と母趾球の間、かかとが上がると母趾球に置いています。面圧の分布は計算していません。</li>
+<li><b>ピルエットの勢いの変化。</b>回転中に足元の摩擦で約3分の2まで減り、着地で0になる形を与えています。</li>
+<li><b>着地の衝撃。</b>滑らかな力の形を使っているので、実際に出る鋭い山は現れません。バレエの着地の計測をまとめた論文では、最大値は体重の1.4〜9.6倍と幅があります。</li></ul>
+
+<h3>この教材で言えないこと</h3>
+<ul>
+<li>動きは手で設計した一例で、実在のダンサーの計測ではありません。沈みの深さや腕の角度に「正解」の意味はありません。</li>
+<li>関節モーメントは正味の値です。個々の筋の力、腱や靭帯の負担、けがの危険は分かりません。</li>
+<li>靴、衣装、床の柔らかさ、体の揺れは入っていません。</li>
+<li>「適合」は、計算の中で物理の条件を満たしたという意味です。上手さや、実測との一致を示すものではありません。</li></ul>
+
+<h3>動きごとの根拠</h3>
+<div class="scroll"><table><thead><tr><th>動き</th><th>参考にした研究と、使い方</th></tr></thead><tbody>
+<tr><td>ダウン</td><td>佐藤ら（2013）。100 BPM のダウンで、首の折れが他の関節に遅れる時間は、熟練者が約4分の1周期、非熟練者が約半周期。手本と崩した例の「首の遅れ」に使いました。<a href="https://ojs.ub.uni-konstanz.de/cpa/article/view/5535" target="_blank" rel="noopener">論文</a></td></tr>
+<tr><td>アップ</td><td>三浦ら（2011）。テンポを上げていくと、膝を伸ばすアップが曲げるダウンに入れ替わる。平均で非ダンサー125 BPM、ダンサー164 BPM。<a href="https://doi.org/10.1051/bioconf/20110100063" target="_blank" rel="noopener">論文</a>　ダウンのほうが安定することも報告されています。<a href="https://www.jstage.jst.go.jp/article/jsaisigtwo/2010/SKL-06/2010_04/_article/-char/ja" target="_blank" rel="noopener">報告</a></td></tr>
+<tr><td>サイドステップ</td><td>佐藤ら（2016）。首と他の部位の約4分の1周期のずれは熟練者だけに見られ、技能を分ける要素とされました。<a href="https://pubmed.ncbi.nlm.nih.gov/27111833/" target="_blank" rel="noopener">論文</a></td></tr>
+<tr><td>ウェーブ</td><td>佐藤ら（2014）。伝わる速さのばらつきが、技能の差を最もよく表した。計測されたのは腕のウェーブで、体のウェーブに当てはめたのはこの教材の判断です。<a href="https://pubmed.ncbi.nlm.nih.gov/24615271/" target="_blank" rel="noopener">論文</a></td></tr>
+<tr><td>サルサ</td><td>Centrone ら（2024）が、骨盤と下肢の動きで体重を移す「キューバンモーション」を、講師1名のモーションキャプチャで分析しています。この教材の波形は独自の設計です。<a href="https://doi.org/10.1007/s42978-024-00312-w" target="_blank" rel="noopener">論文</a></td></tr>
+<tr><td>ムーンウォーク</td><td>片足だけが滑る理由を、左右の荷重と静止摩擦・動摩擦の差で説明した Allain（2009）の解説。<a href="https://www.scienceblogs.com/dotphysics/2009/06/26/the-physics-of-michael-jacksons-moonwalk" target="_blank" rel="noopener">解説</a></td></tr>
+<tr><td>ピルエット</td><td>回転数が増えるほど、熟練者は大きな鉛直の角運動量を作る（Sports Biomechanics, 2014）。<a href="https://read.qxmd.com/read/25325768/generation-of-vertical-angular-momentum-in-single-double-and-triple-turn-pirouette-en-dehors-in-ballet" target="_blank" rel="noopener">論文</a>　スポッティングの定義は Haber と Schärli（2021）。<a href="https://doi.org/10.3389/fpsyg.2021.540396" target="_blank" rel="noopener">論文</a></td></tr>
+<tr><td>グラン・ジュテ</td><td>空中で脚の位置を変えると、頭と胴体が短い間ほぼ水平に進み、浮いて見える（Laws, 1985）。<a href="https://physicstoday.aip.org/features/the-physics-of-dance" target="_blank" rel="noopener">記事</a>　着地の力の範囲は Mattiussi らの総説。<a href="https://research.stmarys.ac.uk/id/eprint/4704/" target="_blank" rel="noopener">論文</a></td></tr></tbody></table></div>
+<h4>方法の参考</h4>
+<ul>
+<li>de Leva, P. (1996). Adjustments to Zatsiorsky-Seluyanov's segment inertia parameters. Journal of Biomechanics.</li>
+<li>Kagami, S. ほか (2002). A Fast Dynamically Equilibrated Walking Trajectory Generation Method of Humanoid Robot. Autonomous Robots 12, 71–82.</li>
+<li>Kajita, S. ほか (2003). Biped Walking Pattern Generation by using Preview Control of Zero-Moment Point. ICRA.</li>
+<li>歩行と走行を同じように見られる教材 <a href="https://github.com/na-bey/gait-motion-lab" target="_blank" rel="noopener">Gait Motion Lab</a>（na-bey）から着想を得ました。コードは流用せず、新しく書いています。</li></ul>
+
+<h3>コードを使う人へ</h3>
+<p>計算は <code>Engine</code> と <code>Moves</code> にまとまっていて、画面とは独立しています。このページの開発者ツールで次のように呼べます。</p>
+<pre>const clip = Moves.make('down', { height: 1.70, mass: 60, sex: 'M' }, { bpm: 110, depth: 7 });
+clip.frames[0].F            // 床反力 [左, 上, 前] N
+Insight.audit(clip)         // 検査の結果
+Engine.toBVH(clip)          // BVH の文字列</pre>
+<p>動きを足すときは、<code>Moves</code> の一覧に振付の関数を1つ加えます。足の置き場所、荷重の割合、膝の深さ、関節の向きを拍の関数で書けば、残りは同じ計算で解けます。追加したら、必ず「全コマの検査」を通してください。</p>
+</div></dialog>
+
+<script>
+/* ============================================================================
+   1. 力学エンジン
+   座標は本人から見て X=左、Y=上、Z=前。床は Y=0。内部の単位は m, kg, s, rad。
+   DOM に触らないので、この <script> だけを取り出して Node でも動く。
+   ========================================================================== */
+const Engine = (() => {
+'use strict';
+const G = 9.80665, RAD = Math.PI / 180, DEG = 180 / Math.PI;
+const SIDES = ['L', 'R'], SGN = { L: 1, R: -1 };
+
+/* ---- 3次元の道具。行列は行優先の9要素、列ベクトルに左から掛ける ---- */
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const mulS = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const len = a => Math.hypot(a[0], a[1], a[2]);
+const unit = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const mv = (m, v) => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]];
+const tv = (m, v) => [m[0] * v[0] + m[3] * v[1] + m[6] * v[2], m[1] * v[0] + m[4] * v[1] + m[7] * v[2], m[2] * v[0] + m[5] * v[1] + m[8] * v[2]];
+const mm = (a, b) => {
+  const o = new Array(9);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) o[3 * i + j] = a[3 * i] * b[j] + a[3 * i + 1] * b[3 + j] + a[3 * i + 2] * b[6 + j];
+  return o;
+};
+const tr = m => [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]];
+const cols = (x, y, z) => [x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]];
+const ID = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+/** 度。Rz(z)·Ry(y)·Rx(x)。+x は前へ倒す、+y は左を向く、+z は右へ傾く */
+function rot(x = 0, y = 0, z = 0) {
+  const a = Math.cos(x * RAD), b = Math.sin(x * RAD), c = Math.cos(y * RAD), d = Math.sin(y * RAD), e = Math.cos(z * RAD), f = Math.sin(z * RAD);
+  return [e * c, e * d * b - f * a, e * d * a + f * b, f * c, f * d * b + e * a, f * d * a - e * b, -d, c * b, c * a];
+}
+/** rot の逆。[z, y, x] の順（度） */
+const euler = m => [Math.atan2(m[3], m[0]) * DEG, Math.asin(Math.max(-1, Math.min(1, -m[6]))) * DEG, Math.atan2(m[7], m[8]) * DEG];
+/** 回転ベクトル（rad）から行列 */
+function exp(w) {
+  const t = len(w);
+  if (t < 1e-12) return ID;
+  const [x, y, z] = mulS(w, 1 / t), c = Math.cos(t), s = Math.sin(t), k = 1 - c;
+  return [c + x * x * k, x * y * k - z * s, x * z * k + y * s, y * x * k + z * s, c + y * y * k, y * z * k - x * s, z * x * k - y * s, z * y * k + x * s, c + z * z * k];
+}
+function log(m) {
+  const v = [m[7] - m[5], m[2] - m[6], m[3] - m[1]], s = len(v) / 2, c = (m[0] + m[4] + m[8] - 1) / 2;
+  const t = Math.atan2(s, c);
+  return s < 1e-9 ? mulS(v, .5) : mulS(v, t / (2 * s));
+}
+const slerp = (a, b, w) => w <= 0 ? a : w >= 1 ? b : mm(a, exp(mulS(log(mm(tr(a), b)), w)));
+/** 真下(-Y)を単位ベクトル d へ最短で運ぶ回転 */
+function fromDown(d) {
+  const ax = cross([0, -1, 0], d), s = len(ax), c = -d[1];
+  return s < 1e-9 ? ID : exp(mulS(ax, Math.atan2(s, c) / s));
+}
+function solve3(m, b) {
+  const [a, c, d, e, f, g, h, i, j] = m, D = a * (f * j - g * i) - c * (e * j - g * h) + d * (e * i - f * h);
+  return [(b[0] * (f * j - g * i) - c * (b[1] * j - g * b[2]) + d * (b[1] * i - f * b[2])) / D,
+    (a * (b[1] * j - g * b[2]) - b[0] * (e * j - g * h) + d * (e * b[2] - b[1] * h)) / D,
+    (a * (f * b[2] - b[1] * i) - c * (e * b[2] - b[1] * h) + b[0] * (e * i - f * h)) / D];
+}
+
+/* ---- 時間関数 ---- */
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const mix = (a, b, w) => a + (b - a) * w;
+/** 躍度最小の S 字。両端で速度と加速度がゼロ */
+const ease = x => { x = clamp(x); return x * x * x * (10 + x * (6 * x - 15)); };
+/** 両端で2階微分まで消える山。x=0.5 で 1 */
+const hump = x => x <= 0 || x >= 1 ? 0 : 64 * (x * (1 - x)) ** 3;
+/** ガウス平滑化。周期または両端静止で延長する */
+function soft(v, sigma, dt, ring) {
+  const s = sigma / dt, r = Math.ceil(4 * s), n = v.length;
+  if (s < .05) return v.slice();
+  const k = []; let sum = 0;
+  for (let i = -r; i <= r; i++) { const w = Math.exp(-.5 * (i / s) ** 2); k.push(w); sum += w; }
+  return v.map((_, i) => {
+    let a = 0;
+    for (let j = -r; j <= r; j++) {
+      let q = i + j;
+      q = ring ? ((q % n) + n) % n : clamp(q, 0, n - 1);
+      a += k[j + r] * v[q];
+    }
+    return a / sum;
+  });
+}
+
+/* ---- 体格。長さは Drillis & Contini 系の身長比、慣性は de Leva (1996) ---- */
+const INERTIA = {
+  // [質量比, 近位からの重心位置, 矢状軸・横軸・長軸まわりの回転半径（分節長比）]
+  F: { head: [.0668, .5159, .271, .295, .261], upt: [.1545, .2077, .746, .502, .718], mpt: [.1465, .4512, .433, .354, .415], lpt: [.1247, .4920, .433, .402, .444],
+    uarm: [.0255, .5754, .278, .260, .148], farm: [.0138, .4559, .261, .257, .094], hand: [.0056, .7474, .531, .454, .335],
+    thigh: [.1478, .3612, .369, .364, .162], shin: [.0481, .4352, .267, .263, .092], foot: [.0129, .4014, .299, .279, .139], trunk: [.0821, .1183, .1046] },
+  M: { head: [.0694, .4998, .303, .315, .261], upt: [.1596, .2999, .716, .454, .659], mpt: [.1633, .4502, .482, .383, .468], lpt: [.1117, .6115, .615, .551, .587],
+    uarm: [.0271, .5772, .285, .269, .158], farm: [.0162, .4574, .276, .265, .121], hand: [.0061, .7900, .628, .513, .401],
+    thigh: [.1416, .4095, .329, .329, .149], shin: [.0433, .4395, .251, .246, .102], foot: [.0137, .4415, .257, .245, .124], trunk: [.0980, .1238, .0837] },
+};
+function makeBody({ height = 1.62, mass = 52, sex = 'F' } = {}) {
+  const H = height, T = INERTIA[sex];
+  const d = { H, mass, sex, thigh: .245 * H, shin: .246 * H, ankle: .039 * H, heel: .036 * H, ball: .075 * H, toe: .041 * H, hip: .050 * H, uarm: .186 * H, farm: .146 * H, hand: .108 * H };
+  d.leg = d.thigh + d.shin;
+  // 名前: [親, 親座標でのオフセット, 末端のオフセット]
+  const J = {
+    hips: [null, [0, 0, 0]],
+    sp1: ['hips', [0, .045 * H, -.012 * H]], sp2: ['sp1', [0, .040 * H, .005 * H]], sp3: ['sp2', [0, .045 * H, -.003 * H]],
+    sp4: ['sp3', [0, .055 * H, -.012 * H]], chest: ['sp4', [0, .060 * H, -.003 * H]], neck: ['chest', [0, .065 * H, .009 * H]],
+    head: ['neck', [0, .055 * H, .012 * H], [0, .105 * H, 0]],
+  };
+  for (const s of SIDES) {
+    const g = SGN[s];
+    J['clav' + s] = ['chest', [.014 * H * g, .045 * H, .022 * H]];
+    J['uarm' + s] = ['clav' + s, [.094 * H * g, -.004 * H, -.018 * H]];
+    J['farm' + s] = ['uarm' + s, [0, -d.uarm, 0]];
+    J['hand' + s] = ['farm' + s, [0, -d.farm, 0], [0, -d.hand, 0]];
+    J['thigh' + s] = ['hips', [d.hip * g, 0, 0]];
+    J['shin' + s] = ['thigh' + s, [0, -d.thigh, 0]];
+    J['foot' + s] = ['shin' + s, [0, -d.shin, 0]];
+    J['toe' + s] = ['foot' + s, [0, -d.ankle, d.ball], [0, 0, d.toe]];
+  }
+  // 15 分節。重心は所属する関節の座標系で固定
+  const seg = [], put = (name, joint, off, L, k, axis = 'y') => {
+    const m = T[k][0] * mass, [, , rs, rt, rl] = T[k], I = r => m * (r * L) ** 2;
+    seg.push({ name, joint, m, off, I: axis === 'y' ? [I(rt), I(rl), I(rs)] : [I(rt), I(rs), I(rl)] });
+  };
+  const notch = .305 * H, [a, b, c] = T.trunk.map(x => x * H);
+  put('head', 'neck', [0, .160 * H * T.head[1], .010 * H], .160 * H, 'head');
+  put('upt', 'chest', [0, notch - a * T.upt[1] - .245 * H, .020 * H], a, 'upt');
+  put('mpt', 'sp3', [0, notch - a - b * T.mpt[1] - .130 * H, .012 * H], b, 'mpt');
+  put('lpt', 'hips', [0, notch - a - b - c * T.lpt[1], -.004 * H], c, 'lpt');
+  for (const s of SIDES) {
+    put('uarm' + s, 'uarm' + s, [0, -d.uarm * T.uarm[1], 0], d.uarm, 'uarm');
+    put('farm' + s, 'farm' + s, [0, -d.farm * T.farm[1], 0], d.farm, 'farm');
+    // de Leva の手の長さは手関節〜第3中手骨頭なので、指先までの長さに直す
+    put('hand' + s, 'hand' + s, [0, -d.hand * .459 * T.hand[1], 0], d.hand * .459, 'hand');
+    put('thigh' + s, 'thigh' + s, [0, -d.thigh * T.thigh[1], 0], d.thigh, 'thigh');
+    put('shin' + s, 'shin' + s, [0, -d.shin * T.shin[1], 0], d.shin, 'shin');
+    const fl = d.heel + d.ball + d.toe;
+    put('foot' + s, 'foot' + s, [0, -d.ankle * .6, -d.heel + fl * T.foot[1]], fl, 'foot', 'z');
+  }
+  // 文献の質量比は丸めで合計が 0.9999 になる。そのままだと重心が原点へ寄り、進む動作の継ぎ目に偽の力が出る
+  const total = seg.reduce((t, g) => t + g.m, 0);
+  for (const g of seg) { g.m *= mass / total; g.I = g.I.map(v => v * mass / total); }
+  return { ...d, joints: J, order: Object.keys(J), seg };
+}
+
+/* ---- 1フレームの姿勢 ---- */
+const SHARE = [.20, .42, .62, .82, 1];
+const SPINE = ['sp1', 'sp2', 'sp3', 'sp4', 'chest'];
+
+/** 足部。母趾球の位置を基準に、踵上げは母趾球で、つま先上げは踵で転がす */
+function footWorld(B, f, i) {
+  const yaw = f.yaw[i], p = f.pitch[i], R = rot(p, yaw), flat = rot(0, yaw);
+  const tau = p > 0 ? p * f.air[i] : p;
+  let ball = [f.x[i], f.y[i] + B.toe * Math.sin(Math.max(0, tau) * RAD), f.z[i]];
+  if (p < 0) ball = add(add(ball, mv(flat, [0, 0, -B.heel - B.ball])), mv(R, [0, 0, B.heel + B.ball]));
+  return { R, toe: rot(tau, yaw), ankle: sub(ball, mv(R, [0, -B.ankle, B.ball])) };
+}
+function limb(d, X, a, b) {
+  const D = clamp(len(d), Math.abs(a - b) + 1e-6, a + b - 1e-9), u = unit(d);
+  const A = Math.acos(clamp((a * a + D * D - b * b) / (2 * a * D), -1, 1)), C = Math.acos(clamp((b * b + D * D - a * a) / (2 * b * D), -1, 1));
+  const mk = v => cols(X, mulS(v, -1), cross(X, mulS(v, -1)));
+  return [mk(mv(exp(mulS(X, -A)), u)), mk(mv(exp(mulS(X, C)), u))];
+}
+function pose(B, S, i, root, E) {
+  const R = {}, P = {}, J = B.joints;
+  const pel = [S.pel.x[i], S.pel.y[i], S.pel.z[i]], che = [S.che.x[i], S.che.y[i], S.che.z[i]], hd = [S.head.x[i], S.head.y[i], S.head.z[i]];
+  R.hips = mm(E, rot(...pel));
+  SPINE.forEach((n, j) => {
+    const w = SHARE[j];
+    R[n] = mm(E, rot(mix(pel[0], che[0], w) + (S.bend ? S.bend[j][i] : 0), mix(pel[1], che[1], w), mix(pel[2], che[2], w) + (S.side ? S.side[j][i] : 0)));
+  });
+  const top = [che[0] + (S.bend ? S.bend[4][i] : 0), che[1], che[2] + (S.side ? S.side[4][i] : 0)];
+  R.neck = mm(E, rot(mix(top[0], hd[0], .5), mix(top[1], hd[1], .42), mix(top[2], hd[2], .5)));
+  R.head = mm(E, rot(...hd));
+  P.hips = root;
+  const chain = n => { P[n] = add(P[J[n][0]], mv(R[J[n][0]], J[n][1])); };
+  for (const n of ['sp1', 'sp2', 'sp3', 'sp4', 'chest', 'neck', 'head']) chain(n);
+  P.headEnd = add(P.head, mv(R.head, J.head[2]));
+  let short = 0;
+  for (const s of SIDES) {
+    const g = SGN[s], a = S.arm[s];
+    R['clav' + s] = mm(R.chest, rot(0, -g * a.fwd[i], g * a.lift[i]));
+    chain('clav' + s); chain('uarm' + s);
+    const u = unit([g * a.u[0][i], a.u[1][i], a.u[2][i]]), f = unit([g * a.f[0][i], a.f[1][i], a.f[2][i]]);
+    // 肘の蝶番軸。伸び切りに近いときの不定を、直交する基準軸を少し混ぜて避ける
+    let X = mulS(cross(u, f), -1);
+    const ref = mv(fromDown(u), [1, 0, 0]);
+    X = unit(add(X, mulS(ref, .02)));
+    X = unit(sub(X, mulS(u, dot(X, u))));
+    const fr = v => cols(X, mulS(v, -1), cross(X, mulS(v, -1)));
+    const f2 = unit(sub(f, mulS(X, dot(X, f))));
+    R['uarm' + s] = mm(R.chest, fr(u)); chain('farm' + s);
+    R['farm' + s] = mm(R.chest, fr(f2)); chain('hand' + s);
+    R['hand' + s] = mm(R['farm' + s], rot(-a.wrist[i], 0, 0));
+    P['hand' + s + 'End'] = add(P['hand' + s], mv(R['hand' + s], J['hand' + s][2]));
+
+    chain('thigh' + s);
+    const ft = S.foot[s], W = footWorld(B, ft, i), w = ft.rel ? ft.rel[i] : 0;
+    let ankle = W.ankle;
+    if (w > 0) ankle = add(mulS(ankle, 1 - w), mulS(add(P['thigh' + s], mv(E, [g * ft.r[0][i] * B.leg, ft.r[1][i] * B.leg, ft.r[2][i] * B.leg])), w));
+    if (w > 0) { const f = .115 * B.H * w, y = ankle[1]; ankle = [ankle[0], .5 * (y + f + Math.hypot(y - f, .03 * w)), ankle[2]]; }   // 浮いた足が床をこすらない高さ
+    let d = sub(ankle, P['thigh' + s]);
+    if (!ft.on[i]) { // 宙にある脚は、伸び切る手前でなめらかに止める
+      const D = len(d), top = .998 * B.leg, r = (.012 + .033 * clamp(3 * w)) * B.leg, k = Math.max(0, r - Math.abs(D - top)) / r;
+      d = mulS(d, (Math.min(D, top) - k * k * k * r / 6) / D);
+    }
+    if (!w) short = Math.max(short, len(d) - B.leg);
+    const e = unit(d); let X2 = mv(fromDown(e), mv(E, mv(rot(0, S.pole[s][i]), [1, 0, 0]))); X2 = unit(sub(X2, mulS(e, dot(X2, e))));
+    [R['thigh' + s], R['shin' + s]] = limb(d, X2, B.thigh, B.shin);
+    chain('shin' + s); chain('foot' + s);
+    const air = w > 0 ? mm(R['shin' + s], rot(ft.point[i], 0, 0)) : null;
+    R['foot' + s] = w > 0 ? slerp(W.R, air, w) : W.R;
+    R['toe' + s] = w > 0 ? slerp(W.toe, air, w) : W.toe;
+    chain('toe' + s);
+    P['toe' + s + 'End'] = add(P['toe' + s], mv(R['toe' + s], J['toe' + s][2]));
+    P['heel' + s] = add(P['foot' + s], mv(R['foot' + s], [0, -B.ankle, -B.heel]));
+  }
+  return { R, P, short };
+}
+
+/* ---- 三重対角の解法。(a - D²) c = b 。周期または両端固定 ---- */
+function thomas(lo, di, up, b) {
+  const n = di.length, c = up.slice(), x = b.slice();
+  c[0] /= di[0]; x[0] /= di[0];
+  for (let i = 1; i < n; i++) { const m = di[i] - lo[i] * c[i - 1]; c[i] = up[i] / m; x[i] = (x[i] - lo[i] * x[i - 1]) / m; }
+  for (let i = n - 2; i >= 0; i--) x[i] -= c[i] * x[i + 1];
+  return x;
+}
+function helmholtz(a, b, dt, ring) {
+  const n = a.length, k = 1 / (dt * dt), off = new Array(n).fill(-k), di = a.map(x => x + 2 * k);
+  if (!ring) {
+    const up = off.slice(), lo = off.slice(), y = b.slice();
+    di[0] = di[n - 1] = 1; up[0] = lo[n - 1] = 0; y[0] = b[0] / a[0]; y[n - 1] = b[n - 1] / a[n - 1];
+    return thomas(lo, di, up, y);
+  }
+  // Sherman–Morrison で巡回成分を処理
+  const g = -di[0], d2 = di.slice(); d2[0] -= g; d2[n - 1] -= k * k / g;
+  const y = thomas(off, d2, off, b), u = new Array(n).fill(0); u[0] = g; u[n - 1] = -k;
+  const q = thomas(off, d2, off, u), f = (y[0] - k * y[n - 1] / g) / (1 + q[0] - k * q[n - 1] / g);
+  return y.map((v, i) => v - f * q[i]);
+}
+
+/* ---- 跳躍用。空中で床反力ゼロ、接地中はなるべく滑らかな鉛直力を最小二乗で求める ---- */
+function shapeVertical(n, dt, loaded, keys, { smooth = 60, calm = .3, floor = .35, ceil = 3.2 } = {}) {
+  // 未知数: 接地中の F[i]（体重比）と、高さ・上下速度の初期値。
+  // 条件: 1周期で高さと速度が元に戻る（強い）、keys = [[frame, 高さ, 重み]]、力の変化を滑らかに、床を引っ張らない
+  const idx = []; for (let i = 0; i < n; i++) if (loaded[i]) idx.push(i);
+  const N = idx.length + 2, pos = new Map(idx.map((f, j) => [f, j])), at = i => { const k = ((i % n) + n) % n; return pos.has(k) ? pos.get(k) : -1; };
+  const Y = m => { // y[m] = y0 + v0·m·dt + Σ_{i<m} (m-i)·dt²·g·(F_i-1)
+    const row = [[N - 2, 1], [N - 1, m * dt]]; let c = 0;
+    for (let i = 0; i < m; i++) { const k = (m - i) * dt * dt * G; if (pos.has(i)) row.push([pos.get(i), k]); c -= k; }
+    return [row, c];
+  };
+  let F = null, low = new Set(), high = new Set(), x;
+  for (let pass = 0; pass < 10; pass++) {
+    const A = Array.from({ length: N }, () => new Float64Array(N)), b = new Float64Array(N);
+    const eq = (row, rhs, w) => { for (const [p, v] of row) { b[p] += w * v * rhs; for (const [q, u] of row) A[p][q] += w * v * u; } };
+    { const [r, c] = Y(n); eq(r.filter(e => e[0] !== N - 2), -c, 1e8); }
+    eq(idx.map((_, j) => [j, dt]), n * dt, 1e8);
+    for (const [f, y, w] of keys) { const [r, c] = Y(f); eq(r, y - c, w * 1e4); }
+    for (let i = -3; i < n; i++) { const row = [[at(i), -1], [at(i + 1), 3], [at(i + 2), -3], [at(i + 3), 1]].filter(e => e[0] >= 0); if (row.length) eq(row, 0, smooth); }
+    idx.forEach((f, j) => { eq([[j, 1]], 1, calm * .01); if (low.has(f)) eq([[j, 1]], floor, 40); if (high.has(f)) eq([[j, 1]], ceil, 40); });
+    x = b.slice(); // コレスキー分解で解く
+    for (let j = 0; j < N; j++) {
+      for (let k = 0; k < j; k++) { const v = A[j][k]; if (v) for (let i = j; i < N; i++) A[i][j] -= A[i][k] * v; }
+      const s = Math.sqrt(A[j][j]); for (let i = j; i < N; i++) A[i][j] /= s;
+    }
+    for (let i = 0; i < N; i++) { let s = x[i]; for (let k = 0; k < i; k++) s -= A[i][k] * x[k]; x[i] = s / A[i][i]; }
+    for (let i = N - 1; i >= 0; i--) { let s = x[i]; for (let k = i + 1; k < N; k++) s -= A[k][i] * x[k]; x[i] = s / A[i][i]; }
+    F = new Array(n).fill(0); idx.forEach((f, j) => { F[f] = x[j]; });
+    const size = low.size + high.size; idx.forEach(f => { const edge = [1, 2, 3, 4].some(k => at(f - k) < 0 || at(f + k) < 0); if (!edge && F[f] < floor - .02) low.add(f); if (F[f] > ceil + .02) high.add(f); });
+    if (low.size + high.size === size) break;
+  }
+  const y = [x[N - 2]]; let v = x[N - 1];
+  // 重心の2階差分がちょうど g(F-1) になる並べ方にする
+  for (let i = 1; i <= n; i++) { const [r, c] = Y(i); y.push(r.reduce((s, [q, k]) => s + k * x[q], c)); } void v;
+  y.pop();
+  // Y(m) の2階差分は g(F[m]-1)。丸めの分だけ力積を体重へ合わせ直す
+  return { F, y };
+}
+
+/* ---- 質点と剛体回転を合わせた全身の運動量 ---- */
+function wrap(S) {
+  const n = S.n;
+  return S.ring ? i => [((i % n) + n) % n, Math.floor(i / n)] : i => [clamp(i, 0, n - 1), 0];
+}
+function momentum(B, S, fr) {
+  const n = S.n, dt = S.dt, k = 1 / (dt * dt), at = wrap(S), tv3 = S.travel;
+  const q = fr.map(({ R, P }) => B.seg.map(g => add(P[g.joint], mv(R[g.joint], g.off))));
+  const M = B.mass, com = q.map(r => { const c = [0, 0, 0]; r.forEach((p, j) => { const m = B.seg[j].m / M; c[0] += m * p[0]; c[1] += m * p[1]; c[2] += m * p[2]; }); return c; });
+  const get = (arr, i) => { const [a, w] = at(i); return w ? add(arr[a], mulS(tv3, w)) : arr[a]; };
+  const gets = (i, j) => { const [a, w] = at(i); return w ? add(q[a][j], mulS(tv3, w)) : q[a][j]; };
+  // 分節の角速度（隣り合うフレームの間）と回転の角運動量
+  const half = [];
+  for (let i = -1; i < n; i++) {
+    const [a] = at(i), [b] = at(i + 1);
+    half.push(B.seg.map(g => {
+      const A = fr[a].R[g.joint], C = fr[b].R[g.joint], w = mulS(log(mm(tr(A), C)), 1 / dt), l = [g.I[0] * w[0], g.I[1] * w[1], g.I[2] * w[2]];
+      return { w: mulS(add(mv(A, w), mv(C, w)), .5), l: mulS(add(mv(A, l), mv(C, l)), .5) };
+    }));
+  }
+  const acc = [], rate = [], H = [], spin = [];
+  for (let i = 0; i < n; i++) {
+    const h = [0, 0, 0], L = [0, 0, 0], c = com[i], vc = mulS(sub(get(com, i + 1), get(com, i - 1)), .5 / dt), A = [], D = [];
+    B.seg.forEach((g, j) => {
+      const p = q[i][j], p1 = gets(i + 1, j), p0 = gets(i - 1, j);
+      const a = [(p1[0] - 2 * p[0] + p0[0]) * k, (p1[1] - 2 * p[1] + p0[1]) * k, (p1[2] - 2 * p[2] + p0[2]) * k];
+      const r = sub(p, c), dl = mulS(sub(half[i + 1][j].l, half[i][j].l), 1 / dt), t = cross(r, a);
+      const v = sub(mulS(sub(p1, p0), .5 / dt), vc), o = cross(r, v), l = mulS(add(half[i + 1][j].l, half[i][j].l), .5);
+      for (let x = 0; x < 3; x++) { h[x] += g.m * t[x] + dl[x]; L[x] += g.m * o[x] + l[x]; }
+      A.push(a); D.push(dl);
+    });
+    acc.push(A); spin.push(D); rate.push(h); H.push(L);
+  }
+  return { q, com, acc, spin, rate, H, half, get };
+}
+function inertia(B, fr, q, c) { // 重心まわりの全身の慣性テンソル
+  const I = new Array(9).fill(0);
+  B.seg.forEach((g, j) => {
+    const R = fr.R[g.joint], r = sub(q[j], c), rr = dot(r, r);
+    for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) {
+      let s = 0; for (let k = 0; k < 3; k++) s += R[3 * a + k] * g.I[k] * R[3 * b + k];
+      I[3 * a + b] += s + g.m * ((a === b ? rr : 0) - r[a] * r[b]);
+    }
+  });
+  return I;
+}
+
+/* ---- 足ごとの足圧中心。踵が浮く前に母趾球へ、つま先が浮く間は踵へ移す ---- */
+function footPressure(B, S, s) {
+  const f = S.foot[s], n = S.n, w = Math.max(1, Math.round((S.roll || .07) / S.dt)), at = wrap(S);
+  const near = test => soft(f.pitch.map((_, i) => { for (let j = -2 * w; j <= 2 * w; j++) { const a = at(i + j)[0]; if (f.on[a] && test(f.pitch[a])) return 1; } return 0; }), .5 * w * S.dt, S.dt, S.ring);
+  const up = near(p => p > .2), dn = near(p => p < -.2);
+  return f.pitch.map((_, i) => {
+    let z = mix(.42 * B.ball, B.ball + .12 * B.toe, up[i]);   // 足関節からの前後位置
+    if (S.press && S.press[s]) z = mix(S.press[s][i] * B.ball, B.ball + .12 * B.toe, up[i]);
+    z = mix(z, -B.heel + .004, dn[i]);
+    const W = footWorld(B, f, i), yaw = f.yaw[i] * RAD, b = [f.x[i], f.z[i]];
+    const k = z - B.ball; void W;
+    return [b[0] + Math.sin(yaw) * k, b[1] + Math.cos(yaw) * k];
+  });
+}
+
+/* ============================================================================
+   解く順番
+   振付が決めるもの : 関節の向き、足の置き場所、左右の荷重の割合、膝の深さ
+   力学が決めるもの : 骨盤の前後左右の位置、回転の速さ、床反力、関節モーメント
+   ========================================================================== */
+function solve(B, S) {
+  const { n, dt, ring } = S, M = B.mass, at = wrap(S);
+  S.travel = S.travel || [0, 0, 0];
+  const load = S.share;
+  let press, target, filled;
+  const plan = () => {
+    press = { L: footPressure(B, S, 'L'), R: footPressure(B, S, 'R') };
+    target = load.L.map((a, i) => { const b = load.R[i], t = a + b; return t > 1e-9 ? [0, 1].map(k => (a * press.L[i][k] + b * press.R[i][k]) / t) : null; });
+    // 空中の目標は使わないが、数値を連続にするため線形でつなぐ
+    filled = target.map((p, i) => {
+      if (p) return p; let a = i, b = i;
+      while (!target[at(a)[0]]) a--; while (!target[at(b)[0]]) b++;
+      const [ia, wa] = at(a), [ib, wb] = at(b), u = (i - a) / (b - a), T = S.travel;
+      return [mix(target[ia][0] + wa * T[0], target[ib][0] + wb * T[0], u), mix(target[ia][1] + wa * T[2], target[ib][1] + wb * T[2], u)];
+    });
+  };
+  plan();
+  const line = (k, i) => ring ? S.travel[k] * i / n : 0;   // 定常に進む分
+  let root = filled.map((p, i) => [p[0], .5 * B.H, p[1]]);
+  { const xs = soft(root.map((r, i) => r[0] - line(0, i)), .12, dt, ring), zs = soft(root.map((r, i) => r[2] - line(2, i)), .12, dt, ring); root = root.map((r, i) => [xs[i] + line(0, i), r[1], zs[i] + line(2, i)]); }
+  let E = S.E || new Array(n).fill(ID), theta = new Array(n).fill(0), tilt = root.map(() => [0, 0, 0]);
+  const bent = k => Math.sqrt(B.thigh ** 2 + B.shin ** 2 + 2 * B.thigh * B.shin * Math.cos(k * RAD));
+  const smin = (a, b, r) => Math.min(a, b) - Math.max(r - Math.abs(a - b), 0) ** 2 / (4 * r);
+
+  function heights() { // 支持脚の膝の角度から骨盤の高さを決める
+    const y = root.map((r, i) => {
+      let sum = 0, w = 0, cap = 9;
+      const Rp = mm(E[i], rot(S.pel.x[i], S.pel.y[i], S.pel.z[i]));
+      for (const s of SIDES) {
+        const f = S.foot[s], o = mv(Rp, [SGN[s] * B.hip, 0, 0]), A = footWorld(B, f, i).ankle;
+        if (f.rel && f.rel[i] > .001) continue;
+        const h2 = (r[0] + o[0] - A[0]) ** 2 + (r[2] + o[2] - A[2]) ** 2, h = k => A[1] - o[1] + Math.sqrt(Math.max(1e-4, bent(k) ** 2 - h2));
+        const q = S.kneeW[s][i]; if (q > 0) { sum += q * h(S.knee[s][i]); w += q; }
+        cap = Math.min(cap, h(S.kneeMin || 3.5));
+      }
+      return smin(w ? sum / w : cap, cap - (S.spare || 0), .012);
+    });
+    if (S.level) { const m = Math.min(...y) - .004; return y.map(() => m); }   // 頭の高さを保つ振付
+    return soft(y, S.softY ?? .022, dt, ring);
+  }
+
+  let fr, mo, vert = null, L0 = S.spin ? S.spin.guess : 0, worst = 1;
+  const rounds = S.rounds || 40;
+  for (let it = 0; it < rounds; it++) {
+    if (S.vertical) {
+      if (it === 0) root = root.map((r, i) => [r[0], S.vertical.y[i] - .035 * B.H, r[2]]);
+    } else { const y = heights(); root = root.map((r, i) => [r[0], y[i], r[2]]); }
+    if (S.follow) { S.follow(theta, S); plan(); }   // 足が体と一緒に回ると、足圧中心の位置も回る
+    fr = root.map((r, i) => pose(B, S, i, r, E[i]));
+    mo = momentum(B, S, fr);
+    let step = 0;
+    if (S.vertical) { // 重心の高さを床反力の2階積分に一致させる
+      root = root.map((r, i) => { const e = S.vertical.y[i] - mo.com[i][1]; step = Math.max(step, Math.abs(e)); return [r[0], r[1] + e, r[2]]; });
+    }
+    const cy = mo.com.map(c => c[1]), D2 = i => (mo.get(mo.com, i + 1)[1] - 2 * cy[i] + mo.get(mo.com, i - 1)[1]) / (dt * dt);
+    const fy = S.vertical ? S.vertical.F.map(f => f * G) : cy.map((_, i) => G + D2(i));
+    vert = fy;
+    const a = fy.map((f, i) => Math.max(f, 0) / cy[i]);
+    // 床反力の作用線が重心から外れる分が角運動量を変える。その分を先に見込む
+    const gate = i => S.vertical ? Math.min(1, S.vertical.F[i] / .35) : ring || (i > 1 && i < n - 2) ? 1 : 0;
+    const c = [0, 2].map(k => {
+      const j = k ? 1 : 0, m = i => (k ? -mo.rate[i][0] : mo.rate[i][2]) / (M * cy[i]) * gate(i);
+      const b = a.map((x, i) => x * (filled[i][j] - line(k, i)) - m(i));
+      const aa = ring ? a : a.map(x => Math.max(x, 1e-6));
+      return helmholtz(aa, b, dt, ring).map((v, i) => v + line(k, i));
+    });
+    const gain = it < 3 ? .8 : 1;
+    root = root.map((r, i) => {
+      const ex = c[0][i] - mo.com[i][0], ez = c[1][i] - mo.com[i][2];
+      step = Math.max(step, Math.abs(ex), Math.abs(ez));
+      return [r[0] + gain * ex, r[1], r[2] + gain * ez];
+    });
+    if (S.spin) { // 角運動量の収支から回転の速さを決める（ピルエット）
+      const prof = S.spin.profile, need = S.spin.total * RAD;
+      const Iy = fr.map((f, i) => inertia(B, f, mo.q[i], mo.com[i])[4]);
+      const rate = theta.map((_, i) => ((theta[Math.min(n - 1, i + 1)] - theta[Math.max(0, i - 1)]) / (2 * dt)));
+      const own = mo.H.map((h, i) => h[1] - Iy[i] * rate[i]);     // 体幹の回転を除いた、腕や脚の分
+      const A = prof.map((p, i) => p / Iy[i]), C = own.map((o, i) => -o / Iy[i]);
+      const sa = A.reduce((x, y) => x + y, 0) * dt, sc = C.reduce((x, y) => x + y, 0) * dt;
+      L0 = (need - sc) / sa;
+      let t = 0; const next = [0];
+      for (let i = 1; i < n; i++) { t += dt * .5 * (L0 * (A[i] + A[i - 1]) + C[i] + C[i - 1]); next.push(t); }
+      const w = it < 4 ? .6 : 1;
+      theta = theta.map((q, i) => { step = Math.max(step, Math.abs(next[i] - q) * .1); return mix(q, next[i], w); });
+      E = theta.map(q => rot(0, q * DEG));
+      S.theta = theta; S.L0 = L0; S.Iy = Iy;
+    }
+    if (S.flight && it > 1) { // 空中では床から力をもらえない。角運動量が変わらないよう胴体ごとの傾きを微調整する
+      const [f0, f1] = S.flight, m = f1 - f0, k = 1 / (dt * dt);
+      const need = Array.from({ length: m }, (_, j) => { const q = at(f0 + j)[0]; return solve3(inertia(B, fr[q], mo.q[q], mo.com[q]), mo.rate[q]); });
+      // I·D²e = -dH/dt を、離地直前と着地の瞬間を固定して解く
+      const e = [0, 1, 2].map(x => thomas(new Array(m).fill(k), new Array(m).fill(-2 * k), new Array(m).fill(k), need.map(v => -v[x])));
+      const inc = tilt.map(() => [0, 0, 0]);
+      for (let j = 0; j < m; j++) inc[at(f0 + j)[0]] = [e[0][j], e[1][j], e[2][j]];
+      const s0 = mulS([e[0][0], e[1][0], e[2][0]], 1 / dt), s1 = mulS([e[0][m - 1], e[1][m - 1], e[2][m - 1]], -1 / dt), R = Math.round(.24 / dt);
+      for (let q = 1; q <= R; q++) { // 床に着いている側へ速度をつないで、静かに消す
+        const u = q / R, h = u * R * dt * (1 - u) ** 3 * (1 + 3 * u), a0 = at(f0 - 1 - q)[0], a1 = at(f1 + q)[0];
+        inc[a0] = add(inc[a0], mulS(s0, -h)); inc[a1] = add(inc[a1], mulS(s1, h));
+      }
+      tilt = tilt.map((t, i) => { step = Math.max(step, len(inc[i]) * .1); return add(t, mulS(inc[i], .8)); });
+      E = tilt.map(exp);
+    }
+    worst = step;
+    if (it > 6 && step < 2e-6) break;
+  }
+  return finish(B, S, { fr, mo, press, target, load, theta, tilt, vert, worst, E });
+}
+
+/* ---- 最終姿勢だけから床反力・足圧中心・関節モーメントを計算し直す ---- */
+function finish(B, S, st) {
+  const { n, dt } = S, M = B.mass, { fr, mo, press, load } = st, frames = [];
+  const at = wrap(S);
+  for (let i = 0; i < n; i++) {
+    const c = mo.com[i], ac = mulS(add(sub(mo.get(mo.com, i + 1), mulS(c, 2)), mo.get(mo.com, i - 1)), 1 / (dt * dt));
+    const F = [M * ac[0], M * (ac[1] + G), M * ac[2]], h = mo.rate[i], tot = load.L[i] + load.R[i];
+    const row = { i, t: i * dt, com: c, F, bw: F[1] / (M * G), H: mo.H[i], dH: h, cop: null, foot: {}, air: tot < 1e-9 || (S.vertical && S.vertical.F[i] < 1e-9) };
+    const vel = mulS(sub(mo.get(mo.com, i + 1), mo.get(mo.com, i - 1)), .5 / dt); row.vel = vel;
+    if (!row.air) {
+      row.cop = [c[0] + (h[2] - c[1] * F[0]) / F[1], 0, c[2] - (c[1] * F[2] + h[0]) / F[1]];
+      const plan = [0, 1].map(k => (load.L[i] * press.L[i][k] + load.R[i] * press.R[i][k]) / tot);
+      const dx = row.cop[0] - plan[0], dz = row.cop[2] - plan[1]; row.miss = Math.hypot(dx, dz);
+      const lean = [F[0] - F[1] * (c[0] - row.cop[0]) / c[1], F[2] - F[1] * (c[2] - row.cop[2]) / c[1]];
+      for (const s of SIDES) {
+        const w = load[s][i] / tot, p = [press[s][i][0] + dx, 0, press[s][i][1] + dz];
+        row.foot[s] = w > 1e-6 ? { w, p, F: [w * (F[1] * (c[0] - p[0]) / c[1] + lean[0]), w * F[1], w * (F[1] * (c[2] - p[2]) / c[1] + lean[1])], T: 0 } : { w: 0, p: null, F: [0, 0, 0], T: 0 };
+      }
+      const { L, R } = row.foot;
+      if (S.slide && L.w && R.w) { // 滑る足は動摩擦だけ。残りを支持足が受け持つ
+        const s = S.slide.which[i]; if (s) {
+          const [b] = at(i + 1), [a] = at(i - 1), f = S.foot[s], wb = at(i + 1)[1], wa = at(i - 1)[1];
+          const v = [(f.x[b] + wb * S.travel[0] - f.x[a] - wa * S.travel[0]) / (2 * dt), (f.z[b] + wb * S.travel[2] - f.z[a] - wa * S.travel[2]) / (2 * dt)], sp = Math.hypot(...v);
+          const o = s === 'L' ? R : L, q = row.foot[s], k = -S.slide.mu * q.F[1] * Math.min(1, sp / .02) / (sp || 1);
+          q.F[0] = k * v[0]; q.F[2] = k * v[1]; o.F[0] = F[0] - q.F[0]; o.F[2] = F[2] - q.F[2]; q.v = sp;
+        }
+      }
+      const moment = () => SIDES.reduce((a, s) => row.foot[s].w ? a + cross(sub(row.foot[s].p, c), row.foot[s].F)[1] : a, 0);
+      let T = h[1] - moment();
+      if (L.w && R.w && !S.slide) { // 鉛直軸のモーメントは、まず両足の水平力の組（偶力）で作る
+        const d = sub(L.p, R.p), D = Math.hypot(d[0], d[2]);
+        if (D > .05) { // 摩擦の要求が 0.5 を超えない範囲で使い、残りは足裏のねじれ（自由モーメント）が受け持つ
+          const Q = T * D / (4 * .06 ** 2 + D * D) * Math.min(1, 4 * L.w * R.w), e = [d[2] / D, -d[0] / D];
+          const need = (f, g, q) => Math.hypot(f.F[0] + g * q * e[0], f.F[2] + g * q * e[1]) / f.F[1];
+          let best = 0, cost = 1e9;
+          for (let k = 10; k >= 0; k--) { const q = Q * k / 10, m = Math.max(need(L, 1, q), need(R, -1, q)), c = Math.max(m, .5); if (c < cost - 1e-9) { cost = c; best = q; } }
+          for (const [f, g] of [[L, 1], [R, -1]]) { f.F[0] += g * best * e[0]; f.F[2] += g * best * e[1]; }
+          T = h[1] - moment();
+        }
+      }
+      for (const s of SIDES) row.foot[s].T = T * row.foot[s].w;
+      row.T = T;
+    } else { for (const s of SIDES) row.foot[s] = { w: 0, p: null, F: [0, 0, 0], T: 0 }; row.T = 0; }
+    for (const s of SIDES) { const f = row.foot[s]; f.mu = f.F[1] > .25 * M * G && row.bw > .6 ? Math.hypot(f.F[0], f.F[2]) / f.F[1] : null; }
+    row.joint = legMoments(B, fr[i], mo, row, i);
+    row.P = fr[i].P; row.R = fr[i].R;
+    frames.push(row);
+  }
+  return { body: B, spec: S, n, dt, frames, travel: S.travel, ring: S.ring, theta: st.theta, residual: st.worst, short: Math.max(...fr.map(f => f.short)) };
+}
+const SEGI = (B, name) => B.seg.findIndex(g => g.name === name);
+/** 足から順にニュートン・オイラー式を解く。近位の分節が遠位の分節に与える正味の関節モーメント */
+function legMoments(B, fr, mo, row, i) {
+  const out = {};
+  for (const s of SIDES) {
+    let F = row.foot[s].F, x = row.foot[s].p || [0, 0, 0], T = [0, row.foot[s].T, 0];
+    const res = {};
+    for (const [seg, joint, up, name] of [['foot', 'foot', 'shin', 'ankle'], ['shin', 'shin', 'thigh', 'knee'], ['thigh', 'thigh', 'lpt', 'hip']]) {
+      const j = SEGI(B, seg + s), g = B.seg[j], c = mo.q[i][j], a = mo.acc[i][j], J = fr.P[joint + s];
+      const f = [g.m * a[0] - F[0], g.m * (a[1] + G) - F[1], g.m * a[2] - F[2]];
+      const m = sub(sub(sub(mo.spin[i][j], cross(sub(x, c), F)), T), cross(sub(J, c), f));
+      const k = SEGI(B, up === 'lpt' ? 'lpt' : up + s), w = (p) => mulS(add(mo.half[i][p].w, mo.half[i + 1][p].w), .5);
+      const axis = tr(fr.R[joint + s]).slice(0, 3), Mx = dot(m, axis);
+      res[name] = { M: name === 'knee' ? -Mx : Mx, power: dot(m, sub(w(j), w(k))), vec: m, force: f };
+      F = mulS(f, -1); T = mulS(m, -1); x = J;
+    }
+    out[s] = res;
+  }
+  return out;
+}
+
+/* ---- 関節角。屈曲・背屈を正とする臨床の向きに合わせる ---- */
+function angles(fr) {
+  const o = {}, R = fr.R, rel = (a, b) => euler(mm(tr(R[a]), R[b]));
+  for (const s of SIDES) {
+    const knee = rel('thigh' + s, 'shin' + s), hip = rel('hips', 'thigh' + s), an = rel('shin' + s, 'foot' + s), g = SGN[s];
+    const t = mv(tr(R.hips), mulS([R['thigh' + s][1], R['thigh' + s][4], R['thigh' + s][7]], -1));
+    o[s + '_hip'] = Math.atan2(t[2], -t[1]) * DEG;                       // 股関節の屈曲（骨盤に対する大腿の前後）
+    o[s + '_hipAbd'] = Math.asin(clamp(g * t[0], -1, 1)) * DEG;          // 外転
+    o[s + '_knee'] = knee[2]; o[s + '_ankle'] = -an[2];
+    o[s + '_elbow'] = Math.acos(clamp(dot([R['uarm' + s][1], R['uarm' + s][4], R['uarm' + s][7]], [R['farm' + s][1], R['farm' + s][4], R['farm' + s][7]]), -1, 1)) * DEG;
+    void hip;
+  }
+  const pel = euler(R.hips), nk = rel('chest', 'head'), tk = rel('hips', 'chest');
+  o.pelvis_tilt = pel[2]; o.pelvis_turn = pel[1]; o.pelvis_list = pel[0];
+  o.trunk_flex = tk[2]; o.trunk_turn = tk[1]; o.trunk_side = tk[0];
+  o.neck_flex = nk[2]; o.neck_turn = nk[1]; o.neck_side = nk[0];
+  return o;
+}
+
+/* ---- 書き出し ---- */
+function toBVH(clip) {
+  const B = clip.body, J = B.joints, kids = {}, out = ['HIERARCHY'], order = [], f = v => (v * 100).toFixed(5);
+  for (const n of B.order) (kids[J[n][0]] = kids[J[n][0]] || []).push(n);
+  const emit = (n, d) => {
+    const p = '  '.repeat(d); order.push(n);
+    out.push(`${p}${J[n][0] ? 'JOINT' : 'ROOT'} ${n}`, `${p}{`, `${p}  OFFSET ${J[n][1].map(f).join(' ')}`,
+      `${p}  CHANNELS ${J[n][0] ? '3' : '6 Xposition Yposition Zposition'} Zrotation Yrotation Xrotation`);
+    for (const k of kids[n] || []) emit(k, d + 1);
+    if (J[n][2]) out.push(`${p}  End Site`, `${p}  {`, `${p}    OFFSET ${J[n][2].map(f).join(' ')}`, `${p}  }`);
+    out.push(`${p}}`);
+  };
+  emit('hips', 0);
+  out.push('MOTION', `Frames: ${clip.n}`, `Frame Time: ${clip.dt.toFixed(8)}`);
+  for (const r of clip.frames) {
+    const row = r.P.hips.map(f);
+    for (const n of order) { const p = J[n][0], e = euler(p ? mm(tr(r.R[p]), r.R[n]) : r.R[n]); row.push(...e.map(v => v.toFixed(5))); }
+    out.push(row.join(' '));
+  }
+  return out.join('\n') + '\n';
+}
+function toCSV(clip) {
+  const rows = clip.frames.map(r => {
+    const o = { frame0: r.i, t_s: r.t, beat: r.beat, com_x_m: r.com[0], com_y_m: r.com[1], com_z_m: r.com[2], Fx_N: r.F[0], Fy_N: r.F[1], Fz_N: r.F[2], Fy_BW: r.bw,
+      cop_x_m: r.cop && r.cop[0], cop_z_m: r.cop && r.cop[2], free_moment_Nm: r.T, H_x: r.H[0], H_y: r.H[1], H_z: r.H[2] };
+    for (const s of SIDES) {
+      const f = r.foot[s];
+      Object.assign(o, { [s + '_contact']: clip.spec.foot[s].on[r.i], [s + '_share']: f.w, [s + '_cop_x_m']: f.p && f.p[0], [s + '_cop_z_m']: f.p && f.p[2], [s + '_Fx_N']: f.F[0], [s + '_Fy_N']: f.F[1], [s + '_Fz_N']: f.F[2], [s + '_mu_required']: f.mu });
+      for (const j of ['ankle', 'knee', 'hip']) { o[`${s}_${j}_moment_Nm`] = r.joint[s][j].M; o[`${s}_${j}_power_W`] = r.joint[s][j].power; }
+    }
+    const a = angles(r); for (const k in a) o[k + '_deg'] = a[k];
+    return o;
+  });
+  const head = Object.keys(rows[0]);
+  return [head.join(','), ...rows.map(o => head.map(k => o[k] === null || o[k] === undefined ? '' : +Number(o[k]).toFixed(6)).join(','))].join('\r\n') + '\r\n';
+}
+
+return { G, RAD, DEG, SIDES, SGN, add, sub, mulS, dot, cross, len, unit, mv, tv, mm, tr, rot, euler, exp, log, clamp, mix, ease, hump, soft, makeBody, footWorld, shapeVertical, solve, angles, toBVH, toCSV, inertia, momentum };
+})();
+
+/* ============================================================================
+   2. 振付
+   時刻 b は拍。b=0 がカウント1。ここで決めるのは、関節の向き・足を置く場所・
+   左右の荷重の割合・膝の深さまで。骨盤の前後左右の位置、回転の速さ、床反力は
+   Engine.solve が力学から決める。
+   ========================================================================== */
+const Moves = (() => {
+'use strict';
+const { ease, hump, mix, clamp, soft, SIDES, SGN, rot, tr, mv, shapeVertical } = Engine;
+const PI = Math.PI, sin = Math.sin, cos = Math.cos;
+
+/* ---- 道具 ---- */
+/** 折り返しで行き過ぎない3次補間。period を渡すと周期になる */
+function curve(keys, period) {
+  const t = keys.map(k => k[0]), v = keys.map(k => k[1]), n = keys.length;
+  const T = i => period ? t[((i % n) + n) % n] + period * Math.floor(i / n) : t[clamp(i, 0, n - 1)];
+  const V = i => period ? v[((i % n) + n) % n] : v[clamp(i, 0, n - 1)];
+  const m = i => {
+    if (!period && (i <= 0 || i >= n - 1)) return 0;
+    const a = (V(i) - V(i - 1)) / (T(i) - T(i - 1)), b = (V(i + 1) - V(i)) / (T(i + 1) - T(i));
+    return a * b > 0 ? 2 * a * b / (a + b) : 0;
+  };
+  return b => {
+    if (period) b = t[0] + (((b - t[0]) % period) + period) % period;
+    else if (b <= t[0]) return v[0]; else if (b >= t[n - 1]) return v[n - 1];
+    let i = 0; while (T(i + 1) < b) i++;
+    const h = T(i + 1) - T(i), s = (b - T(i)) / h;
+    return mix(V(i), V(i + 1), s * s * (3 - 2 * s)) + h * s * (1 - s) * ((1 - s) * m(i) - s * m(i + 1));
+  };
+}
+/** 前後の端だけ加減速し、途中は等速で滑る */
+function glide(x, r = .25) {
+  x = clamp(x); const q = u => u * u * u - u * u * u * u / 2, k = 1 / (1 - r);
+  return k * (x < r ? r * q(x / r) : x > 1 - r ? 1 - r - r * q((1 - x) / r) : x - r / 2);
+}
+class Clip {
+  constructor(B, beats, bpm, ring, pre = 0) {
+    this.pre = pre;   // 1拍目より前の静止（拍）
+    this.beats = beats; this.bpm = bpm; this.ring = ring; this.body = B;
+    const T = beats * 60 / bpm; this.n = Math.round(T * 60); this.dt = T / this.n; this.spb = 60 / bpm;
+  }
+  /** 拍の関数をコマ列に直し、角加速度が跳ばないようにならす */
+  ch(f, sigma = .035) { return soft(Array.from({ length: this.n }, (_, i) => f(i * this.dt / this.spb - this.pre)), sigma, this.dt, this.ring); }
+  raw(f) { return Array.from({ length: this.n }, (_, i) => f(i * this.dt / this.spb - this.pre)); }
+  xyz(x, y, z, s) { return { x: this.ch(x, s), y: this.ch(y, s), z: this.ch(z, s) }; }
+  /** 腕。keys = [[拍, 姿勢, 姿勢の強さ]] ではなく、拍→姿勢9成分の関数を受け取る */
+  arm(f, sigma = .05) {
+    const c = Array.from({ length: 9 }, (_, k) => this.ch(b => f(b)[k], sigma));
+    return { u: c.slice(0, 3), f: c.slice(3, 6), lift: c[6], fwd: c[7], wrist: c[8] };
+  }
+  /** 足の置き場所。steps = [{b:[着く,離れる], x, z, yaw}]。間は躍度最小で運ぶ */
+  foot(steps, { lift = .06, pitch = () => 0, travel = [0, 0, 0], path = ease } = {}) {
+    const P = this.beats, o = { x: [], y: [], z: [], yaw: [], on: [], air: [] };
+    const all = this.ring ? [-1, 0, 1].flatMap(k => steps.map(s => ({ ...s, b: [s.b[0] + k * P, s.b[1] + k * P], x: s.x + k * travel[0], z: s.z + k * travel[2] }))) : steps;
+    for (let i = 0; i < this.n; i++) {
+      const b = i * this.dt / this.spb - this.pre, e = 1e-7;
+      let j = all.findIndex(s => b <= s.b[1] + e); if (j < 0) j = all.length - 1;
+      const s = all[j], on = b >= s.b[0] - e || j === 0;
+      if (on) { o.x.push(s.x); o.y.push(0); o.z.push(s.z); o.yaw.push(s.yaw); o.on.push(1); o.air.push(0); continue; }
+      const p = all[j - 1], u = (b - p.b[1]) / (s.b[0] - p.b[1]), w = (s.path || path)(u), h = (s.lift ?? lift) * hump(u);
+      o.x.push(mix(p.x, s.x, w)); o.z.push(mix(p.z, s.z, w)); o.yaw.push(mix(p.yaw, s.yaw, w)); o.y.push(h); o.on.push(0); o.air.push(ease(u / .35) * ease((1 - u) / .35));
+    }
+    o.pitch = this.ch(pitch, .022);
+    return o;
+  }
+}
+const vec = (a, b, w) => a.map((x, i) => mix(x, b[i], w));
+/** 姿勢の間を拍で渡る */
+function through(keys, period) {
+  const f = Array.from({ length: 9 }, (_, k) => curve(keys.map(([b, p]) => [b, p[k]]), period));
+  return b => f.map(g => g(b));
+}
+// 上腕の向き・前腕の向き（x=外、y=上、z=前、胸郭基準）、肩の挙上、肩の前方化、手首の屈曲
+const ARM = {
+  rest: [.13, -.99, -.03, .06, -.96, .26, 0, 0, 8],
+  groove: [.36, -.92, -.12, -.20, -.20, .95, 0, 0, 6],
+  waist: [.30, -.93, -.18, -.02, -.12, .99, 0, 0, 0],
+  bras: [.34, -.90, .26, -.30, -.86, .42, 0, 4, 12],
+  first: [.60, -.56, .57, -.70, -.06, .71, 1, 9, 14],
+  second: [.93, -.22, .28, .80, -.16, .58, 1, 2, 10],
+  front: [.16, .10, .98, .02, .22, .97, 5, 12, -8],
+  sideHigh: [.97, .02, -.22, .96, .10, .10, 4, -3, -8],
+};
+/** 膝を曲げて腰を d(m) 落としたときの膝屈曲角 */
+function kneeFor(B, drop, base = 9) {
+  const a = B.thigh, b = B.shin, D = Math.sqrt(a * a + b * b + 2 * a * b * cos(base * PI / 180)) - drop;
+  return Math.acos(clamp((D * D - a * a - b * b) / (2 * a * b), -1, 1)) * 180 / PI;
+}
+/** 拍で最下点。落ちるのは速く、戻りは少しゆっくり */
+const bounce = (b, up = .55) => { const f = b - Math.floor(b); return .5 + .5 * cos(PI * (f < up ? f / up : (1 - f) / (1 - up))); };
+/** 上下動の上限。頂点でも体重の 1-room 倍ぶんは床を押していられる深さ(m) */
+const depthLimit = (bpm, room = .80) => 2 * room * Engine.G / (2 * PI * bpm / 60) ** 2;
+const constant = v => () => v;
+
+/* ---- 1, 2　ダウンとアップ ---- */
+function groove(B, p, up) {
+  const C = new Clip(B, 4, p.bpm, true), drop = Math.min(p.depth / 100, depthLimit(p.bpm)), lag = p.lag / 100, s0 = up ? .5 : 0;
+  const g = b => bounce(b + s0, up ? .48 : .55), side = b => sin(PI * (b + s0) + PI / 2), w = .10;
+  const m = clamp(drop / .08, .35, 1.25);
+  const flat = (x, yaw) => C.foot([{ b: [0, 4], x, z: 0, yaw }]);
+  const che = b => up ? 2 + 11 * m * g(b - .05) : 8 + 12 * m * g(b - .05);
+  const spec = {
+    ...C, pel: C.xyz(b => 5 + 7 * m * g(b - .02), b => 3 * side(b - .1), b => 2.4 * side(b)),
+    che: C.xyz(che, b => -8 * side(b - .12), b => -3.5 * side(b - .08)),
+    head: C.xyz(b => che(b) - (up ? 9 : 14) + 11 * m * (g(b - .05 - lag) - .4), b => -3 * side(b - .2), b => 2 * side(b - .15 - lag)),
+    arm: {}, foot: { L: flat(.155, 14), R: flat(-.155, -14) }, pole: { L: C.raw(constant(12)), R: C.raw(constant(-12)) },
+    knee: { L: C.ch(b => kneeFor(B, drop * g(b)), .02), R: C.ch(b => kneeFor(B, drop * g(b)), .02) }, kneeW: { L: C.raw(constant(.5)), R: C.raw(constant(.5)) },
+    share: { L: C.ch(b => .5 + w * side(b)), R: C.ch(b => .5 - w * side(b)) },
+  };
+  for (const s of SIDES) spec.arm[s] = C.arm(b => {
+    const k = g(b - .14), t = SGN[s] * side(b - .16), a = ARM.groove.slice();
+    a[2] += .10 * t + (up ? .08 : 0) - .05 * k; a[4] += (up ? .42 : .12) - (up ? .5 : .40) * m * k; a[6] = 2 + (up ? 5 * (1 - k) : 4 * k) + 1.5 * t; a[7] = 3 * t; a[8] = 5 + 16 * k; return a;
+  });
+  spec.info = { drop, limited: p.depth / 100 > drop + 1e-6, limitBpm: 60 / (2 * PI) * Math.sqrt(2 * Engine.G / drop) };
+  return spec;
+}
+
+/* ---- 3　サイドステップ ---- */
+function sideStep(B, p) {
+  const C = new Clip(B, 4, p.bpm, true), drop = Math.min(p.depth / 100, depthLimit(p.bpm, .36)), lag = p.lag / 100, W = Math.min(p.width / 100, .36 * B.H), h = .085, half = W / 2, bend = kneeFor(B, .035);
+  const m = clamp(drop / .07, .35, 1.2), g = b => bounce(b, .52);
+  // b=0 右へ開く / 1 左を寄せる / 2 左へ開く / 3 右を寄せる。寄せた足は次の拍で開くので体重を乗せ切らない
+  const R = [{ b: [0, 2.42], x: -half - h, z: 0, yaw: -10 }, { b: [3, 3.32], x: half - h, z: .02, yaw: -8, lift: .05 }];
+  const L = [{ b: [1, 1.32], x: -half + h, z: .02, yaw: 8, lift: .05 }, { b: [2, 4.42], x: half + h, z: 0, yaw: 10 }];
+  const lean = curve([[0, .45], [.55, 1], [1.3, 1], [2, -.45], [2.55, -1], [3.3, -1]], 4);   // +で右へ
+  // 踏む足は母趾球から着いて踵を下ろす。寄せる足は母趾球で触れるだけ
+  const roll = curve([[2.0, 14], [2.24, 0], [3.98, 0], [4.42, 26], [4.72, 20], [5.0, 20], [5.32, 24], [5.7, 16]], 4);
+  const left = curve([[0, 1], [.39, 0], [1.0, 0], [1.10, .08], [1.20, .08], [1.29, 0], [2.0, 0], [2.39, 1], [3.0, 1], [3.10, .92], [3.20, .92], [3.29, 1]], 4);
+  const che = b => 7 + 11 * m * g(b - .05);
+  const spec = {
+    ...C, pel: C.xyz(b => 5 + 6 * m * g(b - .02), b => 5 * lean(b - .1), b => 3.4 * lean(b)),
+    che: C.xyz(che, b => -9 * lean(b - .1), b => 5.5 * lean(b - .12)),
+    head: C.xyz(b => che(b) - 12 + 11 * m * (g(b - .05 - lag) - .4), b => -5 * lean(b - .2), b => 1.5 * lean(b - .1) - 4 * lean(b - .1 - lag)),
+    arm: {}, pole: { L: C.raw(constant(10)), R: C.raw(constant(-10)) },
+    foot: { R: C.foot(R, { lift: .07, pitch: b => roll(b + 2) }), L: C.foot(L, { lift: .07, pitch: roll }) },
+    share: { L: C.ch(left, .012), R: null },
+  };
+  for (const s of SIDES) { const on = spec.foot[s].on; spec.share.R = spec.share.R || spec.share.L.map(v => 1 - v); if (s === 'L') spec.share.L = spec.share.L.map((v, i) => on[i] ? v : 0); }
+  spec.share.R = spec.share.L.map((v, i) => spec.foot.R.on[i] ? 1 - v : 0); spec.share.L = spec.share.L.map((v, i) => spec.foot.R.on[i] ? v : 1);
+  const k = C.ch(b => bend + kneeFor(B, drop * g(b)) - 9, .02);
+  spec.knee = { L: k, R: k }; spec.kneeW = { L: soft(spec.share.L, .03, C.dt, true).map((v, i) => spec.foot.L.on[i] ? v + 1e-4 : 0), R: soft(spec.share.R, .03, C.dt, true).map((v, i) => spec.foot.R.on[i] ? v + 1e-4 : 0) };
+  for (const s of SIDES) spec.arm[s] = C.arm(b => {
+    const q = SGN[s] * lean(b - .18), z = g(b - .15), a = ARM.groove.slice();
+    a[0] += .22 * Math.max(0, -q); a[2] += .30 * q; a[4] += .25 - .3 * m * z; a[3] += .18 * Math.max(0, -q); a[6] = 2 + 3 * z; a[7] = 5 * q; a[8] = 6 + 12 * z; return a;
+  });
+  spec.info = { drop, limited: p.depth / 100 > drop + 1e-6 };
+  return spec;
+}
+
+/* ---- 4　ボディウェーブ ---- */
+const LEVEL = { head: .95, neck: .87, chest: .81, sp4: .745, sp3: .69, sp2: .64, sp1: .595, hips: .55, knee: .285 };
+function wave(B, p) {
+  const C = new Clip(B, 4, p.bpm, true), span = p.travel, amp = p.amp / 100, u = p.uneven / 100;
+  const v = B.H / (span * C.spb), sg = .32;
+  const pulse = s => { s = ((s + 1.2) % 4 + 4) % 4 - 1.2; const e = x => Math.exp(-.5 * (x / sg) ** 2); return e(s) - .42 * e(s + 2.1 * sg) - .30 * e(s - 2.1 * sg); };
+  // 高さ h の部位へ波が届く時刻。むらがあると、胴の途中で止まって一気に抜ける
+  const reach = h => { const x = 1 - h; return .55 + span * (x + u * .115 * sin(2 * PI * x / .5) * (x < .5 ? 1 : 0)); };
+  const z = (h, b) => (h > .53 ? 1 : 1.05) * amp * pulse(b - reach(h));
+  const tilt = (h, b) => Math.atan2(z(h + .03, b) - z(h - .03, b), .06 * B.H) * 180 / PI;
+  const at = n => C.ch(b => tilt(LEVEL[n], b), .025), zero = C.raw(constant(0));
+  const T = Object.fromEntries(['head', 'neck', 'chest', 'sp4', 'sp3', 'sp2', 'sp1', 'hips'].map(n => [n, at(n)]));
+  const lim = (a, k) => a.map(x => k * Math.tanh(x / k));
+  const pel = lim(T.hips, 34).map(x => x + 4), che = lim(T.chest, 38).map(x => x + 1), share = [.20, .42, .62, .82, 1];
+  const spec = {
+    ...C, pel: { x: pel, y: zero, z: zero }, che: { x: che, y: zero, z: zero }, head: { x: lim(T.head, 30).map(x => x * .9), y: zero, z: zero },
+    bend: ['sp1', 'sp2', 'sp3', 'sp4'].map((n, j) => lim(T[n], 40).map((x, i) => x + 2 - mix(pel[i], che[i], share[j]))).concat([zero]), arm: {},
+    pole: { L: C.raw(constant(8)), R: C.raw(constant(-8)) }, kneeW: { L: C.raw(constant(.5)), R: C.raw(constant(.5)) }, share: { L: C.raw(constant(.5)), R: C.raw(constant(.5)) },
+    foot: { L: C.foot([{ b: [0, 4], x: .115, z: 0, yaw: 10 }]), R: C.foot([{ b: [0, 4], x: -.115, z: 0, yaw: -10 }]) },
+  };
+  const k = C.ch(b => { const q = pulse(b - reach(LEVEL.knee)); return 13 + 34 * (amp / .10) * Math.max(0, q + .06); }, .05);
+  spec.knee = { L: k, R: k };
+  const lagged = C.ch(b => tilt(LEVEL.chest, b - .12), .07);
+  for (const s of SIDES) spec.arm[s] = (() => {
+    const raw = Array.from({ length: C.n }, (_, i) => { // 腕は重力に任せて垂らし、胸に少し遅れてついていく
+      const q = tr(rot(che[i] - .35 * lagged[i], 0, 0)), a = ARM.rest, f = mv(q, [a[3], a[4], a[5] + .1]), w = mv(q, [a[0] + .06, a[1], a[2]]);
+      return [...w, ...f, 1 + .05 * lagged[i], .12 * lagged[i], 8 + .25 * lagged[i]];
+    });
+    const c = Array.from({ length: 9 }, (_, j) => soft(raw.map(r => r[j]), .04, C.dt, true));
+    return { u: c.slice(0, 3), f: c.slice(3, 6), lift: c[6], fwd: c[7], wrist: c[8] };
+  })();
+  spec.info = { speed: v };
+  return spec;
+}
+
+/* ---- 5　サルサ・ベーシック（キューバンモーション） ---- */
+function salsa(B, p) {
+  const C = new Clip(B, 8, p.bpm, true), hip = p.hip / 100, D = .24 * B.H / 1.62, x = .075 * B.H / 1.62, delay = p.delay / 100;
+  const L = [{ b: [0, 1.36], x, z: D, yaw: 14 }, { b: [2, 7.25], x, z: 0, yaw: 16 }];
+  const R = [{ b: [4, 5.36], x: -x, z: -D, yaw: -20 }, { b: [6, 11.25], x: -x, z: 0, yaw: -16 }];
+  const share = curve([[0, 0], [.52, .84], [.72, .84], [1.32, 0], [2.0, 0], [2.6, 1], [4.0, 1], [4.52, .16], [4.72, .16], [5.32, 1], [6.0, 1], [6.6, 0], [7.9, 0]], 8);
+  const on = curve([[0, -.2], [.6, .85], [.95, .85], [1.5, -1], [2.05, -.9], [2.75, 1], [3.8, 1], [4.6, -.85], [4.95, -.85], [5.5, 1], [6.05, .9], [6.75, -1], [7.8, -1]], 8);
+  const h = b => on(b - delay);   // 膝が伸び切ってから腰が出る
+  const spec = {
+    ...C, pel: C.xyz(b => 7 + 1.5 * cos(PI * b), b => 16 * hip * h(b + .06), b => 14.5 * hip * h(b), .045),
+    che: C.xyz(b => 4, b => -9 * hip * h(b + .02), b => -9 * hip * h(b), .045), head: C.xyz(b => 1, b => -2 * h(b), b => -1 * h(b), .06),
+    arm: {}, foot: { L: C.foot(L, { lift: .035 }), R: C.foot(R, { lift: .035 }) }, pole: { L: C.ch(b => 12 + 9 * hip * -h(b), .05), R: C.ch(b => -12 + 9 * hip * -h(b), .05) }, share: {},
+  };
+  spec.foot.L.pitch = C.ch(curve([[0, 18], [.3, 0], [.9, 0], [1.36, 30], [2.0, 20], [2.35, 0], [4.05, 0], [4.55, 20], [4.9, 18], [5.35, 0], [6.1, 0], [6.7, 28], [7.25, 30], [7.8, 22]], 8), .022);
+  spec.foot.R.pitch = C.ch(curve([[4, 26], [4.35, 8], [4.9, 12], [5.36, 30], [6.0, 20], [6.35, 0], [8.05, 0], [8.55, 20], [8.9, 18], [9.35, 0], [10.1, 0], [10.7, 28], [11.25, 30], [11.8, 26]], 8), .022);
+  const s0 = C.ch(share, .012);
+  spec.share.L = s0.map((v, i) => spec.foot.L.on[i] ? (spec.foot.R.on[i] ? v : 1) : 0); spec.share.R = spec.share.L.map(v => 1 - v);
+  // 踏んだ瞬間は曲がり、半拍かけて伸ばし切る
+  const kL = curve([[0, 26], [.75, 10], [1.4, 20], [2.0, 28], [2.95, 6], [3.8, 6], [4.6, 20], [4.95, 20], [5.8, 6], [6.05, 6], [6.8, 30], [7.6, 32]], 8);
+  spec.knee = { L: C.ch(kL, .045), R: C.ch(b => kL(b + 4), .045) }; spec.softY = .035; spec.spare = .005;
+  spec.kneeW = { L: soft(spec.share.L, .04, C.dt, true).map((v, i) => spec.foot.L.on[i] ? v ** 2 + 1e-4 : 0), R: soft(spec.share.R, .04, C.dt, true).map((v, i) => spec.foot.R.on[i] ? v ** 2 + 1e-4 : 0) };
+  for (const s of SIDES) spec.arm[s] = C.arm(b => {
+    const q = SGN[s] * on(b - .1), a = ARM.waist.slice();
+    a[2] += -.24 * q; a[0] += .06 * q; a[4] += .20 * -q; a[3] += -.10 * -q; a[6] = 1.5 * q; a[7] = -4 * q; a[8] = 4 * q; return a;
+  });
+  spec.info = {};
+  return spec;
+}
+
+/* ---- 6　バックスライド（ムーンウォーク） ---- */
+function backslide(B, p) {
+  const C = new Clip(B, 4, p.bpm, true), S = p.step / 100, tv = [0, 0, -2 * S], load = p.load / 100, x = .055, P0 = 47;
+  // 軸足は母趾球で立って動かない。反対の足は平らなまま後ろへ滑る
+  const R = [{ b: [0, 2.2], x: -x, z: 0, yaw: -6 }, { b: [3.84, 4], x: -x, z: -2 * S, yaw: -6 }], L = [{ b: [1.84, 4.2], x, z: -S, yaw: 6 }];
+  const path = u => glide(u, .22);
+  const heel = curve([[0.16, P0], [1.72, P0], [2.2, 0], [3.80, 0]], 4);
+  const spec = {
+    ...C, travel: tv, level: true, slide: { mu: p.mu, which: C.raw(b => { const f = ((b % 4) + 4) % 4; return f > .2 && f < 1.84 ? 'L' : f > 2.2 && f < 3.84 ? 'R' : 0; }) },
+    foot: { L: C.foot(L, { lift: 0, travel: tv, path, pitch: b => heel(b + 2) }), R: C.foot(R, { lift: 0, travel: tv, path, pitch: heel }) },
+    pole: { L: C.raw(constant(6)), R: C.raw(constant(-6)) }, arm: {}, kneeMin: 6,
+  };
+  const sR = curve([[.22, 1 - load], [1.78, 1 - load], [2.22, load], [3.78, load]], 4);
+  spec.share = { R: C.ch(sR, .02) }; spec.share.L = spec.share.R.map(v => 1 - v);
+  for (const s of SIDES) { spec.foot[s].on = spec.foot[s].on.map(() => 1); spec.foot[s].air = spec.foot[s].air.map(() => 0); }
+  const w = b => cos(PI / 2 * (b - .15));    // +1: 左足が前
+  spec.pel = C.xyz(b => 7, b => -6 * w(b), b => 2.2 * sin(PI / 2 * (b - .15)));
+  spec.che = C.xyz(b => 11 + 1.2 * cos(PI * b), b => 7 * w(b - .08), b => -2 * sin(PI / 2 * (b - .15)));
+  spec.head = C.xyz(b => 3 + 1.2 * cos(PI * (b - .25)), b => 2 * w(b), b => 0);
+  spec.knee = { L: C.raw(constant(10)), R: C.raw(constant(10)) }; spec.kneeW = { L: C.raw(constant(.5)), R: C.raw(constant(.5)) };
+  for (const s of SIDES) spec.arm[s] = C.arm(b => {
+    const q = SGN[s] * w(b - .12), a = ARM.rest.slice();
+    a[2] += -.34 * q; a[5] += .22 - .34 * q; a[0] += .06; a[4] += .05; a[7] = -4 * q; a[8] = 10; return a;
+  }, .06);
+  spec.info = {};
+  return spec;
+}
+
+/* ---- 7　ピルエット・アン・ドゥオール ---- */
+function pirouette(B, p) {
+  const N = p.turns, bpm = 100, b1 = 2.72 + .45 + .74 * N, end = Math.ceil(b1 + 3.4), C = new Clip(B, end + 3, bpm, false, 2), open = p.open / 100, spot = p.spot;
+  const total = -360 * N, kh = B.H / 1.62, f4 = { L: [.03 * kh, .115 * kh, 58], R: [-.03 * kh, -.16 * kh, -62] };
+  const prep = 2.0, rise = [2.12, 2.72], off = 2.54, down = [b1 - .20, b1 + .40], land = b1 + .40;
+  const spec = {
+    ...C, spin: { total, guess: -8, profile: C.ch(curve([[1.90, 0], [2.60, 1], [2.75, .985], [b1 - .15, .62], [b1 + .86, 0]]), .02) },
+    pel: C.xyz(curve([[0, 3], [2, 6], [2.7, 2], [b1, 2], [b1 + .5, 6], [end - 1.1, 3]]), constant(0), curve([[2.3, 0], [2.85, -4], [b1 - .2, -4], [b1 + .3, 0]]), .05),
+    che: C.xyz(curve([[0, 0], [2, 3], [2.7, -1], [b1, -1], [b1 + .5, 3], [end - 1.1, 0]]), curve([[.9, 0], [1.85, 14], [2.35, -16], [2.95, 0], [b1, 0], [b1 + .45, -8], [b1 + 1.4, 0]]), curve([[2.3, 0], [2.85, 1.5], [b1 - .2, 1.5], [b1 + .3, 0]]), .05),
+    head: C.xyz(curve([[0, -2], [2, 1], [2.7, -3], [b1, -3], [end - 1.1, -2]]), constant(0), constant(0)), arm: {}, foot: {}, share: {}, kneeMin: 2.5, softY: .03,
+    pole: { L: C.ch(constant(58)), R: C.ch(curve([[2.4, -62], [2.9, -80], [b1 - .1, -80], [b1 + .2, -62]]), .04) },
+  };
+  spec.foot.L = C.foot([{ b: [0, end], x: f4.L[0], z: f4.L[1], yaw: f4.L[2] }], { pitch: curve([[rise[0], 0], [rise[1], 54], [down[0], 54], [down[1], 0]]) });
+  spec.foot.R = C.foot([{ b: [0, off], x: f4.R[0], z: f4.R[1], yaw: f4.R[2] }, { b: [land, end], x: f4.R[0], z: f4.R[1], yaw: f4.R[2] + total }], { lift: .02, pitch: curve([[2.04, 0], [off, 60], [b1 - .1, 56], [land, 52], [land + .60, 0]]) });
+  // 右足はパッセ。軸足の膝に添える
+  spec.foot.R.rel = C.raw(b => b <= off || b >= land ? 0 : b < b1 - .2 ? ease((b - off) / .55) : 1 - ease((b - b1 + .20) / (land - b1 + .20)));
+  const pass = through([[off, [-.05, -.93, -.20, 0, 0, 0, 0, 0, 0]], [off + .30, [-.12, -.70, -.02, 0, 0, 0, 0, 0, 0]], [off + .70, [-.13, -.43, .08, 0, 0, 0, 0, 0, 0]], [b1 - .22, [-.13, -.43, .08, 0, 0, 0, 0, 0, 0]], [b1 + .12, [-.08, -.70, -.06, 0, 0, 0, 0, 0, 0]], [land, [-.05, -.93, -.20, 0, 0, 0, 0, 0, 0]]]);
+  spec.foot.R.r = [0, 1, 2].map(k => C.ch(b => pass(b)[k], .03)); spec.foot.R.point = C.ch(constant(58));
+  const fl = spec.foot.L.yaw.slice(), t = C.raw(b => b);
+  spec.follow = (th, S) => {
+    for (let i = 0; i < C.n; i++) {
+      const d = th[i] * 180 / PI, b = t[i];
+      // 軸足は母趾球を中心に、体と一緒に回る
+      const turn = mix(mix(0, d, ease((b - 2.10) / .56)), total, ease((b - down[0]) / (down[1] - down[0] + .06)));
+      S.foot.L.yaw[i] = fl[i] + turn;
+      // スポッティング：頭は正面に残し、残せなくなったら体を追い越して戻る
+      const q = -d / 360, k = Math.floor(clamp(q, 0, N - 1e-9)), f = q - k, w = -360 * (k + ease((f - .12) / .68));
+      S.head.y[i] = spot ? (q > 0 ? w - d : -d) : 0;
+    }
+    if (spot) S.head.y = soft(S.head.y, .03, C.dt, false);
+  };
+  const L = curve([[0, .5], [1.6, .46], [2.10, .46], [2.38, .58], [off - .01, 1], [land, 1], [land + .42, .55], [end - 1.4, .5]]);
+  spec.share.L = C.ch(L, .015).map((v, i) => spec.foot.R.on[i] ? v : 1); spec.share.R = spec.share.L.map(v => 1 - v);
+  spec.knee = { L: C.ch(curve([[0, 14], [.9, 14], [prep, 52], [2.84, 3], [b1 - .16, 3], [b1 + .92, 46], [end - 1.1, 12]]), .045), R: C.ch(curve([[0, 14], [.9, 14], [prep, 52], [2.84, 14], [b1, 14], [b1 + .92, 46], [end - 1.1, 12]]), .045) };
+  spec.kneeW = { L: spec.share.L.slice(), R: spec.share.R.map((v, i) => spec.foot.R.rel[i] > 0 ? 0 : v) };
+  const spinArm = vec(ARM.first, ARM.second, open);
+  spec.arm.R = C.arm(through([[0, ARM.first], [1.7, ARM.first], [2.36, ARM.second], [2.82, spinArm], [b1 - .1, spinArm], [b1 + .5, ARM.second], [end - 1.0, ARM.bras]]), .04);
+  spec.arm.L = C.arm(through([[0, ARM.second], [2.10, ARM.second], [2.78, spinArm], [b1 - .1, spinArm], [b1 + .5, ARM.second], [end - 1.0, ARM.bras]]), .04);
+  spec.info = { turn: [off, b1] };
+  return spec;
+}
+
+/* ---- 8　グラン・ジュテ ---- */
+const TUNE = [.4737, 1.0605, 1.6542, .3403, .0503, .0804, -.0473, .1041, 9.16, 42.2, .1797, .1614, 2.55];   // 足の置き場所と重心の高さ。脚が届き、摩擦が無理をしない範囲を探索して決めた値
+function jete(B, p) {
+  const bpm = 150, C = new Clip(B, 6, bpm, true), s = C.spb, T = 6 * s, Tf = p.air, k = B.H / 1.62, fl = p.float / 100;
+  const S = t => t / s, to = T - Tf;                               // 秒→拍、離地の時刻
+  const q0 = p.tune || TUNE, Z = [0, q0[0], q0[1], q0[2]].map(z => z * k), far = (q0[2] + q0[3] + 2.0 * Tf) * k, tv = [0, 0, far], x = .035;
+  const R = [{ b: [0, S(.56)], x: -x, z: Z[0], yaw: -22 }, { b: [S(.94), S(1.50)], x: -x, z: Z[2], yaw: -16 }];
+  const L = [{ b: [S(.48), S(1.02)], x, z: Z[1], yaw: 16 }, { b: [S(1.44), S(to)], x, z: Z[3], yaw: 18 }];
+  const sec = (keys, sig) => C.ch(b => curve(keys, T)(b * s), sig);
+  const spec = { ...C, travel: tv, arm: {}, foot: {}, share: {}, knee: {}, kneeW: {}, flight: [Math.ceil(to / C.dt - 1e-6), C.n + 1], rounds: 70 };
+  spec.foot.R = C.foot(R, { travel: tv, lift: .05, pitch: b => curve([[0, 46], [.12, 4], [.36, 0], [.56, 44], [.76, 34], [.94, 22], [1.08, 2], [1.28, 2], [1.50, 48], [T - .2, 60]], T)(b * s) });
+  spec.foot.L = C.foot(L, { travel: tv, lift: .05, pitch: b => curve([[.48, 24], [.62, 2], [.82, 2], [1.02, 44], [1.24, 28], [1.44, 8], [1.54, 0], [to - .20, 0], [to, 60], [to + .2, 60], [T + .3, 44]], T)(b * s) });
+  // 空中の脚。角度は真下から前が正、長さは脚長比
+  const hi = mix(48, 88, fl), lo = mix(-42, -74, fl), mid = to + Tf * .5;
+  const leg = (keys, out) => { const a = curve(keys.map(q => [q[0], q[1]]), T), d = curve(keys.map(q => [q[0], q[2]]), T); return [C.ch(constant(out)), C.ch(b => -d(b * s) * cos(a(b * s) * PI / 180), .025), C.ch(b => d(b * s) * sin(a(b * s) * PI / 180), .025)]; };
+  spec.foot.R.r = leg([[.6, 0, .9], [1.44, -30, .95], [1.62, 0, .76], [1.78, 34, .84], [to, mix(52, 64, fl), .97], [mid, hi, .996], [T - .10, 44, .995], [T, 20, .985]], .0);
+  spec.foot.L.r = leg([[.10, -52, .97], [.30, -20, .80], [.5, 10, .9], [1.3, 0, .95], [to, -24, .996], [mid, lo, .996], [T - .02, mix(-44, -66, fl), .99]], .0);
+  const window = (t, a, b, c, d) => { if (d > T && t < d - T) t += T; return ease((t - a) / (b - a)) * (1 - ease((t - c) / (d - c))); };
+  spec.foot.R.rel = C.raw(b => window(b * s, 1.50, 1.72, T - .17, T)); spec.foot.L.rel = C.raw(b => window(b * s, to, to + .15, T + .16, T + .48));
+  for (const q of SIDES) spec.foot[q].point = C.ch(constant(62));
+  const sh = curve([[.47, 0], [.57, 1], [.93, 1], [1.03, 0], [1.43, 0], [1.51, 1], [T - .05, 1], [T, 0]], T);
+  const loaded = C.raw(b => b * s < to - 1e-9 ? 1 : 0); loaded[0] = 1;
+  spec.share.L = C.raw(b => sh(b * s)).map((v, i) => !loaded[i] ? 0 : spec.foot.L.on[i] ? (spec.foot.R.on[i] ? v : 1) : 0);
+  spec.share.R = spec.share.L.map((v, i) => loaded[i] ? 1 - v : 0);
+  const c0 = .575 * B.H, at = t => Math.round(t / C.dt), v0 = Engine.G * Tf / 2;
+  const y0 = c0 + mix(-.03, -.005, fl) * k + q0[4] * k, y1 = c0 + mix(-.04, .012, fl) * k + q0[5] * k, low = y1 - q0[7] * v0 * k, st = q0[6] * k;
+  const fr = i => loaded[i] ? 1 : 0;
+  // 踏み切りと着地の間だけ床反力がある。最初と最後の接地コマは無荷重
+  const mask = Array.from({ length: C.n }, (_, i) => fr(i) && i > 0 && i < spec.flight[0] ? 1 : 0);
+  spec.vertical = shapeVertical(C.n, C.dt, mask, [[0, y0, 30], [spec.flight[0], y1, 30], [at(q0[11]), y0 - q0[7] * v0 * k, q0[8]], [at(.55), c0 + st - .015 * k, .6], [at(.78), c0 + st, 1], [at(1.02), c0 + st - .005 * k, 1], [at(1.26), c0 + st, 1], [at(1.48), c0 + st - .015 * k, .6], [at(to - q0[10]), low, q0[8]]], { calm: q0[9], ceil: q0[12] });
+  spec.pel = { x: sec([[0, 12], [.18, 17], [.45, 12], [.8, 6], [1.45, 8], [to - .24, 17], [to, 9], [mid, mix(10, 17, fl)], [T - .05, 15]], .04), y: sec([[0, -8], [.4, 0], [.68, 4], [1.12, -4], [1.6, 3], [mid, -10]], .05), z: C.ch(constant(0)) };
+  spec.che = { x: sec([[0, 0], [.18, 13], [.45, 8], [.8, 2], [1.45, 5], [to - .24, 15], [to, -2], [mid, -4], [T - .05, 0]], .04), y: sec([[0, 7], [.4, 0], [.68, -4], [1.12, 4], [1.6, -3], [mid, 9]], .05), z: C.ch(constant(0)) };
+  spec.head = { x: sec([[0, -4], [.25, 2], [.8, -2], [1.5, 1], [to - .2, 3], [mid, -8]], .05), y: C.ch(constant(0)), z: C.ch(constant(0)) };
+  spec.pole = { L: sec([[.4, 16], [1.4, 18], [to, 24], [mid, 52], [T - .02, 50]], .05), R: sec([[0, -22], [.9, -16], [1.5, -16], [mid, -34], [T - .06, -28]], .05) };
+  for (const q of SIDES) { spec.knee[q] = C.raw(constant(12)); spec.kneeW[q] = C.raw(constant(0)); }
+  const ra = vec(ARM.second, ARM.sideHigh, fl), la = vec(ARM.first, ARM.front, fl), low2 = vec(ARM.second, ARM.bras, .5);
+  const keys = a => [[.05, vec(a, low2, .25)], [.45, low2], [1.0, ARM.bras], [1.42, ARM.bras], [to - .06, vec(ARM.first, a, mix(.1, .45, fl))], [mid, a]];
+  const R9 = through(keys(ra), T), L9 = through(keys(la), T);
+  spec.arm.R = C.arm(b => R9(b * s), .05); spec.arm.L = C.arm(b => L9(b * s), .05);
+  spec.press = { L: C.raw(constant(.85)), R: C.raw(constant(.85)) };   // 踏み切りも着地も前足部で受ける
+  spec.info = { to, Tf };
+  return spec;
+}
+
+/* ---- 一覧。値の範囲と「崩した例」 ---- */
+const LIST = [
+  { id: 'down', name: 'ダウン', style: 'ヒップホップ', build: (B, p) => groove(B, p, false), loop: 'beat',
+    params: { bpm: [96, 60, 200, 2, 'テンポ', 'BPM'], depth: [9, 3, 16, .5, '沈む深さ', 'cm'], lag: [25, 0, 50, 5, '首の遅れ', '% 拍'] }, broken: { lag: 50, depth: 4 } },
+  { id: 'up', name: 'アップ', style: 'ヒップホップ', build: (B, p) => groove(B, p, true), loop: 'beat',
+    params: { bpm: [96, 60, 200, 2, 'テンポ', 'BPM'], depth: [8, 3, 16, .5, '沈む深さ', 'cm'], lag: [25, 0, 50, 5, '首の遅れ', '% 拍'] }, broken: { bpm: 164 } },
+  { id: 'side', name: 'サイドステップ', style: 'ヒップホップ', build: sideStep, loop: 'beat',
+    params: { bpm: [100, 70, 120, 2, 'テンポ', 'BPM'], width: [46, 30, 60, 2, '左右の幅', 'cm'], depth: [4, 1, 6, .5, '沈む深さ', 'cm'], lag: [25, 0, 50, 5, '首の遅れ', '% 拍'] }, broken: { lag: 0, depth: 1 } },
+  { id: 'wave', name: 'ボディウェーブ', style: 'ヒップホップ', build: wave, loop: 'beat',
+    params: { bpm: [84, 60, 110, 2, 'テンポ', 'BPM'], travel: [2.4, 1.6, 3, .1, '頭から足元まで', '拍'], amp: [13, 5, 16, .5, '波の大きさ', 'cm'], uneven: [0, 0, 100, 5, '伝わる速さのむら', '%'] }, broken: { uneven: 90 } },
+  { id: 'salsa', name: 'サルサ', style: 'ラテン', build: salsa, loop: 'salsa',
+    params: { bpm: [176, 140, 210, 2, 'テンポ', 'BPM'], hip: [100, 0, 140, 5, '腰の動き', '%'], delay: [22, 0, 60, 2, '膝が伸びてから腰が出るまで', '% 拍'] }, broken: { hip: 15, delay: 0 } },
+  { id: 'slide', name: 'ムーンウォーク', style: 'ストリート', build: backslide, loop: 'beat',
+    params: { bpm: [108, 80, 130, 2, 'テンポ', 'BPM'], step: [27, 18, 34, 1, '1歩で下がる距離', 'cm'], load: [14, 4, 50, 2, '滑る足に乗せる体重', '%'], mu: [.25, .1, .6, .05, '靴と床の動摩擦係数', ''] }, broken: { load: 44 } },
+  { id: 'pirouette', name: 'ピルエット', style: 'バレエ', build: pirouette, loop: 'ballet',
+    params: { turns: [2, 1, 4, 1, '回転数', '回転'], open: [0, 0, 100, 5, '回転中の腕の開き', '%'], spot: [1, 0, 1, 1, 'スポッティング', ''] }, broken: { open: 90, spot: 0 } },
+  { id: 'jete', name: 'グラン・ジュテ', style: 'バレエ', build: jete, loop: 'waltz',
+    params: { air: [.41, .36, .46, .01, '空中にいる時間', '秒'], float: [100, 0, 100, 5, '空中で脚と腕を上げる量', '%'] }, broken: { float: 0 } },
+];
+const defaults = m => Object.fromEntries(Object.entries(m.params).map(([k, v]) => [k, v[0]]));
+function make(id, body, params) {
+  const m = LIST.find(q => q.id === id), p = { ...defaults(m), ...params }, B = Engine.makeBody(body);
+  const S = m.build(B, p), clip = Engine.solve(B, S);
+  clip.move = m; clip.params = p; clip.beats = S.beats; clip.bpm = S.bpm; clip.info = S.info;
+  for (const f of clip.frames) f.beat = f.t / S.spb - (S.pre || 0);
+  return clip;
+}
+return { LIST, LEVEL, defaults, make, curve, depthLimit };
+})();
+
+/* ============================================================================
+   3. 描画。キャンバスに人体・床・力を描く。奥から順に重ねるだけの簡単な3D
+   ========================================================================== */
+const Draw = (() => {
+'use strict';
+const { add, sub, mulS, mv, SIDES, SGN, rot, mix, clamp, footWorld } = Engine;
+
+/** 2点の間のコマを滑らかにつなぐため、関節位置と向きを補間した姿勢を返す */
+function sampleFrame(clip, x) {
+  const n = clip.n, i = Math.floor(x), w = x - i, wrapI = k => clip.ring ? [((k % n) + n) % n, Math.floor(k / n)] : [clamp(k, 0, n - 1), 0];
+  const [a, la] = wrapI(i), [b, lb] = wrapI(i + 1), A = clip.frames[a], C = clip.frames[b], T = clip.travel;
+  const v3 = (p, q) => p && q ? [0, 1, 2].map(k => mix(p[k] + la * T[k], q[k] + lb * T[k], w)) : p ? p.map((v, k) => v + la * T[k]) : q ? q.map((v, k) => v + lb * T[k]) : null;
+  const P = {}; for (const k in A.P) P[k] = v3(A.P[k], C.P[k]);
+  const R = w < .5 ? A.R : C.R, near = w < .5 ? A : C, foot = {};
+  for (const s of SIDES) { const p = A.foot[s], q = C.foot[s]; foot[s] = { p: p.p && q.p ? v3(p.p, q.p) : null, F: [0, 1, 2].map(k => mix(p.F[k], q.F[k], w)), w: mix(p.w, q.w, w) }; }
+  return { P, R, foot, com: v3(A.com, C.com), cop: A.cop && C.cop ? v3(A.cop, C.cop) : null, H: A.H, near, la };
+}
+
+function camera(view, W, H, focus, body, zoom = 1) {
+  const az = view.az, el = view.el, ca = Math.cos(az), sa = Math.sin(az), ce = Math.cos(el), se = Math.sin(el);
+  const dist = 5.2, base = Math.min(H * .76 / (body.H * 1.02), W * .80 / (body.H * .92)) * zoom, cy = view.cy ?? .50 * body.H, ox = W * (view.ox ?? .5), oy = H * (view.oy ?? .53);
+  // カメラ座標: 右 u、上 v、手前 d。画面右は、正面から見たときの本人の左
+  const f = p => {
+    const x = p[0] - focus[0], y = p[1] - cy, z = p[2] - focus[2];
+    const u = x * ca - z * sa, q = x * sa + z * ca, v = y * ce - q * se, d = q * ce + y * se, k = dist / (dist - d);
+    return [ox + u * base * k, oy - v * base * k, d, base * k];
+  };
+  f.scale = base; return f;
+}
+function hull(pts) {
+  const p = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), o = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  const half = q => { const h = []; for (const x of q) { while (h.length > 1 && o(h[h.length - 2], h[h.length - 1], x) <= 0) h.pop(); h.push(x); } h.pop(); return h; };
+  return half(p).concat(half(p.reverse()));
+}
+const RING = Array.from({ length: 14 }, (_, i) => [Math.cos(i * Math.PI / 7), Math.sin(i * Math.PI / 7)]);
+const CIRC = Array.from({ length: 16 }, (_, i) => [Math.cos(i * Math.PI / 8), Math.sin(i * Math.PI / 8)]);
+
+function poly(g, pts, fill, stroke, w) {
+  g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath();
+  if (fill) { g.fillStyle = fill; g.fill(); }
+  if (stroke) { g.strokeStyle = stroke; g.lineWidth = w; g.lineJoin = 'round'; g.stroke(); }
+}
+function line(g, pts, c, w, dash) {
+  g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]));
+  g.strokeStyle = c; g.lineWidth = w; g.lineCap = g.lineJoin = 'round'; g.setLineDash(dash || []); g.stroke(); g.setLineDash([]);
+}
+function disc(g, p, r, fill, stroke, w = 1.5) {
+  g.beginPath(); g.arc(p[0], p[1], Math.max(.1, r), 0, 7); if (fill) { g.fillStyle = fill; g.fill(); } if (stroke) { g.strokeStyle = stroke; g.lineWidth = w; g.stroke(); }
+}
+function arrow(g, a, b, c, w, edge) {
+  const x = b[0] - a[0], y = b[1] - a[1], l = Math.hypot(x, y); if (l < 3) return;
+  const dx = x / l, dy = y / l, h = Math.min(l * .6, 4 + w * 2.2), q = [b[0] - dx * h, b[1] - dy * h], k = h * .48;
+  const head = [[q[0] + dy * k, q[1] - dx * k], b, [q[0] - dy * k, q[1] + dx * k]];
+  if (edge) { line(g, [a, q], edge, w + 3); poly(g, head, edge, edge, 3); }
+  line(g, [a, q], c, w); poly(g, head, c);
+}
+
+/** 肉付きの人体。体幹は楕円の輪をつなぎ、手足は先細りの円柱を重ねる */
+function solidBody(g, cam, f, B, col) {
+  const { P, R } = f, H = B.H, parts = [];
+  // 同じ部位の形は1つにまとめ、縁を先に描いてから塗る。継ぎ目の線が出ない
+  const push = (pts, tone, bias = 0, join = false) => {
+    let d = 0; for (const p of pts) d += p[2]; d = d / pts.length + bias; const last = parts[parts.length - 1];
+    if (join) { last.h.push(hull(pts)); last.d = (last.d * last.k + d) / ++last.k; } else parts.push({ h: [hull(pts)], d, k: 1, tone });
+  };
+  const ring = (joint, off, a, b) => RING.map(([c, s]) => cam(add(P[joint], mv(R[joint], [c * a * H, off[1] * H, off[2] * H + s * b * H]))));
+  const F = B.sex === 'F', wz = F ? .92 : 1.08, levels = [
+    ring('hips', [0, -.052, -.008], .062, .046), ring('hips', [0, -.012, -.008], F ? .092 : .086, .062), ring('hips', [0, .030, -.004], F ? .081 : .080, .054),
+    ring('sp2', [0, .0, .012], .066 * wz, .046), ring('sp3', [0, .012, .018], .073 * wz, .054), ring('sp4', [0, .012, .022], .083 * wz, .062), ring('chest', [0, .012, .016], .086 * wz, .058), ring('chest', [0, .050, .004], .066 * wz, .036), ring('neck', [0, .004, 0], .030, .028)];
+  for (let i = 0; i + 1 < levels.length; i++) push(levels[i].concat(levels[i + 1]), 'trunk', 0, i > 0);
+  const ball = (p, r) => { const c = cam(p); return CIRC.map(([x, y]) => [c[0] + x * r * H * c[3], c[1] + y * r * H * c[3], c[2]]); };
+  const cap = (a, ra, b, rb, tone, join) => push(ball(a, ra).concat(ball(b, rb)), tone, 0, join);
+  const along = (j, k, w, z = 0) => add(add(mulS(P[j], 1 - w), mulS(P[k], w)), mv(R[j], [0, 0, z * H]));
+  cap(add(P.neck, [0, 0, 0]), .025, P.head, .024, 'trunk');
+  { // 頭
+    const c = add(P.head, mv(R.head, [0, .050 * H, .008 * H])), pts = [];
+    for (let i = 0; i < 20; i++) for (let j = 0; j < 11; j++) { const t = i * Math.PI / 10, q = (j - 5) * Math.PI / 10; pts.push(cam(add(c, mv(R.head, [Math.cos(q) * Math.cos(t) * .043 * H, Math.sin(q) * .062 * H, Math.cos(q) * Math.sin(t) * .053 * H])))); }
+    push(pts, 'head');
+    const nose = [[0, .004, .053], [0, -.014, .066], [0, -.017, .052]].map(o => cam(add(c, mv(R.head, mulS(o, H)))));
+    parts.push({ h: [nose], d: nose.reduce((s, p) => s + p[2], 0) / 3 - .25, k: 1, tone: 'head' });   // 頭の後ろに描き、輪郭から出た分だけを見せる
+    f.face = { c, f: mv(R.head, [0, 0, 1]) };
+  }
+  for (const s of SIDES) {
+    const k = '_' + s, th = 'thigh' + s, sh = 'shin' + s, ft = 'foot' + s, to = 'toe' + s, ua = 'uarm' + s, fa = 'farm' + s, ha = 'hand' + s;
+    cap(P[th], .049, along(th, sh, .55, .004), .043, 'leg' + k); cap(along(th, sh, .55, .004), .043, P[sh], .031, 'leg' + k, true);
+    cap(P[sh], .031, along(sh, ft, .30, -.008), .034, 'leg' + k); cap(along(sh, ft, .30, -.008), .034, P[ft], .019, 'leg' + k, true);
+    const box = (o, w, h) => [cam(add(P[ft], mv(R[ft], [w * H, h * H, o * H]))), cam(add(P[ft], mv(R[ft], [-w * H, h * H, o * H])))];
+    push(ball(add(P[ft], mv(R[ft], [0, -.012 * H, -.010 * H])), .020).concat(box(-.036, .014, -.039), box(-.040, .012, -.022), box(.012, .018, .004), box(.075, .025, -.039), box(.075, .021, -.020)), 'leg' + k);
+    const tb = (o, w, h) => [cam(add(P[to], mv(R[to], [w * H, h * H, o * H]))), cam(add(P[to], mv(R[to], [-w * H, h * H, o * H])))];
+    push([...tb(-.004, .025, 0), ...tb(-.004, .021, .019), ...tb(.030, .021, 0), ...tb(.041, .010, .002), ...tb(.030, .017, .012)], 'leg' + k);
+    cap(add(P[ua], mv(R[ua], [0, .002 * H, 0])), .028, along(ua, fa, .4), .025, 'arm' + k); cap(along(ua, fa, .4), .025, P[fa], .018, 'arm' + k, true);
+    cap(P[fa], .019, along(fa, ha, .3), .020, 'arm' + k); cap(along(fa, ha, .3), .020, P[ha], .012, 'arm' + k, true);
+    cap(add(P[ha], mv(R[ha], [0, -.012 * H, 0])), .015, add(P[ha], mv(R[ha], [0, -.052 * H, 0])), .015, 'arm' + k); cap(add(P[ha], mv(R[ha], [0, -.05 * H, 0])), .013, P[ha + 'End'], .006, 'arm' + k, true);
+  }
+  parts.sort((a, b) => a.d - b.d);
+  const lw = Math.max(1.1, cam.scale * .0052);
+  for (const p of parts) { const c = col[p.tone] || col.trunk; for (const h of p.h) poly(g, h, null, c[1], lw * 2); for (const h of p.h) poly(g, h, c[0], c[0], .4); }
+  // 目線。顔が見えているときだけ
+  const { c, f: d } = f.face, eye = x => cam(add(c, mv(R.head, [x * H, .010 * H, .0505 * H]))), front = cam(add(c, mulS(d, .05 * H)))[2] - cam(c)[2];
+  if (front > .012) { g.globalAlpha = clamp((front - .012) / .03); for (const x of [-.017, .017]) disc(g, eye(x), Math.max(1.2, .0062 * H * cam.scale), col.head[1]); g.globalAlpha = 1; }
+}
+/** 骨だけのスティックピクチャー */
+function stickBody(g, cam, f, B, col) {
+  const { P, R } = f, w = cam.scale * .016, L = [];
+  const seg = (a, b, c, k) => { const p = cam(P[a]), q = cam(P[b]); L.push({ d: (p[2] + q[2]) / 2, f: () => line(g, [p, q], c, w * k) }); };
+  const node = (a, c, r) => { const p = cam(P[a]); L.push({ d: p[2] + .01, f: () => disc(g, p, w * r, col.paper, c, w * .42) }); };
+  const spine = ['hips', 'sp1', 'sp2', 'sp3', 'sp4', 'chest', 'neck', 'head'];
+  for (let i = 0; i < 7; i++) seg(spine[i], spine[i + 1], col.ink, .85);
+  for (const n of spine.slice(1, 7)) node(n, col.ink, .42);
+  for (const s of SIDES) {
+    const c = col[s];
+    seg('hips', 'thigh' + s, col.ink, .7); seg('chest', 'clav' + s, col.ink, .6); seg('clav' + s, 'uarm' + s, c, .8);
+    for (const [a, b, k] of [['thigh', 'shin', 1.2], ['shin', 'foot', 1.05], ['foot', 'toe', .75], ['uarm', 'farm', 1], ['farm', 'hand', .9]]) seg(a + s, b + s, c, k);
+    seg('foot' + s, 'heel' + s, c, .6); seg('heel' + s, 'toe' + s, c, .6); seg('toe' + s, 'toe' + s + 'End', c, .8); seg('hand' + s, 'hand' + s + 'End', c, .7);
+    for (const n of ['thigh', 'shin', 'foot', 'uarm', 'farm', 'hand']) node(n + s, c, .72); node('toe' + s, c, .5);
+  }
+  const c = add(P.head, mv(R.head, [0, .050 * B.H, .008 * B.H])), pts = [];
+  for (let i = 0; i < 20; i++) for (let j = 0; j < 11; j++) { const t = i * Math.PI / 10, q = (j - 5) * Math.PI / 10; pts.push(cam(add(c, mv(R.head, [Math.cos(q) * Math.cos(t) * .043 * B.H, Math.sin(q) * .062 * B.H, Math.cos(q) * Math.sin(t) * .053 * B.H])))); }
+  L.push({ d: cam(c)[2], f: () => { poly(g, hull(pts), col.paper, col.ink, w * .55); const n = cam(add(c, mv(R.head, [0, -.004 * B.H, .074 * B.H]))), m = cam(add(c, mv(R.head, [0, -.004 * B.H, .045 * B.H]))); line(g, [m, n], col.ink, w * .6); } });
+  L.sort((a, b) => a.d - b.d).forEach(o => o.f());
+}
+
+function floor(g, cam, focus, B, col, W, Hh) {
+  const step = .5, r = 3, x0 = Math.round(focus[0] / step) * step, z0 = Math.round(focus[2] / step) * step;
+  for (let i = -r; i <= r; i++) {
+    const fade = 1 - Math.abs(i) / (r + .6);
+    g.globalAlpha = fade * .9;
+    line(g, [cam([x0 + i * step, 0, z0 - r * step]), cam([x0 + i * step, 0, z0 + r * step])], col.grid, 1);
+    line(g, [cam([x0 - r * step, 0, z0 + i * step]), cam([x0 + r * step, 0, z0 + i * step])], col.grid, 1);
+  }
+  g.globalAlpha = 1;
+}
+function soles(g, cam, clip, i, lap, col) { // 接地している足裏と荷重の濃さ
+  const B = clip.body, fr = clip.frames[i];
+  for (const s of SIDES) {
+    if (!clip.spec.foot[s].on[i] || fr.air) continue;
+    const P = fr.P, o = k => P[k].map((v, q) => v + lap * clip.travel[q]), a = o('heel' + s), b = o('toe' + s), c = o('toe' + s + 'End'), y = Math.min(a[1], b[1]);
+    const d = [b[0] - a[0], 0, b[2] - a[2]], l = Math.hypot(d[0], d[2]) || 1, n = [d[2] / l, 0, -d[0] / l], w = B.H * .027, pts = [];
+    if (a[1] < y + .004 && a[1] < .004) for (const k of [-1, 1]) pts.push([a[0] + k * n[0] * w * .8, 0, a[2] + k * n[2] * w * .8]);
+    if (b[1] < .004) for (const k of [-1, 1]) pts.push([b[0] + k * n[0] * w * 1.15, 0, b[2] + k * n[2] * w * 1.15]);
+    if (c[1] < .004) for (const k of [-1, 1]) pts.push([c[0] + k * n[0] * w * .7, 0, c[2] + k * n[2] * w * .7]);
+    if (pts.length < 3) continue;
+    g.globalAlpha = .16 + .5 * fr.foot[s].w; poly(g, hull(pts.map(cam)), col[s]); g.globalAlpha = 1;
+  }
+}
+function trail(g, cam, clip, x, get, back, c, w) {
+  const pts = [], n = clip.n, T = clip.travel, i0 = Math.floor(x);
+  for (let k = i0 - back; k <= i0; k++) {
+    if (!clip.ring && k < 0) continue;
+    const a = ((k % n) + n) % n, l = Math.floor(k / n), p = get(clip.frames[a]); if (!p) { pts.push(null); continue; }
+    pts.push(cam([p[0] + l * T[0], p[1], p[2] + l * T[2]]));
+  }
+  for (let i = 1; i < pts.length; i++) if (pts[i] && pts[i - 1]) { g.globalAlpha = .75 * (i / pts.length) ** 1.5; line(g, [pts[i - 1], pts[i]], c, w); }
+  g.globalAlpha = 1;
+}
+
+/** 1コマ描く。x は小数のコマ番号 */
+function scene(g, clip, x, view, opt, col, W, H) {
+  const B = clip.body, f = sampleFrame(clip, x), n = clip.n, i = ((Math.round(x) % n) + n) % n, lap = clip.ring ? Math.floor(Math.round(x) / n) : 0;
+  const tr = clip.travel[2] || clip.travel[0], mean = clip.focus, u = clip.ring ? x / n : 0;
+  const focus = tr ? [mean[0], 0, mean[2] + clip.travel[2] * u] : mean, cam = camera(view, W, H, focus, B, view.zoom || 1);
+  if (!opt.bare) floor(g, cam, focus, B, col, W, H);
+  soles(g, cam, clip, clip.ring ? i : clamp(Math.round(x), 0, n - 1), lap, col);
+  if (opt.trail) { trail(g, cam, clip, x, r => r.com, opt.trailLen || 60, col.com, 2.4); trail(g, cam, clip, x, r => r.P.headEnd, opt.trailLen || 60, col.mute, 1.8); }
+  (opt.solid ? solidBody : stickBody)(g, cam, f, B, col);
+  if (opt.force && !opt.bare) {
+    const k = .52 * B.H / (B.mass * Engine.G);
+    for (const s of SIDES) { const q = f.foot[s]; if (!q.p || q.w < .015) continue; arrow(g, cam(q.p), cam(add(q.p, mulS(q.F, k))), col[s], 4, col.paper); }
+  }
+  if (opt.com) {
+    const c = cam(f.com), d = cam([f.com[0], 0, f.com[2]]);
+    line(g, [c, d], col.comEdge, 1.3, [3, 4]);
+    line(g, [cam([f.com[0] - .05, 0, f.com[2]]), cam([f.com[0] + .05, 0, f.com[2]])], col.comEdge, 2); line(g, [cam([f.com[0], 0, f.com[2] - .05]), cam([f.com[0], 0, f.com[2] + .05])], col.comEdge, 2);
+    if (f.cop) { const p = cam(f.cop), r = 6; poly(g, [[p[0] - r, p[1]], [p[0], p[1] - r * .72], [p[0] + r, p[1]], [p[0], p[1] + r * .72]], col.ink, col.paper, 1.5); }
+    disc(g, c, 6.5, col.com, col.comEdge, 2);
+  }
+  return { cam, f };
+}
+function prepare(clip) { // 追尾カメラの基準。進む動作は平均の速さで追う
+  const m = [0, 0, 0]; clip.frames.forEach((r, i) => { const u = clip.ring ? i / clip.n : 0; m[0] += (r.com[0] - clip.travel[0] * u) / clip.n; m[2] += (r.com[2] - clip.travel[2] * u) / clip.n; });
+  clip.focus = m; return clip;
+}
+return { scene, prepare, sampleFrame, camera, line, disc, arrow, poly };
+})();
+
+/* ============================================================================
+   4. 見どころ。数値は毎回、解いた結果から計算する
+   ========================================================================== */
+const Insight = (() => {
+'use strict';
+const { angles, SIDES, G, DEG, add, sub, cross, dot, len, unit, mulS, mv, rot, footWorld, clamp } = Engine;
+const f1 = (v, n = 1) => (Math.abs(v) < .5 * 10 ** -n ? 0 : v).toFixed(n);
+const range = a => Math.max(...a) - Math.min(...a), max = a => Math.max(...a), min = a => Math.min(...a), mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+const ang = c => c._ang || (c._ang = c.frames.map(angles));
+const near = (c, b) => { const i = Math.round((b + (c.spec.pre || 0)) * c.spec.spb / c.dt); return c.frames[c.ring ? ((i % c.n) + c.n) % c.n : clamp(i, 0, c.n - 1)]; };
+const onBeat = (c, off) => mean(Array.from({ length: c.beats }, (_, b) => near(c, b + off).bw));
+/** k 回/周期の成分の位相（周期比）。遅れの測定に使う */
+function phase(a, k) { let s = 0, c = 0; a.forEach((v, i) => { const t = 2 * Math.PI * k * i / a.length; c += v * Math.cos(t); s += v * Math.sin(t); }); return Math.atan2(s, c) / (2 * Math.PI); }
+const lag = (a, b, k) => { let d = phase(a, k) - phase(b, k); d -= Math.round(d); return d; };
+const neckLag = c => { const a = ang(c), d = lag(a.map(x => x.neck_flex), a.map(x => x.trunk_flex + x.pelvis_tilt), c.beats); return ((d + 1.02) % 1 - .02) * 100; };
+
+/** ウェーブが各部位を通る時刻と、区間ごとの速さ */
+function waveSpeed(c) {
+  const names = ['head', 'neck', 'chest', 'sp4', 'sp3', 'sp2', 'sp1', 'hips'], t = [];
+  for (const n of names) {
+    const v = c.frames.map(r => Engine.euler(r.R[n])[2]); let i = v.indexOf(max(v)); const N = v.length, a = v[(i + N - 1) % N], b = v[i], d = v[(i + 1) % N];
+    t.push((i + .5 * (a - d) / (a - 2 * b + d)) * c.dt);
+  }
+  const T = c.n * c.dt, sp = [];
+  for (let i = 1; i < names.length; i++) { let d = t[i] - t[i - 1]; if (d < -.5 * T) d += T; sp.push((Moves.LEVEL[names[i - 1]] - Moves.LEVEL[names[i]]) * c.body.H / Math.max(d, 1e-3)); }
+  const slow = sp.map(s => 1 / s), m = mean(slow), total = 1 / m, sd = Math.sqrt(mean(slow.map(s => (s - m) ** 2)));
+  return { t, sp, total, cv: sd / m * 100 };
+}
+function hang(c, get) { // 空中で、最高点から2cm以内に留まる時間
+  const [a, b] = c.spec.flight, v = []; for (let i = a; i <= b; i++) v.push(get(c.frames[i % c.n])); const m = max(v); return v.filter(x => x > m - .02).length * c.dt * 1000;
+}
+const split = c => max(c.frames.map(r => Math.acos(clamp(dot([r.R.thighL[1], r.R.thighL[4], r.R.thighL[7]], [r.R.thighR[1], r.R.thighR[4], r.R.thighR[7]]), -1, 1)) * DEG));
+const turning = c => { const [a, b] = c.info.turn.map(q => near(c, q).i); return [a, b]; };
+const meanI = c => { const [a, b] = turning(c), q = Math.round((b - a) * .3); return mean(c.spec.Iy.slice(a + q, b - q)); };
+const omega = (c, n) => { const R = c.frames.map(r => r.R[n]); let m = 0; for (let i = 1; i < R.length; i++) m = Math.max(m, Math.abs(Engine.log(Engine.mm(R[i], Engine.tr(R[i - 1])))[1] / c.dt)); return m; };
+const world = (c, n) => c.frames.map(r => Engine.euler(r.R[n]));
+
+const TEXT = {
+  down: {
+    lead: () => '拍の瞬間に、床をいちばん強く押している',
+    why: () => '沈み切る一瞬は、落ちてきた体を上へ押し返す瞬間でもあります。だから床反力の山が拍に重なり、音に「乗って」見えます。',
+    facts: c => [['拍の瞬間の床反力', f1(onBeat(c, 0), 2), '体重比'], ['拍と拍の間の床反力', f1(onBeat(c, .5), 2), '体重比'], ['首が体幹に遅れる量', f1(neckLag(c), 0), '% 拍']],
+    bad: '首の折れを半拍遅らせ、沈みを浅くします。佐藤らの計測では、首の遅れは熟練者が約4分の1周期、非熟練者が約半周期でした。首が体と逆に動くと、頭だけがうなずいて見えます。',
+    limit: c => { const b = c.bpm / Math.sqrt(1 - min(c.frames.map(r => r.bw))); return (c.info.limited ? `このテンポでは沈みを ${f1(c.info.drop * 100)} cm に抑えています。` : '') + `同じ深さと形のままテンポを上げると、${Math.floor(b)} BPM で足が床から浮きます。必要な加速度がテンポの2乗で増えるためです。`; },
+  },
+  up: {
+    lead: () => '拍の瞬間に、体重がふっと抜ける',
+    why: () => 'ダウンと同じ上下動を半拍ずらしただけで、力の順番が逆になります。床を押すのは拍の半拍前。拍で伸び上がって見せるには、音より先に押し終えている必要があります。',
+    facts: c => [['拍の瞬間の床反力', f1(onBeat(c, 0), 2), '体重比'], ['半拍前の床反力', f1(onBeat(c, .5), 2), '体重比'], ['首が体幹に遅れる量', f1(neckLag(c), 0), '% 拍']],
+    bad: 'テンポを164 BPMまで上げます。三浦らの実験で、アップを続けるつもりがダウンに入れ替わった平均のテンポは、非ダンサーが125、ダンサーが164 BPMでした。このモデルは入れ替わらず、必要な力だけが変わります。',
+    limit: c => { const b = c.bpm / Math.sqrt(1 - min(c.frames.map(r => r.bw))); return (c.info.limited ? `このテンポでは沈みを ${f1(c.info.drop * 100)} cm に抑えています。` : '') + `同じ深さと形のままなら、足が浮く上限は ${Math.floor(b)} BPM です。`; },
+  },
+  side: {
+    lead: () => '止まるには、床を押す点が重心より外へ出る',
+    why: () => '動き出すときは、行きたい方向と反対の足で床を押します。止まるときは、踏み込んだ足が重心より外で受け止め、内側へ押し返します。足圧中心（◆）が重心（●）を左右から挟むように動く様子を、正面か真上から見てください。',
+    facts: c => [['足圧中心が動く幅', f1(range(c.frames.map(r => r.cop[0])) * 100, 0), 'cm'], ['重心が動く幅', f1(range(c.frames.map(r => r.com[0])) * 100, 0), 'cm'], ['重心より外へ出る距離', f1(max(c.frames.map(r => (r.cop[0] - r.com[0]) * Math.sign(r.com[0]))) * 100, 0), 'cm']],
+    bad: '首の遅れと沈みをなくします。佐藤らの計測では、首が約4分の1周期遅れるのは熟練者だけに見られた特徴でした。足の運びと重心はほとんど変わらないのに、固く見えます。',
+    limit: c => `横に押す力は最大で体重の ${f1(max(c.frames.map(r => Math.abs(r.F[0]))) / (c.body.mass * G) * 100, 0)}%。滑らずに踏むには、靴と床の静止摩擦係数が ${f1(max(c.frames.flatMap(r => SIDES.map(s => r.foot[s].mu || 0))), 2)} 以上必要です。`,
+  },
+  wave: {
+    lead: c => waveSpeed(c).cv < 12 ? '波は一定の速さで、頭から足へ抜けていく' : '波が途中で止まり、そのあと一気に抜ける',
+    why: () => '各部位は同じ形の動きを、少しずつ遅れて繰り返しているだけです。体が大きく波打っても、重心はほとんど動きません。胸が前へ出るぶん、腰が後ろへ引けて釣り合います。',
+    facts: c => { const w = waveSpeed(c); return [['頭から腰へ伝わる速さ', f1(w.total, 2), 'm/秒'], ['区間ごとの速さのばらつき', f1(w.cv, 0), '%'], ['重心の前後の動き', f1(range(c.frames.map(r => r.com[2])) * 1000, 0), 'mm']]; },
+    bad: '伝わる速さにむらを作ります。腕のウェーブを計測した佐藤らの研究では、速さのばらつきが小さい人ほど審査員の評価が高く、技能の差を最もよく表していました。',
+    limit: c => `胸は前後に ${f1(range(c.frames.map(r => r.P.chest[2])) * 100, 0)} cm、骨盤は ${f1(range(c.frames.map(r => r.P.hips[2])) * 100, 0)} cm 動いています。グラフを「体幹の傾き」にすると、山が上から順に通り過ぎます。`,
+  },
+  salsa: {
+    lead: c => c.params.hip >= 40 ? '腰は振っていない。膝を伸ばした結果、骨盤が傾く' : '足の運びは同じでも、骨盤が傾かないと足踏みに見える',
+    why: () => '曲げた膝に乗り、伸ばし切ると、その側の骨盤が押し上げられます。反対の膝がゆるむので骨盤は傾き、体幹が逆に曲がって肩を水平に保ちます。',
+    facts: c => { const p = world(c, 'hips'), h = world(c, 'chest'); return [['骨盤の左右の傾き', f1(range(p.map(e => e[0])), 0), '度'], ['胸の左右の傾き', f1(range(h.map(e => e[0])), 0), '度'], ['重心の左右の動き', f1(range(c.frames.map(r => r.com[0])) * 100, 1), 'cm']]; },
+    bad: '骨盤の動きを小さくし、膝を伸ばすのと同時に出します。足の運びは同じでも、ただの足踏みに見えます。',
+    limit: c => `骨盤の中心は左右に ${f1(range(c.frames.map(r => r.P.hips[0])) * 100, 1)} cm。4拍目と8拍目に足は踏みませんが、骨盤の動きはその間も続いています。`,
+  },
+  slide: {
+    lead: c => c.params.load <= 25 ? '動いて見える足には、ほとんど乗っていない' : '滑る足に乗りすぎると、軸足まで滑りやすくなる',
+    why: () => '体重は、かかとを上げた軸足の母趾球に乗っています。平らな足は軽く床をなでながら、後ろへ滑るだけです。かかとを上げる足が入れ替わる一瞬に、乗る足も入れ替わります。',
+    facts: c => { const q = c.frames.filter(r => c.spec.slide.which[r.i]), s = r => r.foot[c.spec.slide.which[r.i]], o = r => r.foot[c.spec.slide.which[r.i] === 'L' ? 'R' : 'L']; return [['滑る足にかかる体重', f1(mean(q.map(r => s(r).w)) * 100, 0), '%'], ['軸足に必要な摩擦係数', f1(max(q.map(r => o(r).mu || 0)), 2), ''], ['頭の上下動', f1(range(c.frames.map(r => r.P.headEnd[1])) * 1000, 0), 'mm']]; },
+    bad: '両足にほぼ均等に乗せます。滑る足の摩擦が増え、軸足が踏ん張るために必要な摩擦も増えます。床が少しでも滑りやすければ、どちらの足が滑るか決まらなくなります。',
+    limit: c => { const v = c.frames.map(r => -r.vel[2]); return `体は秒速 ${f1(min(v), 2)}〜${f1(max(v), 2)} m で下がり続けます。軸足が切り替わっても速さがゼロにならないので、止まらずに流れて見えます。`; },
+  },
+  pirouette: {
+    lead: c => `${c.params.turns}回転の勢いは、床を離れる前の ${f1((c.info.turn[0] - 1.9) * c.spec.spb, 1)} 秒で決まる`,
+    why: () => '回る勢い（角運動量）は、両足で床をねじって手に入れます。片足で立ったあとは床からほとんどもらえず、足元の摩擦で減る一方です。回転中の速さは、腕と脚の閉じ方で決まります。',
+    facts: c => [['必要な角運動量', f1(max(c.frames.map(r => -r.H[1])), 1), 'kg·m²/秒'], ['体の最大の回転速度', f1(omega(c, 'hips') / (2 * Math.PI), 1), '回転/秒'], ['頭の最大の回転速度', f1(omega(c, 'head') / (2 * Math.PI), 1), '回転/秒']],
+    bad: '腕を開いたまま、顔も体と一緒に回します。慣性モーメントが増えるので、同じ回転数にはより大きな勢いが必要です。頭は速く動かずに済みますが、正面を見ていられる時間はなくなります。',
+    limit: (c, b) => { const k = meanI(b) / meanI(c); return c.params.open > 4 ? `体を軸に回すときの慣性モーメントは ${f1(meanI(c), 2)} kg·m²。腕を閉じた手本（${f1(meanI(b), 2)}）と同じ勢いなら、${c.params.turns}回転が ${f1(c.params.turns * k, 1)} 回転ほどに減ります。` : `体を軸に回すときの慣性モーメントは ${f1(meanI(c), 2)} kg·m²。「回転中の腕の開き」を増やすと、同じ回転数に必要な勢いがどれだけ増えるかを確かめられます。`; },
+  },
+  jete: {
+    lead: c => c.params.float >= 60 ? '重心は放物線のまま、頭だけが宙に留まる' : '脚を開かないと、頭も重心と同じ山なりに動く',
+    why: () => '空中では、何をしても重心の軌道は変えられません。上昇中に脚と腕を持ち上げると、重心が体の中で上へ移り、そのぶん頭と胴体の上昇が抑えられます。頂点付近の頭の高さが平らになり、浮いて見えます。',
+    facts: c => { const [a, b] = c.spec.flight, F = []; for (let i = a; i <= b; i++) F.push(c.frames[i % c.n]); return [['頭が頂点に留まる時間', f1(hang(c, r => r.P.headEnd[1]), 0), 'ミリ秒'], ['重心が頂点に留まる時間', f1(hang(c, r => r.com[1]), 0), 'ミリ秒'], ['前後の開脚', f1(split(c), 0), '度']]; },
+    bad: '同じ高さ、同じ滞空時間のまま、脚の開きと腕の上げを抑えます。重心の山は変わらないのに、浮いて見える時間が短くなります。',
+    limit: c => `滞空は ${f1(c.info.Tf, 2)} 秒、床を離れてから重心が上がる高さは ${f1((max(c.frames.map(r => r.com[1])) - c.frames[c.spec.flight[0]].com[1]) * 100, 0)} cm。着地では体重の ${f1(max(c.frames.slice(0, Math.round(.3 / c.dt)).map(r => r.bw)), 1)} 倍を片足で受けます。`,
+  },
+};
+
+/* ---- グラフの項目 ---- */
+const S3 = (f) => c => ({ L: c.frames.map((r, i) => f(r, 'L', i, c)), R: c.frames.map((r, i) => f(r, 'R', i, c)) });
+const two = (name, unitName, f, note, extra = {}) => ({ name, unit: unitName, note, get: c => { const o = S3(f)(c); return [['左', 'L', o.L], ['右', 'R', o.R]]; }, ...extra });
+const PLOTS = {
+  fy: { name: '床反力（鉛直）', unit: '体重比', note: '1.0 は静かに立っているときの力です。', get: c => [['合計', 'ink', c.frames.map(r => Math.max(0, r.bw))], ['左', 'L', c.frames.map(r => r.foot.L.F[1] / (c.body.mass * G))], ['右', 'R', c.frames.map(r => r.foot.R.F[1] / (c.body.mass * G))]], zero: true, one: 1 },
+  fx: two('床反力（左右）', '体重比', (r, s, i, c) => r.foot[s].F[0] / (c.body.mass * G), '正は、本人の左へ体を押す向きです。', { zero: true }),
+  fz: two('床反力（前後）', '体重比', (r, s, i, c) => r.foot[s].F[2] / (c.body.mass * G), '正は、前へ体を押す向きです。', { zero: true }),
+  height: { name: '重心と頭の高さ', unit: 'cm', note: '頭は頭頂の高さから、重心との平均の差を引いて重ねています。形の違いを見比べてください。', get: c => { const h = c.frames.map(r => r.P.headEnd[1] * 100), m = c.frames.map(r => r.com[1] * 100), d = mean(h) - mean(m); return [['重心', 'com', m], ['頭', 'ink', h.map(v => v - d)]]; } },
+  lateral: { name: '重心と足圧中心（左右）', unit: 'cm', note: '正は本人の左。足圧中心が外側へ出ている間、重心は内側へ加速しています。', get: c => [['重心', 'com', c.frames.map(r => r.com[0] * 100)], ['足圧中心', 'ink', c.frames.map(r => r.cop && r.bw > .05 ? r.cop[0] * 100 : null)]] },
+  fore: { name: '重心と足圧中心（前後）', unit: 'cm', note: '正は前。進む動作では、平均の速さで進む分を引いています。', get: c => { const d = i => c.ring ? c.travel[2] * i / c.n : 0, k = c.focus[2]; return [['重心', 'com', c.frames.map((r, i) => (r.com[2] - d(i) - k) * 100)], ['足圧中心', 'ink', c.frames.map((r, i) => r.cop && r.bw > .05 ? (r.cop[2] - d(i) - k) * 100 : null)]]; } },
+  tilt: { name: '体幹の傾き（上から順）', unit: '度', note: '正は前への傾き。ウェーブでは、山が頭から腰へ順に移ります。', get: c => [['頭', 'com', world(c, 'head').map(e => e[2])], ['胸', 'L', world(c, 'chest').map(e => e[2])], ['腰椎', 'R', world(c, 'sp2').map(e => e[2])], ['骨盤', 'ink', world(c, 'hips').map(e => e[2])]] },
+  list: { name: '骨盤と胸の左右の傾き', unit: '度', note: '正は、本人の左側が上がる向きです。', get: c => [['骨盤', 'ink', world(c, 'hips').map(e => e[0])], ['胸', 'com', world(c, 'chest').map(e => e[0])]], zero: true },
+  knee: two('膝の曲がり', '度', (r, s, i, c) => ang(c)[i][s + '_knee'], '0度で伸び切りです。'),
+  hip: two('股関節の曲がり', '度', (r, s, i, c) => ang(c)[i][s + '_hip'], '正は、太ももが骨盤に対して前へ出る向きです。', { zero: true }),
+  ankle: two('足首の曲がり', '度', (r, s, i, c) => ang(c)[i][s + '_ankle'], '正は背屈（すねと足の甲が近づく向き）、負は底屈です。', { zero: true }),
+  neck: { name: '首と膝の時間差', unit: '度', note: '首は前へ折れる向き、膝は曲がる向きが正。山の位置の差が「首の遅れ」です。', get: c => [['首', 'com', ang(c).map(a => a.neck_flex)], ['膝（平均の半分）', 'ink', ang(c).map(a => (a.L_knee + a.R_knee) / 4)]] },
+  mknee: two('膝を伸ばすモーメント', 'N·m', (r, s) => r.joint[s].knee.M, '正は伸ばす側です。', { zero: true }),
+  mhip: two('股関節を伸ばすモーメント', 'N·m', (r, s) => r.joint[s].hip.M, '正は、太ももを後ろへ回す側です。', { zero: true }),
+  mankle: two('足首で床を押すモーメント', 'N·m', (r, s) => r.joint[s].ankle.M, '正は底屈（つま先で押す）側です。', { zero: true }),
+  power: two('脚のパワー（3関節の合計）', 'W', (r, s) => r.joint[s].ankle.power + r.joint[s].knee.power + r.joint[s].hip.power, '正は動きを生み、負は受け止めています。', { zero: true }),
+  spin: { name: '回る勢いと速さ', unit: '', note: '角運動量は床からしか増やせません。速さは、慣性モーメントが小さくなると上がります。どれも最大値を1としています。', get: c => { const h = c.frames.map(r => Math.abs(r.H[1])), w = c.frames.map((r, i) => { const a = c.frames[Math.max(0, i - 1)], b = c.frames[Math.min(c.n - 1, i + 1)]; return Math.abs(Engine.log(Engine.mm(b.R.hips, Engine.tr(a.R.hips)))[1]) / ((b.i - a.i) * c.dt); }), I = c.spec.Iy || c.frames.map(() => null), n = a => { const m = max(a.map(v => v || 0)) || 1; return a.map(v => v === null ? null : v / m); }; return [['角運動量', 'com', n(h)], ['回転の速さ', 'ink', n(w)], ['慣性モーメント', 'L', n(I)]]; }, only: ['pirouette'], zero: true },
+  mu: two('滑らないために必要な摩擦係数', '', (r, s) => r.foot[s].mu, '水平の力 ÷ 鉛直の力。足の荷重が体重の25%未満のコマは空欄です。', { zero: true }),
+};
+const FIRST = { down: 'fy', up: 'fy', side: 'lateral', wave: 'tilt', salsa: 'list', slide: 'fy', pirouette: 'spin', jete: 'height' };
+
+/* ---- 検算 ---- */
+function hullOutside(pts, p) { // 凸包の外へはみ出した距離。内側なら 0
+  const o = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  const q = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), half = s => { const h = []; for (const x of s) { while (h.length > 1 && o(h[h.length - 2], h[h.length - 1], x) <= 0) h.pop(); h.push(x); } h.pop(); return h; };
+  const h = half(q).concat(half(q.reverse())); let inside = h.length > 2, best = 1e9;
+  for (let i = 0; i < h.length; i++) {
+    const a = h[i], b = h[(i + 1) % h.length], d = [b[0] - a[0], b[1] - a[1]], l = d[0] ** 2 + d[1] ** 2 || 1, t = clamp(((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / l);
+    if (o(a, b, p) < 0) inside = false; best = Math.min(best, Math.hypot(a[0] + t * d[0] - p[0], a[1] + t * d[1] - p[1]));
+  }
+  return inside ? 0 : best;
+}
+function solePoints(c, r) { // 床に着いている足裏の輪郭
+  const H = c.body.H, out = [];
+  for (const s of SIDES) {
+    if (!c.spec.foot[s].on[r.i]) continue;
+    const a = r.P['heel' + s], b = r.P['toe' + s], t = r.P['toe' + s + 'End'], d = [b[0] - a[0], b[2] - a[2]], l = Math.hypot(...d) || 1, n = [d[1] / l, -d[0] / l], u = [d[0] / l, d[1] / l];
+    for (const [p, w, back] of [[a, .020, .012], [b, .031, 0], [t, .018, -.004]]) if (Math.abs(p[1]) < 1e-3) for (const k of [-1, 1]) out.push([p[0] + (k * n[0] * w - u[0] * back) * H, p[2] + (k * n[1] * w - u[1] * back) * H]);
+  }
+  return out;
+}
+function readBVH(text) { // 書き出した文字列だけから姿勢を復元する。書き出し側の関数は使わない
+  const L = text.split('\n').map(s => s.trim()), J = [], st = []; let i = 1;
+  for (; L[i] !== 'MOTION'; i++) {
+    const w = L[i].split(/\s+/);
+    if (w[0] === 'ROOT' || w[0] === 'JOINT') { J.push({ name: w[1], p: st.length ? st[st.length - 1] : -1, o: null }); st.push(J.length - 1); }
+    else if (w[0] === 'End') { st.push(-9); } else if (w[0] === 'OFFSET' && st[st.length - 1] >= 0) J[st[st.length - 1]].o = w.slice(1).map(Number); else if (w[0] === '}') st.pop();
+  }
+  return L.slice(i + 3).filter(Boolean).map(l => {
+    const v = l.split(/\s+/).map(Number), out = {}, M = []; let k = 3;
+    J.forEach((j, n) => {
+      const [z, y, x] = v.slice(k, k + 3).map(a => a * Math.PI / 180); k += 3;
+      const turn = q => { let [a, b, c] = q; [b, c] = [Math.cos(x) * b - Math.sin(x) * c, Math.sin(x) * b + Math.cos(x) * c]; [a, c] = [Math.cos(y) * a + Math.sin(y) * c, -Math.sin(y) * a + Math.cos(y) * c]; return [Math.cos(z) * a - Math.sin(z) * b, Math.sin(z) * a + Math.cos(z) * b, c]; };
+      const up = j.p < 0 ? null : M[j.p]; M.push({ r: q => up ? up.r(turn(q)) : turn(q), t: up ? up.r(j.o).map((a, m) => a + up.t[m]) : v.slice(0, 3) }); out[j.name] = M[n].t;
+    });
+    return out;
+  });
+}
+function audit(c) {
+  const F = c.frames, S = c.spec, M = c.body.mass, out = [];
+  let slip = 0, gap = 0, outside = 0, resF = 0, resM = 0, air = 0, back = 0;
+  F.forEach((r, i) => {
+    const q = c.ring ? (i + 1) % c.n : Math.min(c.n - 1, i + 1), lap = c.ring && i + 1 === c.n ? 1 : 0;
+    for (const s of SIDES) {
+      const f = S.foot[s]; if (!f.on[i]) continue;
+      gap = Math.max(gap, len(sub(footWorld(c.body, f, i).ankle, r.P['foot' + s])));
+      const moving = S.slide && (S.slide.which[i] === s || S.slide.which[q] === s);
+      if (f.on[q] && !moving) slip = Math.max(slip, len(sub(add(F[q].P['toe' + s], mulS(c.travel, lap)), r.P['toe' + s])) * (f.pitch[i] >= 0 && f.pitch[q] >= 0 ? 1 : 0));
+    }
+    if (r.air) { air = Math.max(air, len(r.dH), len(r.F)); return; }
+    if (r.bw > .35) outside = Math.max(outside, hullOutside(solePoints(c, r), [r.cop[0], r.cop[2]]));
+    const sum = SIDES.reduce((a, s) => add(a, r.foot[s].F), [0, 0, 0]); resF = Math.max(resF, len(sub(sum, r.F)));
+    const mo = SIDES.reduce((a, s) => r.foot[s].w ? add(a, add(cross(sub(r.foot[s].p, r.com), r.foot[s].F), [0, r.foot[s].T, 0])) : a, [0, 0, 0]); resM = Math.max(resM, len(sub(mo, r.dH)));
+  });
+  readBVH(Engine.toBVH(c)).forEach((p, i) => { for (const n in p) back = Math.max(back, len(sub(mulS(p[n], .01), F[i].P[n]))); });
+  const lo = min(F.filter(r => !r.air).map(r => r.bw)), mu = max(F.flatMap(r => SIDES.map(s => r.foot[s].mu || 0)));
+  out.push(['踏んでいる足のずれ（母趾球）', f1(slip * 1000, 2) + ' mm', slip < 1e-4, S.slide ? '滑らせている足は除いています。' : ''], ['脚の長さが足りず床に届かない量', f1(gap * 1000, 2) + ' mm', gap < 5e-4, ''],
+    ['接地中の鉛直床反力の最小値', f1(lo, 2) + ' 体重', lo >= -1e-6, '負になると、床を引っ張らないとできない動きです。'], ['足圧中心が足裏から外れた距離', f1(outside * 1000, 1) + ' mm', outside < 1e-3, '外れると、その姿勢では倒れます。'],
+    ['必要な摩擦係数の最大値', f1(mu, 2), mu < .8, '0.8 を超えると、多くの床で滑るとみなしています。'], ['左右の床反力の和と、重心の加速度との差', f1(resF, 4) + ' N', resF < .01, ''], ['力のモーメントと、角運動量の変化との差', f1(resM, 4) + ' N·m', resM < .01, ''],
+    ['BVH を読み戻した関節位置の差', f1(back * 1000, 3) + ' mm', back < 1e-5, '保存する文字列から骨格を組み立て直して比べています。']);
+  if (F.some(r => r.air)) out.splice(5, 0, ['空中で残った力とモーメント', f1(air, 2), air < .003 * M * G, '空中では床から何ももらえないので、0 が正解です。体重の0.3%までを計算の誤差とみなしています。']);
+  return out;
+}
+const jointText = (j, M, W) => {
+  const w = W > 15 ? 1 : W < -15 ? -1 : 0;
+  if (Math.abs(M) < 6) return 'ほぼ力を出していない';
+  if (j === 'knee') return M > 0 ? ['伸ばす力で支えている', '伸ばして体を押し上げている', '曲がりながら体を受け止めている'][w === -1 ? 2 : w] : ['曲げる側の力が勝っている', '膝を曲げている', '膝が伸びすぎないよう止めている'][w === -1 ? 2 : w];
+  if (j === 'ankle') return M > 0 ? ['足首で支えている', 'つま先で床を押している', 'かかとが落ちる勢いを受け止めている'][w === -1 ? 2 : w] : ['つま先を持ち上げている', 'つま先を持ち上げている', 'つま先が落ちないよう止めている'][w === -1 ? 2 : w];
+  return M > 0 ? ['股関節を伸ばす力で支えている', '股関節を伸ばして押している', '太ももが前へ出る勢いを受け止めている'][w === -1 ? 2 : w] : ['太ももを引き上げる力が働いている', '太ももを引き上げている', '太ももが後ろへ行く勢いを止めている'][w === -1 ? 2 : w];
+};
+return { hullOutside, solePoints, TEXT, PLOTS, FIRST, audit, jointText, f1, ang, readBVH, waveSpeed, near };
+})();
+
+/* ============================================================================
+   5. 画面
+   ========================================================================== */
+(() => {
+'use strict';
+const $ = id => document.getElementById(id), { SIDES, clamp, G, cross, sub, add } = Engine, f1 = Insight.f1;
+const LABEL = { L: '左', R: '右' };
+const VIEW0 = { down: [28, 7], up: [28, 7], side: [0, 6], wave: [-82, 4], salsa: [12, 6], slide: [-78, 4], pirouette: [18, 9], jete: [-84, 4, .80] };
+const st = { id: 'down', params: {}, clip: null, base: null, x: 0, playing: !matchMedia('(prefers-reduced-motion:reduce)').matches, speed: 1, sound: false,
+  view: { az: .5, el: .12, zoom: 1 }, show: { force: true, com: true, trail: false, stick: false, ghost: false }, body: { height: 1.62, mass: 52, sex: 'F' }, q: 'fy', cost: 80 };
+const cache = new Map();
+let col = {};
+function colours() {
+  const s = getComputedStyle(document.documentElement), v = n => s.getPropertyValue(n).trim();
+  const edge = v('--body-edge');
+  col = { paper: v('--floor'), panel: v('--panel'), ink: v('--ink'), mute: v('--mute'), line: v('--line'), grid: v('--grid'), L: v('--L'), R: v('--R'), com: v('--com'), comEdge: v('--com-edge'),
+    trunk: [v('--body'), edge], head: [v('--head'), edge], leg_L: [v('--L-soft'), edge], arm_L: [v('--L-soft'), edge], leg_R: [v('--R-soft'), edge], arm_R: [v('--R-soft'), edge] };
+}
+function fit(cv) { const r = cv.getBoundingClientRect(), d = Math.min(2.5, devicePixelRatio || 1), w = Math.round(r.width * d), h = Math.round(r.height * d); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, r.width, r.height); return [g, r.width, r.height]; }
+
+/* ---- 解く ---- */
+const solveFor = (id, params) => { const key = JSON.stringify([id, params, st.body]); if (!cache.has(key)) { if (cache.size > 24) cache.delete(cache.keys().next().value); cache.set(key, Draw.prepare(Moves.make(id, st.body, params))); } return cache.get(key); };
+let timer = 0;
+function recompute(keepBeat = true) {
+  const beat = st.clip && keepBeat ? beatAt(st.x) : null, t0 = performance.now();
+  try {
+    const next = solveFor(st.id, st.params), base = solveFor(st.id, Moves.defaults(next.move));
+    st.clip = next; st.base = base; st.cost = performance.now() - t0;
+    st.x = beat === null ? (next.spec.pre || 0) * next.spec.spb / next.dt * .6 : clamp((beat + (next.spec.pre || 0)) * next.spec.spb / next.dt, 0, next.n - 1);
+    restart(); refresh();
+  } catch (e) { $('lead').textContent = 'この条件では解けませんでした'; $('why').textContent = '値を手本に近づけてください。'; console.error(e); }
+  $('busy').hidden = true;
+}
+function later() { clearTimeout(timer); if (st.cost < 110) { timer = setTimeout(recompute, 12); return; } $('busy').hidden = false; timer = setTimeout(() => requestAnimationFrame(() => setTimeout(recompute, 0)), 140); }
+const beatAt = x => x * st.clip.dt / st.clip.spec.spb - (st.clip.spec.pre || 0);
+const frameAt = x => { const c = st.clip, i = Math.round(x); return c.frames[c.ring ? ((i % c.n) + c.n) % c.n : clamp(i, 0, c.n - 1)]; };
+
+/* ---- 選ぶ ---- */
+function choose(id) {
+  st.id = id; st.params = Moves.defaults(Moves.LIST.find(m => m.id === id)); st.q = Insight.FIRST[id];
+  const [az, el, zoom = 1] = VIEW0[id]; st.view.zoom = zoom; st.view.az = az * Math.PI / 180; st.view.el = el * Math.PI / 180;
+  for (const b of $('moves').children) b.setAttribute('aria-pressed', b.dataset.id === id);
+  const sel = $('quantity'); sel.replaceChildren(...Object.entries(Insight.PLOTS).filter(([, p]) => !p.only || p.only.includes(id)).map(([k, p]) => new Option(p.name + (p.unit ? `（${p.unit}）` : ''), k))); sel.value = st.q;
+  knobs(); lap = 0; recompute(false);
+  try { history.replaceState(null, '', '#' + id); } catch (e) { /* ファイルとして開いたときなど */ }
+}
+function knob(host, id, [v, lo, hi, step, name, unit], value, set) {
+  const d = document.createElement('div'); d.className = 'knob'; const l = document.createElement('label'); l.htmlFor = id; l.textContent = name;
+  const inp = document.createElement('input'); inp.id = id;
+  if (lo === 0 && hi === 1 && step === 1) { inp.type = 'checkbox'; inp.className = 'switch'; inp.checked = !!value; inp.onchange = () => set(inp.checked ? 1 : 0); d.append(l, inp); }
+  else {
+    const o = document.createElement('output'); o.htmlFor = id; const text = x => o.textContent = `${+(+x).toFixed(2)} ${unit}`.trim(); Object.assign(inp, { type: 'range', min: lo, max: hi, step }); inp.value = value; text(value);
+    inp.oninput = () => { text(inp.value); set(+inp.value); }; d.append(l, o, inp);
+  }
+  host.append(d);
+}
+function knobs() {
+  const m = Moves.LIST.find(q => q.id === st.id), host = $('knobs'); host.replaceChildren();
+  for (const k in m.params) knob(host, 'k_' + k, m.params[k], st.params[k], v => { st.params[k] = v; later(); });
+}
+function bodyKnobs() {
+  const host = $('bodyKnobs'); host.replaceChildren();
+  knob(host, 'b_h', [162, 150, 180, 1, '身長', 'cm'], Math.round(st.body.height * 100), v => { st.body.height = v / 100; later(); });
+  knob(host, 'b_m', [52, 40, 85, 1, '体重', 'kg'], st.body.mass, v => { st.body.mass = v; later(); });
+  const d = document.createElement('div'); d.className = 'knob'; d.innerHTML = '<label for="b_s">体の重さの配分</label><select id="b_s"><option value="F">女性の平均</option><option value="M">男性の平均</option></select>'; host.append(d);
+  $('b_s').value = st.body.sex; $('b_s').onchange = e => { st.body.sex = e.target.value; later(); };
+}
+
+/* ---- 文章と表 ---- */
+function refresh() {
+  const c = st.clip, b = st.base, T = Insight.TEXT[st.id], same = JSON.stringify(c.params) === JSON.stringify(b.params), bad = { ...b.params, ...c.move.broken };
+  $('lead').textContent = T.lead(c); $('why').textContent = T.why(c);
+  const fb = T.facts(b);
+  $('facts').replaceChildren(...T.facts(c).map(([t, v, u], i) => { const d = document.createElement('div'); d.innerHTML = `<dt>${t}</dt><dd>${v}<small>${u}</small>${same ? '' : `<i>手本 ${fb[i][1]}</i>`}</dd>`; return d; }));
+  const isBad = JSON.stringify(c.params) === JSON.stringify(bad);
+  for (const q of $('pair').children) q.setAttribute('aria-pressed', q.dataset.set === 'good' ? same : isBad);
+  $('badNote').textContent = '崩した例：' + T.bad;
+  const l = T.limit ? T.limit(c, b) : ''; $('limit').textContent = l; $('limit').hidden = !l;
+  const p = Insight.PLOTS[st.q]; st.series = p.get(c); $('plotNote').textContent = p.note + ' 横軸は拍です。';
+  $('audit').replaceChildren(...Insight.audit(c).map(([t, v, ok, n]) => { const d = document.createElement('div'); d.innerHTML = `<span>${t}</span><b class="${ok ? 'ok' : 'ng'}">${v}　${ok ? '適合' : '要注意'}</b>${n ? `<span class="small">${n}</span>` : ''}`; return d; }));
+  lastRow = -1; dirty = true;
+}
+let lastRow = -1, dirty = true;
+const A = (a, b) => `${a >= 0 ? '' : '−'}${Math.abs(a).toFixed(b)}`;
+function moment() { // 今のコマの表と検算
+  const r = frameAt(st.x), c = st.clip; if (r.i === lastRow) return; lastRow = r.i;
+  const a = Insight.ang(c)[r.i];
+  $('joints').innerHTML = SIDES.flatMap(s => [['hip', '股関節'], ['knee', '膝'], ['ankle', '足首']].map(([j, n]) => { const q = r.joint[s][j]; return `<tr><td style="color:var(--${s})">${LABEL[s]} ${n}</td><td>${A(a[s + '_' + j], 0)}°</td><td>${A(q.M, 0)}</td><td>${A(q.power, 0)}</td><td class="wide">${Insight.jointText(j, q.M, q.power)}</td></tr>`; })).join('');
+  const M = c.body.mass, { L, R } = r.foot, rows = [];
+  rows.push(['鉛直の力', `左 ${A(L.F[1], 0)} ＋ 右 ${A(R.F[1], 0)} ＝ ${A(L.F[1] + R.F[1], 1)} N`, `体重 ${M} kg ×（重力 9.81 ＋ 重心の上向き加速度 ${A(r.F[1] / M - G, 2)}）＝ ${A(r.F[1], 1)} N`]);
+  if (r.air) rows.push(['空中', '床反力 0 N', `重心は 9.81 m/s² で落ち続け、角運動量は（${r.H.map(v => A(v, 2)).join('、')}）kg·m²/秒のまま変わりません。`]);
+  else {
+    rows.push(['足圧中心（左右）', `本人の${r.cop[0] >= 0 ? '左' : '右'}へ ${Math.abs(r.cop[0] * 100).toFixed(1)} cm`, SIDES.filter(s => r.foot[s].w > .001).map(s => `${LABEL[s]}足 ${(r.foot[s].w * 100).toFixed(0)}% × ${A(r.foot[s].p[0] * 100, 1)} cm`).join(' ＋ ')]);
+    const m = SIDES.reduce((v, s) => r.foot[s].w ? add(v, add(cross(sub(r.foot[s].p, r.com), r.foot[s].F), [0, r.foot[s].T, 0])) : v, [0, 0, 0]);
+    rows.push(['体を回す働き（鉛直軸）', `床から ${A(m[1], 1)} N·m`, `全身の角運動量の変化から求めた値は ${A(r.dH[1], 1)} N·m。正は左回りです。`]);
+  }
+  $('equation').innerHTML = rows.map(([t, v, n]) => `<div><span>${t}</span><b>${v}</b><span class="small">${n}</span></div>`).join('');
+  const on = SIDES.filter(s => r.foot[s].w > .03); $('support').textContent = r.air ? '空中' : on.length === 2 ? '両足で支持' : LABEL[on[0] || 'L'] + '足で支持';
+  $('clock').textContent = `${r.i + 1} / ${c.n} コマ　${r.t.toFixed(2)} 秒`;
+  $('score').setAttribute('aria-valuenow', Math.round(r.i / c.n * 100)); $('score').setAttribute('aria-valuetext', `${r.beat.toFixed(1)} 拍、${$('support').textContent}`);
+  $('legend').innerHTML = st.series.map(([n, k, v]) => `<span style="--c:var(--${k === 'com' ? 'com' : k})">${n} ${v[r.i] === null || v[r.i] === undefined ? '—' : A(v[r.i], Math.abs(v[r.i]) < 10 ? 2 : 0)}</span>`).join('');
+}
+function counts(b, lapNo) { // ダンサーの数え方
+  const c = st.clip, k = Math.floor(b + 1e-6), half = b - k >= .5 ? 'と' : '';
+  if (st.id === 'jete') return [k % 3 + 1, half]; if (b < 0) return ['', '構え'];
+  return c.beats === 4 ? [(k + 4 * (((lapNo % 2) + 2) % 2)) % 8 + 1, half] : [k % 8 + 1, half];
+}
+
+/* ---- 描く ---- */
+function stage() {
+  const [g, W, H] = fit($('stage')), c = st.clip, s = st.show;
+  if (s.ghost && st.base !== c) {
+    const x = clampX(st.base, (beatAt(st.x) + (st.base.spec.pre || 0)) * st.base.spec.spb / st.base.dt);
+    g.globalAlpha = .42; Draw.scene(g, st.base, x, { ...st.view }, { bare: true, solid: false, quiet: true }, { ...col, L: col.mute, R: col.mute, ink: col.mute, head: [col.paper, col.mute] }, W, H); g.globalAlpha = 1;
+  }
+  Draw.scene(g, c, st.x, st.view, { solid: !s.stick, force: s.force, com: s.com, trail: s.trail, trailLen: Math.round(.9 / c.dt) }, col, W, H);
+  const b = beatAt(st.x), b0 = c.ring ? ((b % c.beats) + c.beats) % c.beats : b, [n, h] = counts(b0, lap); if ($('count').textContent !== String(n)) $('count').textContent = n; if ($('half').textContent !== h) $('half').textContent = h;
+}
+const clampX = (c, x) => c.ring ? x : clamp(x, 0, c.n - 1);
+const PL = 38, PR = 12;   // 左の余白に目盛りと足の名前を置く
+const xOf = (i, W) => PL + (W - PL - PR) * i / st.clip.n;
+function beats(g, W, H, top, label) {
+  const c = st.clip, pre = c.spec.pre || 0; g.font = '600 12px ' + getComputedStyle(document.body).fontFamily; g.textAlign = 'left';
+  for (let b = 0; b < c.beats; b++) {
+    const x = xOf(b * c.spec.spb / c.dt, W); if (x > W - PR + 1) break; g.strokeStyle = col.grid; g.lineWidth = 1; g.beginPath(); g.moveTo(x, top); g.lineTo(x, H); g.stroke();
+    if (label) { const [n] = counts(b - pre, 0); g.fillStyle = col.mute; g.fillText(n === '' ? '' : n, x + 3, 13); }
+  }
+}
+function head(g, W, H, top = 0) { const c = st.clip, i = c.ring ? ((st.x % c.n) + c.n) % c.n : clamp(st.x, 0, c.n - 1), x = xOf(i, W); g.strokeStyle = col.ink; g.lineWidth = 2; g.beginPath(); g.moveTo(x, top); g.lineTo(x, H); g.stroke(); return i; }
+function score() { // 荷重の譜面
+  const [g, W, H] = fit($('score')), c = st.clip, mid = H / 2 + 7, top = 18, peak = Math.max(1.2, ...c.frames.map(r => Math.max(r.foot.L.F[1], r.foot.R.F[1]) / (c.body.mass * G))), k = (mid - top - 2) / peak;
+  beats(g, W, H, top, true);
+  for (const [s, d] of [['L', -1], ['R', 1]]) {
+    g.fillStyle = col[s]; g.beginPath(); g.moveTo(xOf(0, W), mid);
+    for (let i = 0; i <= c.n; i++) { const r = c.frames[c.ring ? i % c.n : Math.min(i, c.n - 1)]; g.lineTo(xOf(i, W), mid + d * k * Math.max(0, r.foot[s].F[1]) / (c.body.mass * G)); }
+    g.lineTo(xOf(c.n, W), mid); g.fill();
+  }
+  g.strokeStyle = col.ink; g.lineWidth = 1.5; // 空中の間は中心線が途切れる
+  let a = -1; for (let i = 0; i <= c.n; i++) { const air = i < c.n && c.frames[i].air; if (!air && a < 0) a = i; if ((air || i === c.n) && a >= 0) { g.beginPath(); g.moveTo(xOf(a, W), mid); g.lineTo(xOf(i, W), mid); g.stroke(); a = -1; } }
+  if (c.spec.flight) { g.fillStyle = col.ink; g.textAlign = 'center'; g.fillText('空中', xOf((c.spec.flight[0] + c.n) / 2, W), mid + 4); g.textAlign = 'left'; }
+  for (const [s, y] of [['L', mid - 14], ['R', mid + 24]]) { g.fillStyle = col[s]; g.fillText(LABEL[s] + '足', 9, y); }
+  head(g, W, H, top - 4);
+}
+function plot() {
+  const [g, W, H] = fit($('plot')), c = st.clip, p = Insight.PLOTS[st.q], all = st.series.flatMap(s => s[2]).filter(v => v !== null && v !== undefined && isFinite(v));
+  let lo = Math.min(...all), hi = Math.max(...all); if (p.zero) { lo = Math.min(0, lo); hi = Math.max(0, hi); } if (p.one) hi = Math.max(hi, 1.1); const span = hi - lo || 1; lo -= span * .06; hi += span * .08;
+  const top = 6, bot = H - 20, y = v => bot - (v - lo) / (hi - lo) * (bot - top); beats(g, W, bot, top, false);
+  const raw = (hi - lo) / 4, e = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].map(m => m * e).find(s => s >= raw); g.textAlign = 'left'; g.font = '11px ' + getComputedStyle(document.body).fontFamily;
+  const digits = Math.max(0, -Math.floor(Math.log10(step) + 1e-9)), marks = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) { g.strokeStyle = Math.abs(v) < 1e-9 ? col.mute : col.grid; g.lineWidth = 1; g.beginPath(); g.moveTo(PL, y(v)); g.lineTo(W - PR, y(v)); g.stroke(); marks.push([v, y(v)]); }
+  for (const [, k, v] of st.series) {
+    g.strokeStyle = col[k]; g.lineWidth = k === 'ink' && st.series.length > 2 && p.zero ? 1.6 : 2.2; g.lineJoin = 'round'; g.beginPath(); let pen = false;
+    for (let i = 0; i <= c.n; i++) { const q = v[c.ring ? i % c.n : Math.min(i, c.n - 1)]; if (q === null || q === undefined || !isFinite(q)) { pen = false; continue; } pen ? g.lineTo(xOf(i, W), y(q)) : g.moveTo(xOf(i, W), y(q)); pen = true; } g.stroke();
+  }
+  for (const [v, yy] of marks) { g.fillStyle = col.mute; g.textAlign = 'right'; g.fillText(v.toFixed(digits).replace('-', '−'), PL - 6, yy + 4); } g.textAlign = 'left';
+  const pre = c.spec.pre || 0; for (let b = 0; b < c.beats; b++) { const [n] = counts(b - pre, 0), x = xOf(b * c.spec.spb / c.dt, W); if (n !== '' && x < W - PR) { g.fillStyle = col.mute; g.fillText(n, x + 2, H - 5); } }
+  const i = Math.round(head(g, W, bot, top)) % c.n; for (const [, k, v] of st.series) if (v[i] !== null && v[i] !== undefined) Draw.disc(g, [xOf(i, W), y(v[i])], 4, col[k], col.paper, 1.5);
+}
+
+/* ---- 音。拍をその場で合成する ---- */
+const audio = { ctx: null, next: 0 };
+const PATTERN = {
+  beat: { len: 4, hits: [[0, 'kick'], [.5, 'hat'], [1, 'snare'], [1.5, 'hat'], [1.75, 'kick', .6], [2, 'kick'], [2.5, 'hat'], [3, 'snare'], [3.5, 'hat']] },
+  salsa: { len: 8, hits: [[1, 'clave'], [2, 'clave'], [4, 'clave'], [5.5, 'clave'], [7, 'clave'], [0, 'bell'], [2, 'bell', .7], [4, 'bell'], [6, 'bell', .7], [3, 'conga'], [3.5, 'conga'], [7, 'conga'], [7.5, 'conga'], [1.5, 'bass'], [3, 'bass'], [5.5, 'bass'], [7, 'bass']] },
+  ballet: { len: 4, hits: [[0, 'low', 1, 0], [1, 'high', .7, 0], [2, 'low', .9, 1], [3, 'high', .7, 1]] },
+  waltz: { len: 6, hits: [[0, 'low', 1, 0], [1, 'high', .6, 0], [2, 'high', .6, 0], [3, 'low', 1, 1], [4, 'high', .6, 1], [5, 'high', .6, 1]] },
+};
+function hit(t, kind, v = 1, chord = 0) {
+  const a = audio.ctx, out = a.createGain(); out.connect(audio.out);
+  const tone = (f, d, g, type = 'sine', to = f) => { const o = a.createOscillator(), e = a.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (to !== f) o.frequency.exponentialRampToValueAtTime(to, t + d * .6); e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(g * v, t + .003); e.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(e).connect(out); o.start(t); o.stop(t + d + .02); };
+  const noise = (d, g, f, q = 1) => { const s = a.createBufferSource(), e = a.createGain(), b = a.createBiquadFilter(); s.buffer = audio.noise; b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; e.gain.setValueAtTime(g * v, t); e.gain.exponentialRampToValueAtTime(.001, t + d); s.connect(b).connect(e).connect(out); s.start(t); s.stop(t + d); };
+  if (kind === 'kick') tone(130, .28, .9, 'sine', 45); else if (kind === 'snare') { noise(.16, .55, 1900, .6); tone(190, .1, .25, 'triangle'); } else if (kind === 'hat') noise(.05, .22, 8500, 1.2);
+  else if (kind === 'clave') tone(2350, .06, .32); else if (kind === 'bell') { tone(560, .16, .10, 'square'); tone(845, .12, .06, 'square'); } else if (kind === 'conga') tone(215, .2, .42, 'sine', 180); else if (kind === 'bass') tone(82, .3, .4, 'triangle');
+  else { const C = [[130.8, 261.6, 329.6, 392], [98, 246.9, 293.7, 392]][chord]; if (kind === 'low') tone(C[0], .9, .4, 'triangle'); else C.slice(1).forEach(f => tone(f, .55, .14, 'triangle')); }
+}
+function soundOn() {
+  const a = audio.ctx || (audio.ctx = new (window.AudioContext || window.webkitAudioContext)()); a.resume();
+  if (!audio.out) { audio.out = a.createDynamicsCompressor(); const g = a.createGain(); g.gain.value = .7; audio.out.connect(g).connect(a.destination); const b = audio.noise = a.createBuffer(1, a.sampleRate * .3, a.sampleRate), d = b.getChannelData(0); let s = 1; for (let i = 0; i < d.length; i++) { s = s * 16807 % 2147483647; d[i] = s / 1073741824 - 1; } }
+}
+let clock0 = 0, x0 = 0, lap = 0, wait = 0, heard = -1e9;
+const now = () => st.sound && audio.ctx ? audio.ctx.currentTime : performance.now() / 1000;
+function restart() { clock0 = now(); x0 = st.x; heard = -1e9; wait = 0; }
+function schedule() { // 少し先の拍まで予約する
+  if (!st.sound || !st.playing || !audio.ctx) return;
+  const c = st.clip, P = PATTERN[c.move.loop], pre = c.spec.pre || 0, per = c.spec.spb / st.speed, b0 = x0 * c.dt / c.spec.spb - pre, b = b0 + (audio.ctx.currentTime - clock0) / per, to = b + .16 / per, from = Math.max(b - .02, heard);
+  for (let m = Math.floor(from / P.len); m <= Math.floor(to / P.len); m++) for (const [h, kind, v, ch] of P.hits) { const q = m * P.len + h; if (q >= from && q < to && (c.ring || (q >= -pre && q < c.beats - pre - .5))) hit(Math.max(audio.ctx.currentTime, clock0 + (q - b0) * per), kind, v, ch); }
+  heard = to;
+}
+function tick() {
+  if (st.clip) {
+    const c = st.clip;
+    if (st.playing && !document.hidden) {
+      const x = x0 + (now() - clock0) * st.speed / c.dt;
+      if (c.ring) { st.x = x; lap = Math.floor(x / c.n); }
+      else if (x >= c.n - 1) { st.x = c.n - 1; if (!wait) wait = now() + .7; if (now() > wait) { st.x = 0; restart(); } } else st.x = x;
+      schedule(); dirty = true;
+    }
+    if (dirty) { dirty = false; stage(); score(); plot(); moment(); }
+  }
+  requestAnimationFrame(tick);
+}
+function play(on) { st.playing = on; const b = $('play'); b.textContent = on ? '停止' : '▶'; b.setAttribute('aria-label', on ? '停止' : '再生'); if (on && !st.clip.ring && st.x >= st.clip.n - 2) st.x = 0; restart(); }
+function step(d) { play(false); const n = st.clip.n; st.x = st.clip.ring ? ((Math.round(st.x) + d) % n + n) % n : clamp(Math.round(st.x) + d, 0, n - 1); lap = 0; dirty = true; }
+
+/* ---- 操作 ---- */
+function scrub(cv) {
+  const at = e => { const r = cv.getBoundingClientRect(), u = clamp((e.clientX - r.left - PL) / (r.width - PL - PR)); play(false); lap = 0; st.x = Math.min(st.clip.n - 1, Math.round(u * st.clip.n)); dirty = true; };
+  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); at(e); }); cv.addEventListener('pointermove', e => { if (cv.hasPointerCapture(e.pointerId)) at(e); });
+}
+function orbit(cv) {
+  const pts = new Map(); let gap = 0;
+  cv.addEventListener('pointerdown', e => { pts.set(e.pointerId, [e.clientX, e.clientY]); cv.setPointerCapture(e.pointerId); gap = 0; });
+  cv.addEventListener('pointermove', e => {
+    const p = pts.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) st.view.zoom = clamp(st.view.zoom * d / gap, .6, 3); gap = d; }
+    else { st.view.az += dx * .009; st.view.el = clamp(st.view.el + dy * .007, -.05, 1.5); } dirty = true;
+  });
+  for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, e => { pts.delete(e.pointerId); gap = 0; });
+  cv.addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); st.view.zoom = clamp(st.view.zoom * Math.exp(-e.deltaY * .003), .6, 3); dirty = true; }, { passive: false });
+}
+const save = (name, data, type) => { const a = document.createElement('a'), u = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type })); a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 4000); };
+const fileName = ext => `dance_${st.id}_${Math.round(st.clip.bpm)}bpm.${ext}`;
+function sheet() { // 連続図。1周期を8等分
+  const cv = $('sheetView'), g = cv.getContext('2d'), c = st.clip, w = 420, h = 540, pre = c.spec.pre || 0, n = 8; cv.width = w * 4; cv.height = h * 2 + 70; g.fillStyle = col.paper; g.fillRect(0, 0, cv.width, cv.height);
+  const from = c.ring ? 0 : 1.6, to = c.ring ? c.beats : c.beats - pre - 1.6, fam = getComputedStyle(document.body).fontFamily;
+  for (let i = 0; i < n; i++) {
+    const b = from + (to - from) * i / n, x = (b + pre) * c.spec.spb / c.dt, r = c.frames[Math.round(x) % c.n]; g.save(); g.translate((i % 4) * w, Math.floor(i / 4) * h); g.beginPath(); g.rect(0, 0, w, h); g.clip();
+    Draw.scene(g, c, x, { ...st.view, zoom: (VIEW0[st.id][2] || 1) * 1.02, oy: .55 }, { solid: !st.show.stick, force: st.show.force, com: st.show.com }, col, w, h);
+    const [k, half] = counts(b, 0); g.fillStyle = col.ink; g.textAlign = 'left'; g.font = '800 44px ' + fam; g.fillText(k + half, 16, 50); g.font = '500 19px ' + fam; g.fillStyle = col.mute; g.fillText(r.air ? '空中' : `床反力 ${r.bw.toFixed(2)} 体重`, 16, 78); g.restore();
+  }
+  g.fillStyle = col.ink; g.font = '700 26px ' + fam; g.fillText(`${c.move.name}　${Math.round(c.bpm)} BPM`, 18, h * 2 + 44); g.font = '500 18px ' + fam; g.fillStyle = col.mute; g.textAlign = 'right'; g.fillText('合成した動き　ダンスの力学', cv.width - 18, h * 2 + 44);
+}
+
+/* ---- はじめる ---- */
+$('moves').append(...Moves.LIST.map(m => { const b = document.createElement('button'); b.type = 'button'; b.dataset.id = m.id; b.innerHTML = `${m.name}<small>${m.style}</small>`; b.onclick = () => { choose(m.id); b.scrollIntoView({ block: 'nearest', inline: 'center' }); }; return b; }));
+for (const b of $('views').children) b.onclick = () => { st.view.az = b.dataset.az * Math.PI / 180; st.view.el = b.dataset.el * Math.PI / 180; st.view.zoom = VIEW0[st.id][2] || 1; dirty = true; };
+for (const b of $('show').children) { const k = b.dataset.k; b.setAttribute('aria-pressed', st.show[k]); b.onclick = () => { st.show[k] = !st.show[k]; b.setAttribute('aria-pressed', st.show[k]); dirty = true; }; }
+for (const b of $('pair').children) b.onclick = () => { const m = Moves.LIST.find(q => q.id === st.id), good = b.dataset.set === 'good'; st.params = { ...Moves.defaults(m), ...(good ? {} : m.broken) }; knobs(); later(); };
+$('play').onclick = () => play(!st.playing); $('prev').onclick = () => step(-1); $('next').onclick = () => step(1);
+$('speed').onchange = e => { st.speed = +e.target.value; restart(); };
+$('sound').onclick = () => { if (!st.sound) soundOn(); st.sound = !st.sound; $('sound').setAttribute('aria-pressed', st.sound); $('sound').textContent = st.sound ? '音 あり' : '音 なし'; restart(); };
+$('quantity').onchange = e => { st.q = e.target.value; refresh(); };
+$('bvh').onclick = () => save(fileName('bvh'), Engine.toBVH(st.clip), 'text/plain'); $('csv').onclick = () => save(fileName('csv'), '\ufeff' + Engine.toCSV(st.clip), 'text/csv');
+$('strip').onclick = () => { sheet(); $('sheet').showModal(); }; $('saveSheet').onclick = () => $('sheetView').toBlob(b => save(fileName('png'), b), 'image/png'); $('openGuide').onclick = () => $('guide').showModal();
+for (const d of document.querySelectorAll('dialog')) { d.querySelector('[data-close]').onclick = () => d.close(); d.addEventListener('click', e => { if (e.target === d) d.close(); }); }
+document.addEventListener('keydown', e => { if (e.target.closest('input,select,dialog,button,summary') && e.key !== 'Escape') return; if (e.key === ' ') { e.preventDefault(); play(!st.playing); } if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); step(e.key === 'ArrowLeft' ? -1 : 1); } });
+scrub($('score')); scrub($('plot')); orbit($('stage'));
+new ResizeObserver(() => { dirty = true; }).observe($('stage'));
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => { colours(); dirty = true; });
+new MutationObserver(() => { colours(); dirty = true; }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+document.addEventListener('visibilitychange', () => { if (st.clip) restart(); });
+colours(); bodyKnobs(); choose(Moves.LIST.some(m => m.id === location.hash.slice(1)) ? location.hash.slice(1) : 'down');
+{ const m = $('moves'), b = m.querySelector('[aria-pressed=true]'); m.scrollLeft = b.offsetLeft - (m.clientWidth - b.offsetWidth) / 2; } play(st.playing); requestAnimationFrame(tick);
+window.DanceLab = { st, step, play, choose, redraw: () => { dirty = true; } };
+})();
+</script>
+</body>
+</html>
